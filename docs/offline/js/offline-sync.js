@@ -243,6 +243,7 @@
         const onProgress = opts.onProgress || function () {};
         const signal = opts.signal;
 
+        const knownBad = opts.skipUrls || null;
         const targets = [];
         const seen = new Set();
         urls.forEach(url => {
@@ -270,6 +271,14 @@
                 const target = targets[index];
 
                 try {
+                    // Ya falló en una sincronización reciente: se omite sin
+                    // volver a intentarlo en cada descarga.
+                    if (knownBad && knownBad.has(target.sourceUrl)) {
+                        skipped++;
+                        done++;
+                        onProgress({ phase: 'images', done, total, skipped, failed });
+                        continue;
+                    }
                     if (!force) {
                         const cached = (await cache.match(target.key)) || (await OfflineDB.hasImage(target.key));
                         if (cached) {
@@ -584,15 +593,31 @@
         // Deja los datos disponibles en memoria sin recargar la página.
         await OfflineData.reload();
 
+        const RETRY_FAILED_MS = 7 * 24 * 60 * 60 * 1000;
+        const previousFailures = (previous.imageFailures && typeof previous.imageFailures === 'object') ? previous.imageFailures : {};
+
         let images = { total: 0, skipped: 0, failed: 0 };
         if (opts.skipImages !== true) {
             const urls = collectImages(tables);
+            const now = Date.now();
+            const knownBad = new Set(Object.keys(previousFailures)
+                .filter(url => now - Number(previousFailures[url] || 0) < RETRY_FAILED_MS));
+
             images = await downloadImages(urls, {
                 quality,
                 force: forceImages || (previous.quality && previous.quality !== quality),
+                skipUrls: knownBad,
                 signal: opts.signal,
                 onProgress
             });
+
+            const failures = {};
+            Object.keys(previousFailures).forEach(url => {
+                if (now - Number(previousFailures[url] || 0) < RETRY_FAILED_MS) failures[url] = previousFailures[url];
+            });
+            (images.failedUrls || []).forEach(url => { failures[url] = now; });
+
+            meta.imageFailures = failures;
             meta.images = { total: images.total, skipped: images.skipped, failed: images.failed };
             meta.syncedAt = new Date().toISOString();
             await OfflineDB.setMeta('snapshot', meta);

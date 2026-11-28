@@ -59,30 +59,13 @@
         overlay.innerHTML = `
             <div class="offline-card" role="dialog" aria-modal="true" aria-labelledby="offline-title">
                 <button type="button" class="offline-close" id="offline-close" aria-label="Cerrar">&times;</button>
-                <h2 id="offline-title"><i class="fas fa-wifi"></i> Modo sin conexión</h2>
-                <p class="offline-lead">Descarga tus decks, binders e inversiones (datos e imágenes) para verlos en la tablet sin internet.</p>
+                <h2 id="offline-title"><i class="fas fa-wifi"></i> Offline</h2>
+                <p class="offline-lead">Se descargarán tus decks, binders, álbumes, Wanted e inversiones con sus imágenes para abrirlos sin conexión.</p>
 
-                <label class="offline-field">
+                <label class="offline-field" id="offline-store-field" hidden>
                     <span>Tienda o usuario</span>
                     <input type="text" id="offline-store-input" placeholder="ej. toonShop" autocomplete="off" spellcheck="false">
                 </label>
-
-                <label class="offline-field">
-                    <span>Calidad de las imágenes</span>
-                    <select id="offline-quality">
-                        <option value="optimized">Optimizada (recomendada)</option>
-                        <option value="high">Alta (más espacio)</option>
-                    </select>
-                </label>
-
-                <div class="offline-actions">
-                    <button type="button" class="offline-btn primary" id="offline-sync-btn">
-                        <i class="fas fa-cloud-download-alt"></i> <span>Descargar / actualizar</span>
-                    </button>
-                    <button type="button" class="offline-btn" id="offline-clear-btn" title="Borrar la copia local">
-                        <i class="fas fa-trash"></i>
-                    </button>
-                </div>
 
                 <div class="offline-progress" id="offline-progress" hidden>
                     <div class="offline-progress-track"><div class="offline-progress-bar" id="offline-progress-bar"></div></div>
@@ -90,7 +73,15 @@
                 </div>
 
                 <div class="offline-status" id="offline-status"></div>
-                <p class="offline-hint">Consejo: en la tablet usa «Añadir a pantalla de inicio» para abrirla como una app.</p>
+
+                <div class="offline-actions">
+                    <button type="button" class="offline-btn primary" id="offline-sync-btn">
+                        <i class="fas fa-cloud-download-alt"></i> <span id="offline-sync-label">Descargar</span>
+                    </button>
+                    <button type="button" class="offline-btn" id="offline-clear-btn" title="Borrar la copia">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
             </div>
         `;
         document.body.appendChild(overlay);
@@ -105,6 +96,27 @@
         const input = qs('#offline-store-input');
         input.value = getStoreIdentifier();
         input.addEventListener('change', () => saveStoreIdentifier(input.value.trim()));
+        syncStoreField();
+    }
+
+    // Se quita ?autostart de la URL: al recargar no vuelve a descargar.
+    function stripAutostartParam() {
+        try {
+            const url = new URL(location.href);
+            if (!url.searchParams.has('autostart') && !url.searchParams.has('sync')) return;
+            url.searchParams.delete('autostart');
+            url.searchParams.delete('sync');
+            history.replaceState(null, '', url.pathname + url.search + url.hash);
+        } catch (e) { /* sin soporte */ }
+    }
+
+    // El usuario ya viene definido (panel o copia anterior): sin campos.
+    function syncStoreField() {
+        const box = qs('#offline-store-field');
+        const input = qs('#offline-store-input');
+        if (!box) return;
+        const known = !!(input && input.value.trim()) || !!getStoreIdentifier();
+        box.hidden = known;
     }
 
     function openPanel() {
@@ -129,7 +141,7 @@
         if (!meta) {
             box.innerHTML = `
                 <div class="offline-status-row"><span>Estado</span><strong>Sin copia descargada</strong></div>
-                <div class="offline-status-note">Conéctate a internet y pulsa «Descargar / actualizar».</div>`;
+                <div class="offline-status-note">Conéctate a internet y pulsa «Descargar».</div>`;
         } else {
             const c = meta.counts || {};
             const usage = status.estimate && status.estimate.usage ? formatBytes(status.estimate.usage) : '—';
@@ -143,16 +155,10 @@
                 <div class="offline-status-row"><span>Wanted</span><strong>${c.wishlist || 0}</strong></div>
                 <div class="offline-status-row"><span>Imágenes guardadas</span><strong>${status.imageCount}</strong></div>
                 <div class="offline-status-row"><span>Espacio usado</span><strong>${usage}</strong></div>
-                ${meta.images && meta.images.failed ? `<div class="offline-status-note warn">${meta.images.failed} imágenes no se pudieron descargar; vuelve a sincronizar con internet.</div>` : ''}
+                ${meta.images && meta.images.failed ? `<div class="offline-status-note">${meta.images.failed === 1 ? '1 imagen no está disponible en su origen' : `${meta.images.failed} imágenes no están disponibles en su origen`}; el resto está completo.</div>` : ''}
             `;
         }
         updateFab(meta);
-        updateQualitySelect(meta);
-    }
-
-    function updateQualitySelect(meta) {
-        const select = qs('#offline-quality');
-        if (select && meta && meta.quality) select.value = meta.quality;
     }
 
     function updateFab(meta) {
@@ -162,6 +168,8 @@
         dot.title = meta ? `Copia del ${formatDate(meta.syncedAt)}` : 'Sin copia';
         const label = qs('#offline-fab-label');
         if (label) label.textContent = meta ? 'Actualizar' : 'Descargar';
+        const syncLabel = qs('#offline-sync-label');
+        if (syncLabel) syncLabel.textContent = meta ? 'Actualizar' : 'Descargar';
     }
 
     function escapeHtml(value) {
@@ -214,12 +222,16 @@
         }
         saveStoreIdentifier(identifier);
 
-        const quality = (qs('#offline-quality') && qs('#offline-quality').value) || 'optimized';
+        const quality = 'optimized';
         const syncBtn = qs('#offline-sync-btn');
 
         state.syncing = true;
         state.abort = new AbortController();
         if (syncBtn) { syncBtn.disabled = true; syncBtn.classList.add('loading'); }
+        const statusBox = qs('#offline-status');
+        if (statusBox) statusBox.hidden = true;
+        const syncLabel = qs('#offline-sync-label');
+        if (syncLabel) syncLabel.textContent = 'Descargando…';
         setProgress(2, 'Iniciando…');
 
         try {
@@ -251,10 +263,10 @@
                                 <div>Imágenes: <b>${result.images.total - result.images.failed}</b> de ${result.images.total}</div>
                                 <div style="margin-top:8px">Ya puedes usar la tablet sin internet.</div>
                             </div>`,
-                            confirmButtonText: 'Ver ahora'
-                        }).then(() => location.reload());
+                            confirmButtonText: 'Entendido'
+                        }).then(() => closePanel());
                     } else {
-                        location.reload();
+                        closePanel();
                     }
                 }, 350);
             }
@@ -272,6 +284,7 @@
             state.syncing = false;
             state.abort = null;
             if (syncBtn) { syncBtn.disabled = false; syncBtn.classList.remove('loading'); }
+            if (statusBox) statusBox.hidden = false;
             renderStatus();
         }
     }
@@ -498,11 +511,15 @@
         const autostart = params.get('autostart') === '1' || params.get('sync') === '1';
 
         OfflineSync.getStatus().then(status => {
-            if (autostart && navigator.onLine) {
+            const canDownload = navigator.onLine && !!getStoreIdentifier();
+            if ((autostart || !status.meta) && canDownload) {
+                stripAutostartParam();
+                syncStoreField();
                 openPanel();
-                setTimeout(() => startSync({ interactive: true }), 400);
+                startSync({ interactive: true });
             } else if (!status.meta) {
                 openPanel();
+                syncStoreField();
             } else {
                 maybeAutoSync();
             }
