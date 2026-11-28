@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'viking-static-v277';
+const STATIC_CACHE = 'viking-static-v278';
 const IMAGE_CACHE = 'viking-images-v1';
 const DATA_CACHE = 'viking-data-v1';
 
@@ -15,6 +15,7 @@ const URLS_TO_CACHE = [
   './widgets.html',
   './packages.html',
   './session-bridge.html',
+  './login.html',
   './js/viking-widget.js',
   './js/model-optimizer.js',
   './js/model-optimizer.worker.js',
@@ -61,6 +62,7 @@ const URLS_TO_CACHE = [
   './js/app.js',
   './js/public-binders.js',
   './js/admin.js',
+  './js/login.js',
   './js/utils.js',
   './js/supabase-config.js',
   './js/cart.js',
