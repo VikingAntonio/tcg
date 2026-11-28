@@ -299,6 +299,7 @@ function scheduleSpiritRetry() {
 }
 
 async function revalidateSpiritFromDb(opts = {}) {
+    if (document.body && document.body.getAttribute('data-chatbot') === 'off') return null;
     const force = !!opts.force;
     const minInterval = typeof opts.minInterval === 'number' ? opts.minInterval : 30000;
     if (!force && Date.now() - lastSpiritRevalidateAt < minInterval) return window.currentSpirit || null;
@@ -639,6 +640,12 @@ if ('speechSynthesis' in window) {
 }
 
 async function initMichatbot(forceRefresh = false) {
+    // El asistente 3D solo debe vivir en el panel autenticado (admin.html) y en
+    // el link público (public.html). Las vistas de acceso ponen data-chatbot="off".
+    if (document.body && document.body.getAttribute('data-chatbot') === 'off') {
+        return;
+    }
+
     console.log("Iniciando Michatbot V6.1...");
 
     if ($('#companion-wrapper').length && !$('#michatbot-model-container').length) {
@@ -2863,6 +2870,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('online', () => revalidateSpiritFromDb({ force: true }));
 
 $(document).ready(() => {
+    if (document.body.getAttribute('data-chatbot') === 'off') return;
     initMichatbot();
     setupProactiveEventObservers();
 });

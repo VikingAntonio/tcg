@@ -443,9 +443,8 @@
             });
 
             $('#btn-logout').click(async function() {
-                await _supabase.auth.signOut();
-                localStorage.removeItem('tcg_session');
-                window.location.href = 'admin.html';
+                await window.tcgSignOut();
+                window.location.href = 'login.html';
             });
 
             // --- Manage Limits Logic ---

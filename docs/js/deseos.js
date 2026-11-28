@@ -146,8 +146,8 @@ $(document).ready(async function() {
 
     $('#menu-btn-logout').click(async function(e) {
         e.preventDefault();
-        await _supabase.auth.signOut();
-        location.href = 'admin.html';
+        await window.tcgSignOut();
+        location.href = 'login.html';
     });
 
     // Modal listeners

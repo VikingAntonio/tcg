@@ -2328,9 +2328,11 @@ async function checkSession() {
         console.error("Session check failed:", e);
     }
 
-    // Fallback to localStorage for offline access
+    // La caché de localStorage solo se acepta sin conexión (panel offline). Con
+    // red, si Supabase no devuelve una sesión válida se va al login: un
+    // localStorage manipulado no debe abrir el panel.
     const cachedUser = localStorage.getItem('tcg_session');
-    if (cachedUser) {
+    if (cachedUser && navigator.onLine === false) {
         currentUser = JSON.parse(cachedUser);
         console.log("Using cached session for offline access");
         showAuthenticatedContent();
@@ -2348,28 +2350,36 @@ async function handleLogin() {
         return;
     }
 
-    let emailToUse = userInput;
+    let emails = [userInput];
 
     if (!userInput.includes('@')) {
-        // Attempt to find the real email in the 'usuarios' table for existing accounts
-        const { data: userRow } = await _supabase
-            .from('usuarios')
-            .select('email')
-            .eq('username', userInput)
-            .maybeSingle();
+        // El correo real se resuelve con la RPC: desde la migración M_ la clave
+        // anónima ya no puede leer usuarios.email.
+        const { data: resolvedEmail } = await _supabase
+            .rpc('get_login_email', { p_identifier: userInput });
 
-        if (userRow && userRow.email) {
-            emailToUse = userRow.email;
-        } else {
-            // Fallback to our convention for new accounts
-            emailToUse = `${userInput}@tcgdual.com`;
-        }
+        emails = [...new Set([
+            resolvedEmail,
+            `${userInput}@tcgdual.com`,
+            `${userInput}@vikingtcg.xyz`,
+            `${userInput}@vikingtcg.com`
+        ].filter(Boolean))];
     }
 
-    const { data, error } = await _supabase.auth.signInWithPassword({
-        email: emailToUse,
-        password: password,
-    });
+    let data = null;
+    let error = null;
+    for (const email of emails) {
+        const response = await _supabase.auth.signInWithPassword({
+            email,
+            password: password,
+        });
+        if (!response.error) {
+            data = response.data;
+            error = null;
+            break;
+        }
+        error = response.error;
+    }
 
     if (error) {
         Swal.fire('Error', 'Error al iniciar sesión: ' + error.message, 'error');
@@ -2394,14 +2404,20 @@ async function handleLogin() {
 }
 
 async function handleLogout() {
-    await _supabase.auth.signOut();
+    await window.tcgSignOut();
     currentUser = null;
-    localStorage.removeItem('tcg_session');
-    localStorage.removeItem('viking_auth_tokens');
-    location.reload();
+    window.location.replace('login.html');
 }
 
 function showLoginView() {
+    // admin.html ya no tiene modal de login: se usa la vista dedicada login.html.
+    // Otras vistas (constrcutorDecks.html) conservan su modal propio.
+    if (!$('#login-modal').length) {
+        const page = window.location.pathname.split('/').pop() || 'admin.html';
+        const next = encodeURIComponent(`${page}${window.location.search}`);
+        window.location.replace(`login.html?next=${next}`);
+        return;
+    }
     $('body').removeClass('public-body');
     $('#login-modal').addClass('active');
     $('#authenticated-content').hide();
@@ -2422,6 +2438,7 @@ function applyTheme(theme) {
 }
 
 async function showAuthenticatedContent() {
+    document.body.setAttribute('data-chatbot', 'on');
     $('body').addClass('public-body');
     initTheme(); // Ensure theme is applied after showing content
     $('#login-modal').removeClass('active');

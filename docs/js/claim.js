@@ -16,8 +16,8 @@ $(document).ready(async function() {
     });
 
     $('#menu-btn-logout').on('click', async function() {
-        await _supabase.auth.signOut();
-        window.location.href = 'index.html';
+        await window.tcgSignOut();
+        window.location.href = 'login.html';
     });
 
     $('.theme-btn-small').on('click', function() {

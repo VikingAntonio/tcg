@@ -646,8 +646,8 @@ async function handleLogin() {
 }
 
 async function handleLogout() {
-    await _supabase.auth.signOut();
-    window.location.reload();
+    await window.tcgSignOut();
+    window.location.href = 'login.html';
 }
 
 function initTheme() { applyTheme(localStorage.getItem('tcg_theme') || 'theme-dark'); }
