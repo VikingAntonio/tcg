@@ -77,6 +77,29 @@ PAGES = {
 }
 
 
+# Ajustes propios de la copia sin conexión (el sitio no se toca). Se aplican
+# aquí para que un rebuild no los pierda.
+PAGE_EDITS = {
+    'configMagic.html': [
+        (
+            r'<h1>CONFIGURACIÓN MODO LIBRE \(MAGIC\)</h1>\s*<p>.*?</p>',
+            '<p>En este modo puedes jugar libremente por toda la pantalla.</p>',
+        ),
+        (
+            r'\s*<div style="text-align: center;">\s*<div class="card-header-icon">.*?</div>\s*<h2>.*?</h2>\s*<p class="card-desc">.*?</p>\s*</div>',
+            '',
+        ),
+        (r'<label>Temática de Cartas \(Formato\)\s*<span>\*</span></label>', '<label>Formato</label>'),
+        (r'<label>Modo de Juego\s*<span>\*</span></label>', '<label>Modo de juego</label>'),
+        (r'<label>Cantidad de Mazos \(Jugadores\)\s*<span>\*</span></label>', '<label>Número de jugadores</label>'),
+        (r'<label>Selecciona el deck\s*<span>\*</span></label>', '<label>Selecciona el deck</label>'),
+        (r'<label>Segundo Deck \(Mazo 2\)\s*<span[^>]*>\(Opcional\)</span></label>', '<label>Selecciona el deck</label>'),
+        (r'(<option value="yugioh">)Yu-Gi-Oh! TCG(</option>)', r'\1Yu-Gi-Oh!\2'),
+        (r'(<option value="pokemon">)Pokémon TCG(</option>)', r'\1Pokémon\2'),
+    ],
+}
+
+
 def transform(source_name, target_name):
     source = (DOCS / source_name).read_text(encoding='utf-8')
     html = source
@@ -114,6 +137,9 @@ def transform(source_name, target_name):
     if 'duel' in target_name:
         html = html.replace('</head>', COMM_CHANNEL_STUB + '</head>', 1)
     html = html.replace('</body>', '    <script src="js/offline-ui.js"></script>\n</body>', 1)
+
+    for pattern, replacement in PAGE_EDITS.get(target_name, []):
+        html = re.sub(pattern, replacement, html, flags=re.S)
 
     (OUT / target_name).write_text(html, encoding='utf-8')
     return len(source), len(html)
