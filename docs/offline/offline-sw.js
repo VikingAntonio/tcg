@@ -11,12 +11,23 @@ const SHELL_CACHE = 'viking-offline-shell-v1';
 const IMAGE_CACHE = 'viking-offline-images-v1';
 const CACHE_PREFIX = 'viking-offline-';
 
+// Reverso genérico: si una imagen no está en la copia (o su origen la borró),
+// se muestra un dorso de carta en vez de un recuadro roto.
 const PLACEHOLDER = `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="420" viewBox="0 0 300 420">
-<rect width="300" height="420" rx="12" fill="#111827" stroke="#374151" stroke-width="3"/>
-<rect x="24" y="24" width="252" height="372" rx="8" fill="#1f2937" stroke="#4b5563" stroke-width="2"/>
-<text x="150" y="200" font-family="Arial, sans-serif" font-size="20" fill="#9ca3af" text-anchor="middle">Imagen no</text>
-<text x="150" y="228" font-family="Arial, sans-serif" font-size="20" fill="#9ca3af" text-anchor="middle">descargada</text>
-<text x="150" y="270" font-family="Arial, sans-serif" font-size="14" fill="#6b7280" text-anchor="middle">Sincroniza con internet</text>
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#1b2745"/><stop offset="1" stop-color="#080e1a"/>
+</linearGradient>
+<pattern id="p" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<path d="M0 8h16" stroke="#16213e" stroke-width="2"/>
+</pattern>
+</defs>
+<rect width="300" height="420" rx="14" fill="url(#g)" stroke="#2a3b61" stroke-width="3"/>
+<rect x="10" y="10" width="280" height="400" rx="10" fill="url(#p)" opacity=".55"/>
+<rect x="22" y="22" width="256" height="376" rx="8" fill="none" stroke="#39507f" stroke-width="2"/>
+<circle cx="150" cy="210" r="62" fill="none" stroke="#39507f" stroke-width="2"/>
+<circle cx="150" cy="210" r="40" fill="#0e1830" stroke="#4a6499" stroke-width="2"/>
+<circle cx="150" cy="210" r="12" fill="#39507f" opacity=".8"/>
 </svg>`;
 
 function placeholderResponse() {

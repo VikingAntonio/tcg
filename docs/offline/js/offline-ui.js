@@ -78,6 +78,9 @@
                     <button type="button" class="offline-btn primary" id="offline-sync-btn">
                         <i class="fas fa-cloud-download-alt"></i> <span id="offline-sync-label">Descargar</span>
                     </button>
+                    <button type="button" class="offline-btn" id="offline-install-btn" title="Instalar en el dispositivo" hidden>
+                        <i class="fas fa-download"></i> <span>Instalar</span>
+                    </button>
                     <button type="button" class="offline-btn" id="offline-clear-btn" title="Borrar la copia">
                         <i class="fas fa-trash"></i>
                     </button>
@@ -91,6 +94,8 @@
         overlay.addEventListener('click', e => { if (e.target === overlay) closePanel(); });
 
         qs('#offline-sync-btn').addEventListener('click', () => startSync({ interactive: true }));
+        qs('#offline-install-btn').addEventListener('click', promptInstall);
+        showInstallButton();
         qs('#offline-clear-btn').addEventListener('click', clearData);
 
         const input = qs('#offline-store-input');
@@ -261,7 +266,7 @@
                                 <div>Álbumes: <b>${result.counts.albums}</b> (${result.counts.albumCards} cartas)</div>
                                 <div>Wanted: <b>${result.counts.wishlist}</b></div>
                                 <div>Imágenes: <b>${result.images.total - result.images.failed}</b> de ${result.images.total}</div>
-                                <div style="margin-top:8px">Ya puedes usar la tablet sin internet.</div>
+                                <div style="margin-top:8px">Ya está disponible sin conexión.</div>
                             </div>`,
                             confirmButtonText: 'Entendido'
                         }).then(() => closePanel());
@@ -307,6 +312,15 @@
         if (window.Swal) Swal.fire({ icon: 'success', title: 'Copia borrada', timer: 1200, showConfirmButton: false });
     }
 
+    // El tablero móvil y el de escritorio no se pueden alternar sin conexión:
+    // se elige por pantalla táctil y tamaño, que no dependen de la red.
+    function isMobileDevice() {
+        const ua = navigator.userAgent || '';
+        const touch = (navigator.maxTouchPoints || 0) > 1 || 'ontouchstart' in window;
+        const small = Math.min(window.innerWidth, window.innerHeight) <= 768;
+        return /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle/i.test(ua) || (touch && small);
+    }
+
     // -------------------------------------------------------------- vista
     function tweakHomeMenu() {
         const grid = qs('#home-view .home-menu-grid');
@@ -338,8 +352,10 @@
             const duel = document.createElement('div');
             duel.className = 'home-menu-item tile-cyan';
             duel.id = 'offline-duel-tile';
-            duel.innerHTML = '<span>Duelo 1 Jugador</span>';
-            duel.addEventListener('click', () => { location.href = '/offline/configDuel.html'; });
+            duel.innerHTML = '<span>Jugar</span>';
+            duel.addEventListener('click', () => {
+                location.href = isMobileDevice() ? '/offline/configDuelMobile.html' : '/offline/configDuel.html';
+            });
             grid.appendChild(duel);
         }
 
@@ -347,7 +363,7 @@
             const magic = document.createElement('div');
             magic.className = 'home-menu-item tile-purple';
             magic.id = 'offline-magic-tile';
-            magic.innerHTML = '<span>Magic</span>';
+            magic.innerHTML = '<span>Libre</span>';
             magic.addEventListener('click', () => { location.href = '/offline/configMagic.html'; });
             grid.appendChild(magic);
         }
@@ -370,6 +386,39 @@
             badge.style.display = 'none';
         }
     }
+
+    // Instalación como app: el navegador avisa cuando se puede (Chrome). Si no
+    // aparece el botón, se instala desde el menú del navegador.
+    let installPrompt = null;
+
+    function isStandalone() {
+        return window.matchMedia('(display-mode: standalone)').matches ||
+            window.navigator.standalone === true;
+    }
+
+    function showInstallButton() {
+        const btn = qs('#offline-install-btn');
+        if (btn) btn.hidden = !installPrompt || isStandalone();
+    }
+
+    async function promptInstall() {
+        if (!installPrompt) return;
+        installPrompt.prompt();
+        try { await installPrompt.userChoice; } catch (e) { /* cancelado */ }
+        installPrompt = null;
+        showInstallButton();
+    }
+
+    window.addEventListener('beforeinstallprompt', event => {
+        event.preventDefault();
+        installPrompt = event;
+        showInstallButton();
+    });
+
+    window.addEventListener('appinstalled', () => {
+        installPrompt = null;
+        showInstallButton();
+    });
 
     function registerServiceWorker() {
         if (!('serviceWorker' in navigator)) return;
@@ -465,18 +514,19 @@
         }
     }
 
-    function maybeAutoSync() {
+    function maybeAutoSync(onReconnect) {
         if (!navigator.onLine) return;
         const last = parseInt(localStorage.getItem(LS_LAST_AUTO) || '0', 10);
-        if (Date.now() - last < AUTO_SYNC_MS) return;
+        const wait = onReconnect ? 60 * 1000 : AUTO_SYNC_MS;
+        if (Date.now() - last < wait) return;
 
         OfflineSync.getStatus().then(status => {
             const meta = status.meta;
             if (!meta) return;
             const age = Date.now() - new Date(meta.syncedAt).getTime();
-            if (age < AUTO_SYNC_MS) return;
+            if (age < (onReconnect ? 60 * 1000 : AUTO_SYNC_MS)) return;
             localStorage.setItem(LS_LAST_AUTO, String(Date.now()));
-            // Silencioso: si falla, la copia anterior sigue disponible.
+            // Silencioso: sin panel ni avisos; si falla, la copia anterior sigue.
             startSync({ interactive: false });
         });
     }
@@ -494,7 +544,8 @@
         registerServiceWorker();
         renderStatus();
 
-        window.addEventListener('online', () => { updateConnectionBadge(); maybeAutoSync(); });
+        // Al recuperar la conexión se pone al día sola.
+        window.addEventListener('online', () => { updateConnectionBadge(); maybeAutoSync(true); });
         window.addEventListener('offline', updateConnectionBadge);
 
         // Sin copia y sin tienda configurada: abrir el panel para guiar.

@@ -20,16 +20,27 @@ navegador, y funciona cuando no hay red.
 3. Cuando termina, la copia queda guardada en ese navegador. Ya se puede
    cortar la conexión y abrir la misma página.
 
+### Instalarla como app
+
+Con la copia descargada, en el panel aparece el botón **Instalar** (el navegador
+lo muestra cuando la página ya se puede instalar). Al pulsarlo queda como una app
+más y se abre con un icono, sin escribir la dirección.
+
+Si el botón no aparece, el propio navegador permite instalarla desde su menú
+(«Instalar aplicación» / «Añadir a pantalla de inicio»). No hay APK ni tienda.
+
 También se puede entrar a mano a `https://TU-DOMINIO/offline/?store=toonShop`
 (cambia `toonShop` por el nombre o el id del usuario) y pulsar la píldora
 **DESCARGAR** de abajo a la derecha, o **ACTUALIZAR** si ya hay copia.
 
 ### Actualizar
 
-Abre la página **con internet** y pulsa el tile **Offline** (o **ACTUALIZAR**).
-Vuelve a leer decks, binders, álbumes, Wanted e inversiones, y descarga solo las
-imágenes nuevas: las que ya estaban se conservan. Sin abrir nada, la página se
-actualiza sola cada 6 h al cargarse con conexión.
+Se actualiza **sola**: al recuperar la conexión se pone al día en segundo plano,
+y también cada 30 minutos si la página está abierta con internet. Solo baja lo
+nuevo, las imágenes que ya estaban se conservan.
+
+El botón **Actualizar** del panel sigue ahí para forzarlo en el momento
+(p. ej. justo después de cambiar un deck).
 
 ---
 
@@ -42,8 +53,8 @@ actualiza sola cada 6 h al cargarse con conexión.
 | **Álbumes** | menú de álbumes, álbum con flip y popup de carta |
 | **Wanted** | todas las listas con sus cartas y el popup |
 | **Inversiones** | menú de colecciones, álbum con flip, slide, lista, popup con precio |
-| **Duelo 1 jugador** | `configDuel.html` con todos los decks y el tablero (`duel.html` / `duelmobile.html`) |
-| **Magic** | `configMagic.html` y `magic.html` con todos los decks |
+| **Jugar** | `configDuel.html` con todos los decks y el tablero (`duel.html` o `duelmobile.html` según el dispositivo) |
+| **Libre** | `configMagic.html` y `magic.html` con todos los decks |
 
 No incluye: carrito y pagos, subastas, preventas, productos sellados, claims,
 eventos, panel de administración ni multijugador. En el duelo, compartir sala y
@@ -71,7 +82,12 @@ el chat no hacen nada (no hay servidor).
   así una carta pesa ~25-40 KB en vez de 200-400 KB. Con ~2000 imágenes el
   paquete ronda **60-90 MB**.
 - **Imágenes que fallan:** se apuntan con fecha y no se reintentan durante 7 días,
-  para que una URL caída no vuelva a lanzar la descarga en bucle.
+  para que una URL caída no vuelva a lanzar la descarga en bucle. Si una imagen
+  no existe en su origen, el Service Worker devuelve un **dorso de carta**
+  genérico, así el tablero y los álbumes se ven completos.
+- **Mangas y tapas:** las URLs de mangas (`decks.sleeves`) se descargan con el
+  resto, y las tapas de Yu-Gi-Oh! / Pokémon (`img/bocabajo.jpg`,
+  `img/pokeBocaAbajo.jpg`) van en el caparazón. Un deck sin mangas usa la tapa.
 - **PWA:** `manifest.webmanifest` + Service Worker con alcance `/offline/`.
   Si se quiere abrir como app, el navegador permite añadirla a la pantalla de
   inicio; no hay nada que instalar aparte.

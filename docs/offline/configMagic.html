@@ -313,29 +313,23 @@
 
     <main class="config-container">
         <section class="title-section">
-            <h1>CONFIGURACIÓN MODO LIBRE (MAGIC)</h1>
-            <p>Juega de forma 100% libre sin coordenadas ni zonas forzadas. Arrastra tus cartas, acópalas, baraja tus mazos y experimenta sin límites en toda tu pantalla.</p>
+            <p>En este modo puedes jugar libremente por toda la pantalla.</p>
         </section>
 
         <section style="width: 100%; display: flex; justify-content: center;">
             <!-- Sandbox Configuration Card -->
             <div class="mode-card">
-                <div style="text-align: center;">
-                    <div class="card-header-icon"><i class="fas fa-wand-magic-sparkles"></i></div>
-                    <h2>CONFIGURAR ARENA LIBRE</h2>
-                    <p class="card-desc">Personaliza los mazos que deseas cargar y la plantilla visual de fondo que servirá como guía.</p>
-                </div>
 
                 <div class="form-group">
-                    <label>Temática de Cartas (Formato) <span>*</span></label>
+                    <label>Formato</label>
                     <select id="magic-layout" class="select-input">
-                        <option value="yugioh">Yu-Gi-Oh! TCG</option>
-                        <option value="pokemon">Pokémon TCG</option>
+                        <option value="yugioh">Yu-Gi-Oh!</option>
+                        <option value="pokemon">Pokémon</option>
                     </select>
                 </div>
 
                 <div class="form-group">
-                    <label>Modo de Juego <span>*</span></label>
+                    <label>Modo de juego</label>
                     <select id="magic-mode-type" class="select-input">
                         <option value="practice">Modo practica</option>
                         <option value="multiplayer">Online</option>
@@ -343,7 +337,7 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Cantidad de Mazos (Jugadores) <span>*</span></label>
+                    <label>Número de jugadores</label>
                     <select id="magic-deck-count" class="select-input">
                         <option value="1">1 jugador</option>
                         <option value="2">2 jugadores</option>
@@ -351,14 +345,14 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Selecciona el deck <span>*</span></label>
+                    <label>Selecciona el deck</label>
                     <select id="magic-deck1" class="select-input deck-picker-trigger">
                         <option value="mock">Cargando decks...</option>
                     </select>
                 </div>
 
                 <div class="form-group" id="group-deck2" style="display: none;">
-                    <label>Segundo Deck (Mazo 2) <span style="color: #ff1b6b;">(Opcional)</span></label>
+                    <label>Selecciona el deck</label>
                     <select id="magic-deck2" class="select-input deck-picker-trigger">
                         <option value="none">Ninguno</option>
                         <option value="mock">Preestablecido (Mock Deck)</option>
