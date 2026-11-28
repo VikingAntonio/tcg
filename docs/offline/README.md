@@ -13,25 +13,29 @@ navegador, y funciona cuando no hay red.
 
 ## 1. Cómo se usa
 
+**Primero se instala, después se descarga.** Instalar es instantáneo; descargar
+tarda según la conexión.
+
 1. Con internet, entra a `admin.html` y pulsa el tile verde **Offline**
-   (abajo, junto a *Salir*). Está dentro del panel, así que solo lo ve el dueño.
-2. Al abrirla **la descarga arranca sola** y el panel muestra el avance.
-   No hay que elegir nada: el usuario y la calidad ya vienen definidos.
-3. Cuando termina, la copia queda guardada en ese navegador. Ya se puede
-   cortar la conexión y abrir la misma página.
+   (abajo, junto a *Salir*). Solo lo ve el dueño.
+2. En el inicio de la copia sin conexión, primer tile: **Instalar app**. Ese es
+   el botón que deja el icono en el dispositivo. Si el navegador no muestra su
+   propio aviso, el mismo tile explica los tres pasos del menú del navegador
+   («Instalar aplicación» o «Añadir a pantalla de inicio»).
+3. Abre el icono. Ya es la app: funciona sin conexión desde ese momento (la
+   pantalla de inicio y los menús cargan aunque no haya datos descargados).
+4. Dentro de la app, pulsa la píldora **OFFLINE** (abajo a la derecha) y luego
+   **Descargar**. Ahí sí baja todo: decks, binders, álbumes, Wanted, inversiones
+   y sus imágenes. No se descarga nada si no se pulsa.
 
 ### Instalarla como app
 
-Con la copia descargada, en el panel aparece el botón **Instalar** (el navegador
-lo muestra cuando la página ya se puede instalar). Al pulsarlo queda como una app
-más y se abre con un icono, sin escribir la dirección.
+Un solo tile: **Instalar app** (el navegador lo ofrece cuando la página ya se
+puede instalar). También sigue en el panel, junto a *Descargar*, por si se
+prefiere desde ahí. Sin APK y sin tiendas: es una app web instalable.
 
-Si el botón no aparece, el propio navegador permite instalarla desde su menú
-(«Instalar aplicación» / «Añadir a pantalla de inicio»). No hay APK ni tienda.
-
-También se puede entrar a mano a `https://TU-DOMINIO/offline/?store=toonShop`
-(cambia `toonShop` por el nombre o el id del usuario) y pulsar la píldora
-**DESCARGAR** de abajo a la derecha, o **ACTUALIZAR** si ya hay copia.
+El nombre del usuario se recuerda: si se entra con `?store=toonShop`, la app
+instalada (cuya dirección no lleva parámetros) ya abre con esa tienda puesta.
 
 ### Actualizar
 

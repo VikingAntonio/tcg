@@ -143,10 +143,12 @@
         state.status = status;
         const meta = status.meta;
 
-        if (!meta) {
+        if (!meta || meta.complete === false) {
             box.innerHTML = `
                 <div class="offline-status-row"><span>Estado</span><strong>Sin copia descargada</strong></div>
-                <div class="offline-status-note">Conéctate a internet y pulsa «Descargar».</div>`;
+                <div class="offline-status-note">${navigator.onLine
+                    ? 'Pulsa «Descargar» para tenerlo disponible sin conexión.'
+                    : 'Conéctate a internet para poder descargar la copia.'}</div>`;
         } else {
             const c = meta.counts || {};
             const usage = status.estimate && status.estimate.usage ? formatBytes(status.estimate.usage) : '—';
@@ -174,7 +176,7 @@
         dot.className = meta ? 'is-ok' : 'is-empty';
         dot.title = meta ? `Copia del ${formatDate(meta.syncedAt)}` : 'Sin copia';
         const label = qs('#offline-fab-label');
-        if (label) label.textContent = meta ? 'Actualizar' : 'Descargar';
+        if (label) label.textContent = 'Offline';
         const syncLabel = qs('#offline-sync-label');
         if (syncLabel) syncLabel.textContent = meta ? 'Actualizar' : 'Descargar';
     }
@@ -362,6 +364,8 @@
             grid.appendChild(duel);
         }
 
+        ensureInstallTile(grid);
+
         if (!qs('#offline-magic-tile')) {
             const magic = document.createElement('div');
             magic.className = 'home-menu-item tile-purple';
@@ -370,6 +374,42 @@
             magic.addEventListener('click', () => { location.href = '/offline/configMagic.html'; });
             grid.appendChild(magic);
         }
+    }
+
+    // ------------------------------------------------------- instalación
+    function isStandalone() {
+        return window.matchMedia('(display-mode: standalone)').matches ||
+            window.navigator.standalone === true;
+    }
+
+    function ensureInstallTile(grid) {
+        const existing = qs('#offline-install-tile');
+        if (isStandalone()) { if (existing) existing.remove(); return; }
+        if (existing) return;
+        const tile = document.createElement('div');
+        tile.className = 'home-menu-item tile-green tile-wide';
+        tile.id = 'offline-install-tile';
+        tile.innerHTML = '<span>Instalar app</span>';
+        tile.addEventListener('click', () => {
+            if (installPrompt) promptInstall();
+            else showInstallHelp();
+        });
+        grid.insertBefore(tile, grid.firstChild);
+    }
+
+    // Sin aviso del navegador (o ya instalada a mano) se explica el camino
+    // corto del propio navegador.
+    function showInstallHelp() {
+        const html = `<div style="text-align:left;font-size:.9rem;line-height:1.5">
+            <p style="margin:0 0 10px">Se instala desde el navegador, sin tiendas ni archivos:</p>
+            <ol style="margin:0;padding-left:18px">
+                <li>Abre el menú del navegador (los tres puntos o el botón Compartir).</li>
+                <li>Elige «Instalar aplicación» o «Añadir a pantalla de inicio».</li>
+                <li>Confirma. Queda un icono como cualquier otra app.</li>
+            </ol>
+        </div>`;
+        if (window.Swal) Swal.fire({ icon: 'info', title: 'Instalar la app', html, confirmButtonText: 'Entendido' });
+        else alert('Menú del navegador → Instalar aplicación / Añadir a pantalla de inicio.');
     }
 
     function updateConnectionBadge() {
@@ -394,20 +434,22 @@
     // aparece el botón, se instala desde el menú del navegador.
     let installPrompt = null;
 
-    function isStandalone() {
-        return window.matchMedia('(display-mode: standalone)').matches ||
-            window.navigator.standalone === true;
-    }
-
     function showInstallButton() {
         const btn = qs('#offline-install-btn');
         if (btn) btn.hidden = !installPrompt || isStandalone();
+        const grid = qs('#home-view .home-menu-grid');
+        if (grid) ensureInstallTile(grid);
     }
 
     async function promptInstall() {
-        if (!installPrompt) return;
-        installPrompt.prompt();
-        try { await installPrompt.userChoice; } catch (e) { /* cancelado */ }
+        if (!installPrompt) { showInstallHelp(); return; }
+        try {
+            installPrompt.prompt();
+            await installPrompt.userChoice;
+        } catch (e) {
+            // El navegador puede rechazar el aviso si ya se usó: se explica.
+            showInstallHelp();
+        }
         installPrompt = null;
         showInstallButton();
     }
@@ -509,7 +551,9 @@
             // Sin purga: precacheShell sobrescribe cada archivo, así que una
             // sincronización interrumpida deja la copia anterior intacta.
             if (await shellServingStaleFiles()) await purgeShellCache();
-            await OfflineSync.run({ store: getStoreIdentifier(), skipImages: true, onProgress: () => {} });
+            // Solo archivos de la app: los datos se descargan cuando el usuario
+            // pulsa «Descargar».
+            await OfflineSync.precacheShell(() => {});
         } catch (e) {
             console.warn('No se pudo refrescar el caparazón:', e && e.message);
         } finally {
@@ -559,21 +603,19 @@
         ensureShell();
         setTimeout(ensureShell, 5000);
 
-        // ?autostart=1 llega desde el panel: abre el panel y descarga sin
-        // que haya que pulsar nada más.
+        // La tienda del enlace se guarda para que la app instalada la recuerde
+        // (su dirección de inicio no lleva parámetros).
         const params = new URLSearchParams(location.search);
-        const autostart = params.get('autostart') === '1' || params.get('sync') === '1';
+        const storeParam = (params.get('store') || '').trim();
+        if (storeParam) saveStoreIdentifier(storeParam);
+        stripAutostartParam();
 
+        // Nunca se descarga solo: se abre el panel y el usuario pulsa
+        // «Descargar». Si ya hay copia, solo se comprueba si toca actualizar.
         OfflineSync.getStatus().then(status => {
-            const canDownload = navigator.onLine && !!getStoreIdentifier();
-            if ((autostart || !status.meta) && canDownload) {
-                stripAutostartParam();
+            if (!status.meta || status.meta.complete === false) {
                 syncStoreField();
                 openPanel();
-                startSync({ interactive: true });
-            } else if (!status.meta) {
-                openPanel();
-                syncStoreField();
             } else {
                 maybeAutoSync();
             }

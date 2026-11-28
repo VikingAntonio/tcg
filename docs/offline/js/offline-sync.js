@@ -698,7 +698,9 @@
             syncedAt: new Date().toISOString(),
             quality,
             counts,
-            images: previous.images || { total: 0, skipped: 0, failed: 0 }
+            images: previous.images || { total: 0, skipped: 0, failed: 0 },
+            // Se marca al terminar: una descarga cortada no debe pasar por copia.
+            complete: false
         };
         await OfflineDB.setMeta('snapshot', meta);
 
@@ -756,6 +758,7 @@
                 recovered
             };
             meta.syncedAt = new Date().toISOString();
+            meta.complete = true;
             await OfflineDB.setMeta('snapshot', meta);
         }
 
@@ -824,6 +827,7 @@
     window.OfflineSync = {
         run,
         getStatus,
+        precacheShell,
         clear,
         collectImages,
         imageTarget,
