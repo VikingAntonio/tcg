@@ -12,7 +12,7 @@ aquí son copias propias que reutilizan los mismos `js/` y `css/` del proyecto.
 ## 1. Cómo se usa
 
 La forma más rápida: entra a tu panel (`admin.html`) con tu cuenta y pulsa el
-tile verde **«Tablet Sin Conexión»**. Abre la copia sin conexión de tu tienda y
+tile verde **«Offline»**. Abre la copia sin conexión de tu tienda y
 empieza a descargar solo (`offline/index.html?store=TU_USUARIO&autostart=1`).
 Como está dentro del panel, solo lo ve el dueño de la cuenta.
 
