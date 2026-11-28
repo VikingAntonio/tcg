@@ -81,10 +81,17 @@ el chat no hacen nada (no hay servidor).
 - **Optimización:** las imágenes se piden a un proxy con `w=400` + `webp` + `q=72`,
   así una carta pesa ~25-40 KB en vez de 200-400 KB. Con ~2000 imágenes el
   paquete ronda **60-90 MB**.
-- **Imágenes que fallan:** se apuntan con fecha y no se reintentan durante 7 días,
-  para que una URL caída no vuelva a lanzar la descarga en bucle. Si una imagen
-  no existe en su origen, el Service Worker devuelve un **dorso de carta**
-  genérico, así el tablero y los álbumes se ven completos.
+- **Campos con varias URLs:** `custom_mask_url` (máscaras por zona) y algunos
+  `extra_images` antiguos guardan varias direcciones separadas por `;`. Se
+  separan antes de descargar: si se piden pegadas, la petición no existe y la
+  imagen se quedaba fuera de la copia.
+- **Imágenes que fallan:** primero se reintenta por el proxy de imágenes (el CDN
+  de TCGdex a veces contesta `503` a la petición directa) y después se busca la
+  **misma carta por nombre** en las bases externas (Yu-Gi-Oh!: YGOPRODeck por
+  id/nombre; Pokémon: pokemontcg.io) y se guarda con la URL original, así la app
+  sigue pidiendo su dirección y recibe la carta de verdad. Solo si no aparece en
+  ninguna base se muestra el dorso genérico y la URL se reintenta a los 7 días.
+  El panel informa cuántas se recuperaron así.
 - **Mangas y tapas:** las URLs de mangas (`decks.sleeves`) se descargan con el
   resto, y las tapas de Yu-Gi-Oh! / Pokémon (`img/bocabajo.jpg`,
   `img/pokeBocaAbajo.jpg`) van en el caparazón. Un deck sin mangas usa la tapa.

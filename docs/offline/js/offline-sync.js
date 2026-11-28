@@ -134,31 +134,61 @@
         return IMAGE_HOSTS.includes(host);
     }
 
-    function collectImages(tables) {
-        const urls = new Set();
-        const visit = (value, depth) => {
+    // Datos de la fila que ayudan a buscar la imagen en la base externa cuando
+    // la original no responde (nombre, juego, id y código de la impresión).
+    function rowHint(row, table) {
+        if (!row || typeof row !== 'object') return null;
+        const name = row.card_name || row.name || row.title || row.cardName || '';
+        const game = String(row.tcg_game || row.game || row.card_game || '').toLowerCase();
+        return {
+            table,
+            name: String(name || '').trim(),
+            game: /yugi|ygo/.test(game) ? 'yugioh' : (/pok/.test(game) ? 'pokemon' : ''),
+            externalId: row.external_id || row.card_id || null,
+            setNumber: row.set_number || row.expansion || null
+        };
+    }
+
+    function collectImageEntries(tables) {
+        const entries = new Map();
+        const visit = (value, depth, hint) => {
             if (depth > 6 || value == null) return;
             if (typeof value === 'string') {
-                const text = value.trim();
-                if (looksLikeImage(text)) { urls.add(text); return; }
-                if ((text.startsWith('{') || text.startsWith('[')) && text.length < 20000) {
-                    try { visit(JSON.parse(text), depth + 1); } catch (e) { /* no era JSON */ }
-                }
+                // Las imágenes incrustadas (data:) ya viajan en el propio dato.
+                if (/^data:/i.test(value)) return;
+                // Un campo puede traer varias URLs separadas por «;» o saltos
+                // de línea (p. ej. custom_mask_url o extra_images antiguos).
+                // Pegadas no se pueden descargar, así que se separan.
+                value.split(/[;\n\r]+/).forEach(part => {
+                    const text = part.trim();
+                    if (!text) return;
+                    if (looksLikeImage(text)) {
+                        if (!entries.has(text)) entries.set(text, hint);
+                        return;
+                    }
+                    if ((text.startsWith('{') || text.startsWith('[')) && text.length < 20000) {
+                        try { visit(JSON.parse(text), depth + 1, hint); } catch (e) { /* no era JSON */ }
+                    }
+                });
                 return;
             }
-            if (Array.isArray(value)) { value.forEach(v => visit(v, depth + 1)); return; }
+            if (Array.isArray(value)) { value.forEach(v => visit(v, depth + 1, hint)); return; }
             if (typeof value === 'object') {
                 Object.keys(value).forEach(k => {
                     if (/gltf|model|\.bin$/i.test(k)) return;
-                    visit(value[k], depth + 1);
+                    visit(value[k], depth + 1, hint);
                 });
             }
         };
         Object.keys(tables).forEach(table => {
             if (table === 'spirits') return;
-            (tables[table] || []).forEach(row => visit(row, 0));
+            (tables[table] || []).forEach(row => visit(row, 0, rowHint(row, table)));
         });
-        return Array.from(urls);
+        return Array.from(entries.entries()).map(([url, hint]) => ({ url, hint }));
+    }
+
+    function collectImages(tables) {
+        return collectImageEntries(tables).map(entry => entry.url);
     }
 
     // Devuelve la URL que conviene descargar y la clave con la que se guarda.
@@ -235,7 +265,7 @@
         return null;
     }
 
-    async function downloadImages(urls, options) {
+    async function downloadImages(entries, options) {
         const opts = options || {};
         const cache = await caches.open(CACHE_IMAGES);
         const force = !!opts.force;
@@ -246,8 +276,11 @@
         const knownBad = opts.skipUrls || null;
         const targets = [];
         const seen = new Set();
-        urls.forEach(url => {
+        entries.forEach(entry => {
+            const url = typeof entry === 'string' ? entry : entry.url;
+            const hint = typeof entry === 'string' ? null : entry.hint;
             const target = imageTarget(url, quality);
+            target.hint = hint;
             if (seen.has(target.key)) return;
             seen.add(target.key);
             targets.push(target);
@@ -257,6 +290,7 @@
         let skipped = 0;
         let failed = 0;
         const failedUrls = [];
+        const failedTargets = [];
         const total = targets.length;
 
         onProgress({ phase: 'images', done: 0, total, skipped: 0, failed: 0 });
@@ -310,6 +344,7 @@
                     } else {
                         failed++;
                         failedUrls.push(target.sourceUrl);
+                        failedTargets.push(target);
                     }
                 }
 
@@ -330,7 +365,84 @@
             throw err;
         }
 
-        return { total, skipped, failed, failedUrls };
+        return { total, skipped, failed, failedUrls, failedTargets };
+    }
+
+    // ------------------------------------------------- respaldo de imágenes
+    // Si la imagen original ya no existe (por ejemplo un archivo borrado en
+    // Cloudinary), se busca la misma carta por nombre en las bases externas y
+    // se guarda con la MISMA clave, así la app sigue pidiendo su URL y recibe
+    // la carta de verdad.
+    async function fetchJson(url, outerSignal) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        if (outerSignal) {
+            if (outerSignal.aborted) controller.abort();
+            else outerSignal.addEventListener('abort', () => controller.abort(), { once: true });
+        }
+        try {
+            const res = await fetch(url, { signal: controller.signal, credentials: 'omit' });
+            if (!res.ok) return null;
+            return await res.json();
+        } catch (e) {
+            return null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function lookupCardImage(game, hint, signal) {
+        if (game === 'yugioh') {
+            const id = String(hint.externalId || '');
+            if (/^\d{4,10}$/.test(id)) {
+                const byId = await fetchJson(`https://db.ygoprodeck.com/api/v7/cardinfo.php?id=${id}`, signal);
+                const card = byId && byId.data && byId.data[0];
+                if (card && card.card_images && card.card_images[0]) return card.card_images[0].image_url;
+            }
+            if (!hint.name) return null;
+            const data = await fetchJson(`https://db.ygoprodeck.com/api/v7/cardinfo.php?name=${encodeURIComponent(hint.name)}`, signal);
+            const card = data && data.data && data.data[0];
+            return card && card.card_images && card.card_images[0] ? card.card_images[0].image_url : null;
+        }
+        if (game === 'pokemon') {
+            if (!hint.name) return null;
+            const q = encodeURIComponent(`name:"${hint.name}"`);
+            const data = await fetchJson(`https://api.pokemontcg.io/v2/cards?q=${q}&pageSize=1`, signal);
+            const card = data && data.data && data.data[0];
+            return card && card.images ? (card.images.large || card.images.small) : null;
+        }
+        return null;
+    }
+
+    async function findExternalImage(hint, signal) {
+        if (!hint || (!hint.name && !hint.externalId)) return null;
+        const order = hint.game === 'pokemon' ? ['pokemon', 'yugioh'] : ['yugioh', 'pokemon'];
+        for (const game of order) {
+            const url = await lookupCardImage(game, hint, signal);
+            if (url) return url;
+        }
+        return null;
+    }
+
+    async function recoverMissingImages(targets, options) {
+        const opts = options || {};
+        const quality = opts.quality || 'optimized';
+        const resolved = new Set();
+        for (const target of targets) {
+            if (opts.signal && opts.signal.aborted) break;
+            const url = await findExternalImage(target.hint, opts.signal);
+            if (!url) continue;
+            const alt = imageTarget(url, quality);
+            const res = await fetchReadable(alt, quality);
+            if (!res) continue;
+            try {
+                const blob = await res.blob();
+                if (!blob.size) continue;
+                await OfflineDB.putImage(target.key, blob);
+                resolved.add(target.sourceUrl);
+            } catch (e) { /* cuota u otro: se deja como fallo */ }
+        }
+        return resolved;
     }
 
     // ------------------------------------------------------------- shell
@@ -598,12 +710,12 @@
 
         let images = { total: 0, skipped: 0, failed: 0 };
         if (opts.skipImages !== true) {
-            const urls = collectImages(tables);
+            const entries = collectImageEntries(tables);
             const now = Date.now();
             const knownBad = new Set(Object.keys(previousFailures)
                 .filter(url => now - Number(previousFailures[url] || 0) < RETRY_FAILED_MS));
 
-            images = await downloadImages(urls, {
+            images = await downloadImages(entries, {
                 quality,
                 force: forceImages || (previous.quality && previous.quality !== quality),
                 skipUrls: knownBad,
@@ -611,14 +723,38 @@
                 onProgress
             });
 
+            // Lo que no se pudo bajar se busca en la base externa por nombre.
+            let recovered = 0;
+            let resolvedUrls = new Set();
+            if ((images.failedTargets || []).length && navigator.onLine && opts.skipFallback !== true) {
+                onProgress({
+                    phase: 'images',
+                    done: images.total,
+                    total: images.total,
+                    skipped: images.skipped,
+                    failed: images.failed,
+                    message: 'Buscando las imágenes que faltan en la base externa…'
+                });
+                resolvedUrls = await recoverMissingImages(images.failedTargets, { quality, signal: opts.signal });
+                recovered = resolvedUrls.size;
+            }
+
             const failures = {};
             Object.keys(previousFailures).forEach(url => {
                 if (now - Number(previousFailures[url] || 0) < RETRY_FAILED_MS) failures[url] = previousFailures[url];
             });
-            (images.failedUrls || []).forEach(url => { failures[url] = now; });
+            (images.failedUrls || []).forEach(url => {
+                if (resolvedUrls.has(url)) return;
+                failures[url] = now;
+            });
 
             meta.imageFailures = failures;
-            meta.images = { total: images.total, skipped: images.skipped, failed: images.failed };
+            meta.images = {
+                total: images.total,
+                skipped: images.skipped,
+                failed: images.failed - recovered,
+                recovered
+            };
             meta.syncedAt = new Date().toISOString();
             await OfflineDB.setMeta('snapshot', meta);
         }
@@ -647,7 +783,14 @@
         return {
             store,
             counts,
-            images,
+            // Solo lo que quedó en la copia: lo recuperado de la base externa
+            // ya no cuenta como fallo.
+            images: {
+                total: images.total,
+                skipped: images.skipped,
+                failed: meta.images.failed,
+                recovered: meta.images.recovered || 0
+            },
             quality,
             syncedAt: meta.syncedAt,
             durationMs: Date.now() - started,

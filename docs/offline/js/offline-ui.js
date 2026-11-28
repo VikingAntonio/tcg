@@ -159,6 +159,8 @@
                 <div class="offline-status-row"><span>Álbumes / cartas</span><strong>${c.albums || 0} / ${c.albumCards || 0}</strong></div>
                 <div class="offline-status-row"><span>Wanted</span><strong>${c.wishlist || 0}</strong></div>
                 <div class="offline-status-row"><span>Imágenes guardadas</span><strong>${status.imageCount}</strong></div>
+                ${status.meta && status.meta.images && status.meta.images.recovered ? `<div class="offline-status-row"><span>Recuperadas de la base externa</span><strong>${status.meta.images.recovered}</strong></div>` : ''}
+                ${status.meta && status.meta.images && status.meta.images.failed ? `<div class="offline-status-row"><span>Sin imagen disponible</span><strong>${status.meta.images.failed}</strong></div>` : ''}
                 <div class="offline-status-row"><span>Espacio usado</span><strong>${usage}</strong></div>
                 ${meta.images && meta.images.failed ? `<div class="offline-status-note">${meta.images.failed === 1 ? '1 imagen no está disponible en su origen' : `${meta.images.failed} imágenes no están disponibles en su origen`}; el resto está completo.</div>` : ''}
             `;
@@ -200,7 +202,8 @@
             setProgress(12, info.message || 'Descargando datos…');
         } else if (info.phase === 'images') {
             const pct = info.total ? 15 + (info.done / info.total) * 70 : 30;
-            setProgress(pct, `Imágenes ${info.done} / ${info.total}${info.failed ? ` · ${info.failed} con error` : ''}`);
+            const label = info.message || `Imágenes ${info.done} / ${info.total}${info.failed ? ` · ${info.failed} con error` : ''}`;
+            setProgress(pct, label);
         } else if (info.phase === 'shell') {
             const pct = 85 + (info.total ? (info.done / info.total) * 14 : 0);
             setProgress(pct, `Preparando la app ${info.done} / ${info.total}`);
@@ -265,7 +268,7 @@
                                 <div>Colecciones: <b>${result.counts.investmentCategories}</b> (${result.counts.investmentCards} cartas)</div>
                                 <div>Álbumes: <b>${result.counts.albums}</b> (${result.counts.albumCards} cartas)</div>
                                 <div>Wanted: <b>${result.counts.wishlist}</b></div>
-                                <div>Imágenes: <b>${result.images.total - result.images.failed}</b> de ${result.images.total}</div>
+                                <div>Imágenes: <b>${result.images.total - result.images.failed}</b> de ${result.images.total}${result.images.recovered ? ` (${result.images.recovered} recuperadas)` : ''}</div>
                                 <div style="margin-top:8px">Ya está disponible sin conexión.</div>
                             </div>`,
                             confirmButtonText: 'Entendido'
