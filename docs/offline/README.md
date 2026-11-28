@@ -1,43 +1,35 @@
-# Modo sin conexión (tablet)
+# Modo offline
 
-Copia de solo lectura de la tienda pública para usar en una tablet **sin internet**:
-binders, decks, álbumes, Wanted e inversiones, más el duelo de 1 jugador y Magic,
-con sus imágenes (portadas, cartas y listas).
+Copia de solo lectura de la tienda para abrirla **sin conexión**: binders, decks,
+álbumes, Wanted e inversiones, más el duelo de 1 jugador y Magic, con sus imágenes.
 
 Todo vive en `docs/offline/`. **No modifica ninguna vista del sitio**: las páginas de
 aquí son copias propias que reutilizan los mismos `js/` y `css/` del proyecto.
+
+No hay que instalar nada (ni APK ni extensión): es la misma web, en el mismo
+navegador, y funciona cuando no hay red.
 
 ---
 
 ## 1. Cómo se usa
 
-La forma más rápida: entra a tu panel (`admin.html`) con tu cuenta y pulsa el
-tile verde **«Offline»**. Abre la copia sin conexión de tu tienda y
-empieza a descargar solo (`offline/index.html?store=TU_USUARIO&autostart=1`).
-Como está dentro del panel, solo lo ve el dueño de la cuenta.
+1. Con internet, entra a `admin.html` y pulsa el tile verde **Offline**
+   (abajo, junto a *Salir*). Está dentro del panel, así que solo lo ve el dueño.
+2. Al abrirla **la descarga arranca sola** y el panel muestra el avance.
+   No hay que elegir nada: el usuario y la calidad ya vienen definidos.
+3. Cuando termina, la copia queda guardada en ese navegador. Ya se puede
+   cortar la conexión y abrir la misma página.
 
-También puedes entrar a mano:
-
-1. Con internet, abre `https://TU-DOMINIO/offline/index.html?store=toonShop`
-   (cambia `toonShop` por el nombre o el id de tu tienda).
-2. El botón es la **píldora azul de abajo a la derecha** con el texto
-   **DESCARGAR** (cuando ya hay copia dice **ACTUALIZAR**) y un punto verde/rojo
-   con el estado. Púlsala y luego **Descargar / actualizar**. Tarda entre 10 y
-   60 s según las imágenes.
-   - En la primera visita el panel se abre solo, así que no hay que buscarlo.
-   - Si la URL no trae tienda, el panel la pide antes de descargar.
-   - En los tableros de juego (`duel`, `duelmobile`, `magic`) el botón se oculta
-     para no tapar la mano: se actualiza desde el menú principal.
-3. Cuando termine, ya puedes cortar el wifi: la vista funciona igual.
-4. En la tablet, usa el menú del navegador → **Añadir a pantalla de inicio**
-   para abrirlo como una app (el `manifest.webmanifest` ya está listo).
+También se puede entrar a mano a `https://TU-DOMINIO/offline/?store=toonShop`
+(cambia `toonShop` por el nombre o el id del usuario) y pulsar la píldora
+**DESCARGAR** de abajo a la derecha, o **ACTUALIZAR** si ya hay copia.
 
 ### Actualizar
 
-Abre la página **con internet** y pulsa otra vez **Descargar / actualizar**.
-Se vuelven a leer los datos (decks, binders, inversiones) y solo se descargan
-las imágenes nuevas: las que ya estaban se conservan. Si no abres el panel, la
-página intenta actualizarse sola cada 6 h al cargarse con conexión.
+Abre la página **con internet** y pulsa el tile **Offline** (o **ACTUALIZAR**).
+Vuelve a leer decks, binders, álbumes, Wanted e inversiones, y descarga solo las
+imágenes nuevas: las que ya estaban se conservan. Sin abrir nada, la página se
+actualiza sola cada 6 h al cargarse con conexión.
 
 ---
 
@@ -47,13 +39,15 @@ página intenta actualizarse sola cada 6 h al cargarse con conexión.
 |---|---|
 | **Binders** | menú de binders, álbum con flip, modos binder / vikingSlide / lista, popup de carta |
 | **Decks** | menú de decks, vista de deck, modo lista, **Probar Deck** → duelo |
+| **Álbumes** | menú de álbumes, álbum con flip y popup de carta |
+| **Wanted** | todas las listas con sus cartas y el popup |
 | **Inversiones** | menú de colecciones, álbum con flip, slide, lista, popup con precio |
-| **Duelo 1 jugador** | `configDuel.html` con todos tus decks y el tablero (`duel.html` / `duelmobile.html`) |
-| **Magic** | `configMagic.html` y `magic.html` con todos tus decks |
+| **Duelo 1 jugador** | `configDuel.html` con todos los decks y el tablero (`duel.html` / `duelmobile.html`) |
+| **Magic** | `configMagic.html` y `magic.html` con todos los decks |
 
-No incluye: carrito y pagos, subastas, preventas, productos, wanted, claims,
-eventos, panel de administración ni multijugador. En el duelo el botón de
-compartir sala y el chat no hacen nada (no hay servidor).
+No incluye: carrito y pagos, subastas, preventas, productos sellados, claims,
+eventos, panel de administración ni multijugador. En el duelo, compartir sala y
+el chat no hacen nada (no hay servidor).
 
 ---
 
@@ -66,33 +60,33 @@ compartir sala y el chat no hacen nada (no hay servidor).
   Por eso las vistas funcionan sin cambios: creen que hablan con la base.
 - **Imágenes:** se descargan una vez y se guardan como blobs en **IndexedDB**
   (misma base, almacén `images`). El Service Worker (`offline-sw.js`) las sirve
-  desde ahí cuando no hay red. Las que falten muestran un recuadro
-  "Sincroniza con Internet" en lugar de un icono roto.
+  desde ahí cuando no hay red.
   Se usa IndexedDB y no Cache Storage a propósito: el Service Worker del sitio
-  (`docs/sw.js`) borra en su `activate` todas las cachés que no sean las suyas,
-  así que una copia guardada en Cache Storage desaparecería al abrir la web
-  normal en el mismo navegador.
+  (`docs/sw.js`) borra en su `activate` las cachés que no son suyas, así que una
+  copia guardada en Cache Storage desaparecería al abrir la web normal.
+  (`sw.js` además excluye a propósito las cachés `viking-offline-*`.)
 - **Archivos de la app** (HTML, CSS, JS, fuentes, librerías): caché
   `viking-offline-shell-v1`, que se rellena al sincronizar.
-- **Optimización de imágenes:** se piden a un proxy de imágenes con
-  `w=400` + `webp` + `q=72` (calidad *Optimizada*) o `w=800` + `q=80`
-  (calidad *Alta*). Una carta de 400 px pesa ~25-40 KB en vez de 200-400 KB.
-  Con ~2000 imágenes el paquete ronda **60-90 MB**.
+- **Optimización:** las imágenes se piden a un proxy con `w=400` + `webp` + `q=72`,
+  así una carta pesa ~25-40 KB en vez de 200-400 KB. Con ~2000 imágenes el
+  paquete ronda **60-90 MB**.
+- **Imágenes que fallan:** se apuntan con fecha y no se reintentan durante 7 días,
+  para que una URL caída no vuelva a lanzar la descarga en bucle.
 - **PWA:** `manifest.webmanifest` + Service Worker con alcance `/offline/`.
+  Si se quiere abrir como app, el navegador permite añadirla a la pantalla de
+  inicio; no hay nada que instalar aparte.
 
 ---
 
 ## 4. Límites a tener en cuenta
 
-- Hay que hacer **una primera sincronización con internet**; sin ella no hay nada.
-- El navegador da a cada sitio un espacio limitado (Chrome ~60 % del disco libre).
-  Si se llena, la sincronización avisa y hay que borrar la copia o usar
-  calidad *Optimizada*.
-- Algunas imágenes externas (TCGdex / YGOPRODeck / Cloudinary) pueden fallar; el
-  panel lo dice al final ("N imágenes no se pudieron descargar"). Basta con
-  volver a sincronizar.
-- El modo sin conexión es de **solo lectura**: los cambios se hacen en la app
-  normal con internet y se bajan al volver a sincronizar.
+- Hace falta **una primera sincronización con internet**; sin ella no hay copia.
+- El navegador limita el espacio por sitio (Chrome ~60 % del disco libre). Si se
+  llena, la descarga avisa y hay que borrar la copia o liberar espacio.
+- Algunas imágenes externas (TCGdex / YGOPRODeck / Cloudinary) pueden faltar en su
+  origen; el panel lo indica al final y el resto de la copia queda completo.
+- Es de **solo lectura**: los cambios se hacen en la app normal con internet y se
+  bajan al volver a sincronizar.
 
 ---
 
@@ -108,8 +102,6 @@ compartir sala y el chat no hacen nada (no hay servidor).
 - Después de tocar **cualquier** archivo de `offline/`, de `js/` o de `css/`,
   sube el número en `offline/js/offline-version.js`. El Service Worker borra el
   caparazón viejo y la próxima carga con internet trae los archivos nuevos.
-  (El borrado lo pide la página por `postMessage`; el `activate` del SW lo hace
-  también como respaldo, porque `importScripts` puede traer una copia vieja.)
 
 - `offline/img/` y `offline/images/` son copias de los assets que el duelo
   referencia con ruta **relativa** (`img/bocabajo.jpg`, máscaras, tokens). Si
@@ -123,6 +115,6 @@ compartir sala y el chat no hacen nada (no hay servidor).
   | `js/offline-sync.js` | descarga de datos + imágenes y estado de la copia |
   | `js/offline-db.js` | almacén local en IndexedDB (tablas, metadatos e imágenes) |
   | `js/offline-supabase.js` | cliente de datos compatible con las vistas |
-  | `js/offline-ui.js` | botón, panel de sincronización, aviso "Sin conexión" y accesos a duelo/Magic |
+  | `js/offline-ui.js` | botón, panel de descarga, aviso "Sin conexión" y accesos a duelo/Magic |
   | `offline.css` | estilos del panel y del aviso |
   | `js/offline-version.js` | versión del caparazón |
