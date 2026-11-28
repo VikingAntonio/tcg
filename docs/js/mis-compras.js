@@ -245,9 +245,8 @@ $(document).ready(async function () {
 
     $('#btn-logout').on('click', async function (e) {
       e.preventDefault();
-      await _supabase.auth.signOut();
-      localStorage.removeItem('tcg_session');
-      window.location.href = 'index.html';
+      await window.tcgSignOut();
+      window.location.href = 'login.html';
     });
 
     $('#btn-nav-home').on('click', () => { window.location.href = 'index.html'; });

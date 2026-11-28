@@ -2328,9 +2328,11 @@ async function checkSession() {
         console.error("Session check failed:", e);
     }
 
-    // Fallback to localStorage for offline access
+    // La caché de localStorage solo se acepta sin conexión (panel offline). Con
+    // red, si Supabase no devuelve una sesión válida se va al login: un
+    // localStorage manipulado no debe abrir el panel.
     const cachedUser = localStorage.getItem('tcg_session');
-    if (cachedUser) {
+    if (cachedUser && navigator.onLine === false) {
         currentUser = JSON.parse(cachedUser);
         console.log("Using cached session for offline access");
         showAuthenticatedContent();
@@ -2402,11 +2404,9 @@ async function handleLogin() {
 }
 
 async function handleLogout() {
-    await _supabase.auth.signOut();
+    await window.tcgSignOut();
     currentUser = null;
-    localStorage.removeItem('tcg_session');
-    localStorage.removeItem('viking_auth_tokens');
-    location.reload();
+    window.location.replace('login.html');
 }
 
 function showLoginView() {

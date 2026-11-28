@@ -180,8 +180,8 @@ async function checkSession() {
 }
 
 async function handleLogout() {
-    await _supabase.auth.signOut();
-    window.location.href = 'admin.html';
+    await window.tcgSignOut();
+    window.location.href = 'login.html';
 }
 
 async function loadProducts() {

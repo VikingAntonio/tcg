@@ -4,13 +4,22 @@
 (function () {
     const DEFAULT_NEXT = 'admin.html';
     const LEGACY_DOMAINS = ['@tcgdual.com', '@vikingtcg.xyz', '@vikingtcg.com'];
+    const PROFILE_COLUMNS = 'id, username, store_name, store_logo, is_store, role, whatsapp_link, messenger_link, selected_spirit_id, max_albums, max_pages, max_decks, max_cards_per_deck, allowed_spirit_ids, has_tracking, has_clients, has_auctions, has_events, max_events, auction_reset_date, monthly_created_count, monthly_bid_count';
 
+    // Solo se aceptan rutas .html del mismo origen. `new URL` normaliza
+    // `//host`, `/\host` y esquemas (javascript:, https:) y luego se compara
+    // el origin, así que no hay redirección abierta con ?next=.
     function safeNext() {
         const raw = new URLSearchParams(window.location.search).get('next');
         if (!raw) return DEFAULT_NEXT;
-        if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith('//')) return DEFAULT_NEXT;
-        if (!/\.html(?:[?#]|$)/i.test(raw)) return DEFAULT_NEXT;
-        return raw;
+        try {
+            const url = new URL(raw, window.location.href);
+            if (url.origin !== window.location.origin) return DEFAULT_NEXT;
+            if (!/\.html$/i.test(url.pathname)) return DEFAULT_NEXT;
+            return url.href;
+        } catch (e) {
+            return DEFAULT_NEXT;
+        }
     }
 
     const nextUrl = safeNext();
@@ -49,6 +58,42 @@
         throw lastError || new Error('No se pudo iniciar sesión.');
     }
 
+    function friendlyAuthError(error) {
+        const message = (error && error.message) || '';
+        const status = error && (error.status || error.statusCode);
+        if (/invalid login credentials/i.test(message)) return 'Usuario o contraseña incorrectos.';
+        if (/email not confirmed/i.test(message)) return 'Debes confirmar tu correo antes de iniciar sesión.';
+        if (status === 429 || /rate limit|too many requests/i.test(message)) {
+            return 'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+        }
+        return message || 'No se pudo iniciar sesión.';
+    }
+
+    async function fetchProfile(userId, fallbackEmail) {
+        let profile = null;
+        const { data, error } = await _supabase
+            .from('usuarios')
+            .select(PROFILE_COLUMNS)
+            .eq('id', userId)
+            .maybeSingle();
+        profile = data;
+        if (!profile && error) {
+            // Proyecto sin alguna de las columnas: se lee el perfil completo.
+            const { data: fullProfile } = await _supabase
+                .from('usuarios')
+                .select('*')
+                .eq('id', userId)
+                .maybeSingle();
+            profile = fullProfile;
+        }
+        return profile || {
+            id: userId,
+            username: fallbackEmail,
+            is_store: false,
+            role: 'user'
+        };
+    }
+
     async function redirectIfSignedIn() {
         try {
             const { data: { session } } = await _supabase.auth.getSession();
@@ -74,18 +119,7 @@
 
         try {
             const data = await signIn(userInput, password);
-            const { data: profile } = await _supabase
-                .from('usuarios')
-                .select('*')
-                .eq('id', data.user.id)
-                .maybeSingle();
-
-            const sessionUser = profile || {
-                id: data.user.id,
-                username: data.user.email,
-                is_store: false,
-                role: 'user'
-            };
+            const sessionUser = await fetchProfile(data.user.id, data.user.email);
             localStorage.setItem('tcg_session', JSON.stringify(sessionUser));
             if (data.session && data.session.access_token) {
                 localStorage.setItem('viking_auth_tokens', JSON.stringify({
@@ -95,7 +129,7 @@
             }
             window.location.replace(nextUrl);
         } catch (error) {
-            showError('Error al iniciar sesión: ' + (error && error.message ? error.message : 'credenciales incorrectas.'));
+            showError(friendlyAuthError(error));
             $button.prop('disabled', false).text('Entrar');
         }
     }
@@ -120,7 +154,7 @@
         });
 
         if (error) {
-            Swal.fire('Error', 'No se pudo enviar el correo de restablecimiento: ' + error.message, 'error');
+            Swal.fire('Error', 'No se pudo enviar el correo de restablecimiento: ' + friendlyAuthError(error), 'error');
             return;
         }
         Swal.fire('Correo enviado', 'Revisa tu bandeja de entrada para restablecer tu contraseña.', 'success');

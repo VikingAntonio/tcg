@@ -458,10 +458,9 @@
         }
 
         async function handleLogout() {
-            await _supabase.auth.signOut();
+            await window.tcgSignOut();
             currentUser = null;
-            localStorage.removeItem('tcg_session');
-            location.reload();
+            window.location.href = 'login.html';
         }
 
         function showLoginView() {

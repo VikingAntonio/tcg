@@ -595,7 +595,10 @@
             if (error) Swal.fire('Error', error.message, 'error'); else location.reload();
         }
 
-        async function handleLogout() { await _supabase.auth.signOut(); location.reload(); }
+        async function handleLogout() {
+            await window.tcgSignOut();
+            window.location.href = 'login.html';
+        }
         function showLoginView() { $('#login-modal').addClass('active'); $('#authenticated-content').hide(); }
         function initTheme() { applyTheme(localStorage.getItem('tcg_theme') || 'theme-dark'); }
         function applyTheme(theme) { $('body').removeClass('theme-light theme-medium theme-dark theme-purple').addClass(theme); localStorage.setItem('tcg_theme', theme); $('.theme-btn, .theme-btn-small').removeClass('active'); $(`.theme-btn[data-theme="${theme}"], .theme-btn-small[data-theme="${theme}"]`).addClass('active'); }
