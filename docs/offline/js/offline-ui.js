@@ -2,9 +2,7 @@
 // descarga/actualización y ajustes de la vista (sin carrito ni tienda).
 (function () {
     const LS_STORE = 'tcg_offline_store';
-    const LS_LAST_AUTO = 'tcg_offline_last_auto';
     const LS_SKIP_INSTALL = 'tcg_offline_skip_install';
-    const AUTO_SYNC_MS = 6 * 60 * 60 * 1000;
 
     const state = {
         syncing: false,
@@ -94,6 +92,7 @@
                     </button>
                 </div>
                 <button type="button" class="offline-link" id="offline-skip-install" hidden>Continuar sin instalar</button>
+                <button type="button" class="offline-link" id="offline-install-link" hidden>Instalar en este dispositivo</button>
             </div>
         `;
         document.body.appendChild(overlay);
@@ -105,6 +104,7 @@
         qs('#offline-sync-btn').addEventListener('click', () => startSync({ interactive: true }));
         qs('#offline-update-btn').addEventListener('click', () => startSync({ interactive: true }));
         qs('#offline-install-btn').addEventListener('click', promptInstall);
+        qs('#offline-install-link').addEventListener('click', promptInstall);
         qs('#offline-skip-install').addEventListener('click', () => {
             state.installDismissed = true;
             try { localStorage.setItem(LS_SKIP_INSTALL, '1'); } catch (e) { /* ignore */ }
@@ -386,16 +386,35 @@
     // Sin aviso del navegador (o ya instalada a mano) se explica el camino
     // corto del propio navegador.
     function showInstallHelp() {
-        const html = `<div style="text-align:left;font-size:.9rem;line-height:1.5">
-            <p style="margin:0 0 10px">Se instala desde el navegador, sin tiendas ni archivos:</p>
-            <ol style="margin:0;padding-left:18px">
-                <li>Abre el menú del navegador (los tres puntos o el botón Compartir).</li>
-                <li>Elige «Instalar aplicación» o «Añadir a pantalla de inicio».</li>
-                <li>Confirma. Queda un icono como cualquier otra app.</li>
-            </ol>
+        const bloque = (icono, titulo, pasos) => `
+            <div style="display:flex;gap:10px;align-items:flex-start;text-align:left;padding:10px 12px;margin-bottom:8px;border-radius:10px;background:#0b1220;border:1px solid rgba(255,255,255,.12)">
+                <i class="fas ${icono}" style="color:#00d2ff;font-size:1rem;margin-top:2px"></i>
+                <div>
+                    <div style="font-weight:800;font-size:.8rem;color:#7dd3fc;margin-bottom:2px">${titulo}</div>
+                    <div style="font-size:.8rem;color:#e2e8f0;line-height:1.4">${pasos}</div>
+                </div>
+            </div>`;
+        const html = `<div style="font-size:.85rem">
+            <p style="margin:0 0 10px;text-align:left;color:#cbd5e1">Se instala desde el navegador, sin tiendas ni archivos. Busca la opción en su menú:</p>
+            ${bloque('fa-mobile-alt', 'Android · Chrome / Edge', 'Menú <b>⋮</b> arriba a la derecha → <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.')}
+            ${bloque('fa-tablet-alt', 'iPhone / iPad · Safari', 'Botón <b>Compartir</b> (cuadrado con flecha) → <b>Añadir a pantalla de inicio</b>.')}
+            ${bloque('fa-desktop', 'PC / Mac · Chrome / Edge', 'Icono de instalar en la barra de direcciones, o menú <b>⋮</b> → <b>Instalar aplicación</b>.')}
+            <p style="margin:8px 0 0;text-align:left;color:#94a3b8;font-size:.78rem">Al confirmar queda un icono como cualquier app y se abre sin internet.</p>
         </div>`;
-        if (window.Swal) Swal.fire({ icon: 'info', title: 'Instalar la app', html, confirmButtonText: 'Entendido' });
-        else alert('Menú del navegador → Instalar aplicación / Añadir a pantalla de inicio.');
+        if (window.Swal) {
+            Swal.fire({
+                icon: 'info',
+                title: 'Instalar la app',
+                html,
+                confirmButtonText: 'Entendido',
+                width: 420,
+                background: '#0f172a',
+                color: '#e5e7eb',
+                confirmButtonColor: '#00a3c4'
+            });
+        } else {
+            alert('Menú del navegador → Instalar aplicación / Añadir a pantalla de inicio.');
+        }
     }
 
     function updateConnectionBadge() {
@@ -435,13 +454,16 @@
         const skip = qs('#offline-skip-install');
         const lead = qs('#offline-lead');
 
-        if (installBtn) installBtn.hidden = ready || installed || !canInstall;
-        if (syncBtn) syncBtn.hidden = ready || (!installed && canInstall);
+        const installLink = qs('#offline-install-link');
+        const step1 = !ready && !installed && canInstall;
+        if (installBtn) installBtn.hidden = !step1;
+        if (syncBtn) syncBtn.hidden = ready || step1;
         if (updateBtn) updateBtn.hidden = !ready;
-        if (skip) skip.hidden = ready || installed || !canInstall;
+        if (skip) skip.hidden = !step1;
+        if (installLink) installLink.hidden = isStandalone() || step1;
 
         if (lead) {
-            if (ready) lead.textContent = 'Lista para usarla sin internet. Se actualiza sola cuando hay conexión.';
+            if (ready) lead.textContent = 'Lista para usarla sin internet. Pulsa «Actualizar ahora» cuando quieras traer cambios nuevos.';
             else if (!installed && canInstall) lead.textContent = 'Paso 1: instala la app. En el paso 2 te pido descargar los datos.';
             else lead.textContent = 'Paso 2: descarga los datos para poder abrirla sin conexión.';
         }
@@ -462,14 +484,23 @@
 
     async function promptInstall() {
         if (!installPrompt) { showInstallHelp(); return; }
-        try {
-            installPrompt.prompt();
-            await installPrompt.userChoice;
-        } catch (e) {
-            // El navegador puede rechazar el aviso si ya se usó: se explica.
-            showInstallHelp();
-        }
+        const prompt = installPrompt;
         installPrompt = null;
+        let choice = null;
+        try {
+            prompt.prompt();
+            // Si el navegador no muestra su aviso, esto no resuelve nunca: se
+            // corta a los 8 s y se explican los pasos a mano.
+            choice = await Promise.race([
+                prompt.userChoice,
+                new Promise(resolve => setTimeout(() => resolve(null), 8000))
+            ]);
+        } catch (e) {
+            choice = null;
+        }
+        // Si no se completó (sin aviso, cerrado o sin respuesta), se muestran
+        // los pasos a mano: nunca queda el usuario sin saber cómo instalarla.
+        if (!choice || choice.outcome !== 'accepted') showInstallHelp();
         state.installDismissed = false;
         applyPanelState();
     }
@@ -581,22 +612,6 @@
         }
     }
 
-    function maybeAutoSync(onReconnect) {
-        if (!navigator.onLine) return;
-        const last = parseInt(localStorage.getItem(LS_LAST_AUTO) || '0', 10);
-        const wait = onReconnect ? 60 * 1000 : AUTO_SYNC_MS;
-        if (Date.now() - last < wait) return;
-
-        OfflineSync.getStatus().then(status => {
-            const meta = status.meta;
-            if (!meta) return;
-            const age = Date.now() - new Date(meta.syncedAt).getTime();
-            if (age < (onReconnect ? 60 * 1000 : AUTO_SYNC_MS)) return;
-            localStorage.setItem(LS_LAST_AUTO, String(Date.now()));
-            // Silencioso: sin panel ni avisos; si falla, la copia anterior sigue.
-            startSync({ interactive: false });
-        });
-    }
 
     // En los tableros de juego el botón estorba: se oculta y se actualiza
     // desde el menú.
@@ -612,8 +627,7 @@
         registerServiceWorker();
         renderStatus();
 
-        // Al recuperar la conexión se pone al día sola.
-        window.addEventListener('online', () => { updateConnectionBadge(); maybeAutoSync(true); });
+        window.addEventListener('online', updateConnectionBadge);
         window.addEventListener('offline', updateConnectionBadge);
 
         // Sin copia y sin tienda configurada: abrir el panel para guiar.
@@ -631,14 +645,12 @@
         if (storeParam) saveStoreIdentifier(storeParam);
         stripAutostartParam();
 
-        // Nunca se descarga solo: se abre el panel y el usuario pulsa
-        // «Descargar». Si ya hay copia, solo se comprueba si toca actualizar.
+        // Nada se descarga ni se actualiza solo: al abrir solo se muestra el
+        // estado, y el usuario decide con «Descargar» o «Actualizar ahora».
         OfflineSync.getStatus().then(status => {
             if (!status.meta || status.meta.complete === false) {
                 syncStoreField();
                 openPanel();
-            } else {
-                maybeAutoSync();
             }
         });
     }

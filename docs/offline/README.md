@@ -42,14 +42,16 @@ instalada (que abre sin parámetros) ya lo tiene puesto.
 
 ### Actualizar
 
-Se actualiza **sola**: al abrir con internet, al recuperar la conexión y cada
-6 horas si la app está abierta. Solo baja lo nuevo; las imágenes que ya estaban
-se conservan y no se vuelven a pedir.
+**Solo cuando tú quieras.** El panel tiene el botón **Actualizar ahora**: baja
+los cambios nuevos (cartas, decks, precios) y las imágenes que falten. Las que
+ya estaban no se vuelven a descargar.
 
-**¿Para qué el botón Actualizar ahora?** Es el respaldo: si el navegador tenía
-la app en segundo plano, si se cambió algo hace un minuto y no se quiere
-esperar, o si una actualización automática falló (sin espacio, conexión
-inestable). Su uso normal es no tocarlo.
+No se actualiza sola a propósito: así no gasta datos ni batería de fondo. Si no
+pulsas, la copia sigue como estaba y se puede usar igual sin internet.
+
+Los archivos de la app (el caparazón) sí se refrescan solos cuando hay una
+versión nueva, porque sin eso la app no podría arrancar sin internet. Son unos
+pocos MB y solo ocurre tras una actualización del sitio.
 
 ---
 
