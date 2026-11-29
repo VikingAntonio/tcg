@@ -13,38 +13,43 @@ navegador, y funciona cuando no hay red.
 
 ## 1. Cómo se usa
 
-**Primero se instala, después se descarga.** Instalar es instantáneo; descargar
-tarda según la conexión.
+Todo se hace desde el panel, en **dos pasos**. No hay mosaicos nuevos en el
+inicio ni botones sueltos: al pulsar **Offline** el panel te dice qué toca.
 
-1. Con internet, entra a `admin.html` y pulsa el tile verde **Offline**
-   (abajo, junto a *Salir*). Solo lo ve el dueño.
-2. En el inicio de la copia sin conexión, primer tile: **Instalar app**. Ese es
-   el botón que deja el icono en el dispositivo. Si el navegador no muestra su
-   propio aviso, el mismo tile explica los tres pasos del menú del navegador
-   («Instalar aplicación» o «Añadir a pantalla de inicio»).
-3. Abre el icono. Ya es la app: funciona sin conexión desde ese momento (la
-   pantalla de inicio y los menús cargan aunque no haya datos descargados).
-4. Dentro de la app, pulsa la píldora **OFFLINE** (abajo a la derecha) y luego
-   **Descargar**. Ahí sí baja todo: decks, binders, álbumes, Wanted, inversiones
-   y sus imágenes. No se descarga nada si no se pulsa.
+**Paso 1 · Instalar la app.** El panel muestra un solo botón, **Instalar app**.
+Si el navegador no ofrece su propio aviso, el enlace «Continuar sin instalar»
+deja seguir igual (y no vuelve a preguntar).
 
-### Instalarla como app
+**Paso 2 · Descargar los datos.** Una vez instalada (o si se siguió sin
+instalar), el panel cambia a **Descargar**. Ahí baja decks, binders, álbumes,
+Wanted, inversiones y sus imágenes. Nada se descarga solo: si no se pulsa, no
+baja nada.
 
-Un solo tile: **Instalar app** (el navegador lo ofrece cuando la página ya se
-puede instalar). También sigue en el panel, junto a *Descargar*, por si se
-prefiere desde ahí. Sin APK y sin tiendas: es una app web instalable.
+**Paso 3 · Lista.** Con la copia hecha el panel solo muestra el estado
+(**Al día** y la fecha) y un botón discreto **Actualizar ahora** como respaldo.
 
-El nombre del usuario se recuerda: si se entra con `?store=toonShop`, la app
-instalada (cuya dirección no lleva parámetros) ya abre con esa tienda puesta.
+Después se abre desde el **icono** de la app, sin escribir ninguna dirección ni
+tener internet.
+
+### Instalarla
+
+El navegador ofrece el aviso al pulsar **Instalar app** en el panel. Si no
+aparece, el mismo panel explica los pasos del menú («Instalar aplicación» o
+«Añadir a pantalla de inicio»). Sin APK ni tiendas.
+
+El nombre de tienda se recuerda: si se entra con `?store=toonShop`, la app
+instalada (que abre sin parámetros) ya lo tiene puesto.
 
 ### Actualizar
 
-Se actualiza **sola**: al recuperar la conexión se pone al día en segundo plano,
-y también cada 30 minutos si la página está abierta con internet. Solo baja lo
-nuevo, las imágenes que ya estaban se conservan.
+Se actualiza **sola**: al abrir con internet, al recuperar la conexión y cada
+6 horas si la app está abierta. Solo baja lo nuevo; las imágenes que ya estaban
+se conservan y no se vuelven a pedir.
 
-El botón **Actualizar** del panel sigue ahí para forzarlo en el momento
-(p. ej. justo después de cambiar un deck).
+**¿Para qué el botón Actualizar ahora?** Es el respaldo: si el navegador tenía
+la app en segundo plano, si se cambió algo hace un minuto y no se quiere
+esperar, o si una actualización automática falló (sin espacio, conexión
+inestable). Su uso normal es no tocarlo.
 
 ---
 

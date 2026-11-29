@@ -3,6 +3,7 @@
 (function () {
     const LS_STORE = 'tcg_offline_store';
     const LS_LAST_AUTO = 'tcg_offline_last_auto';
+    const LS_SKIP_INSTALL = 'tcg_offline_skip_install';
     const AUTO_SYNC_MS = 6 * 60 * 60 * 1000;
 
     const state = {
@@ -10,7 +11,8 @@
         repairingShell: false,
         abort: null,
         status: null,
-        badgeTimer: null
+        badgeTimer: null,
+        installDismissed: false
     };
 
     function qs(sel) { return document.querySelector(sel); }
@@ -60,7 +62,13 @@
             <div class="offline-card" role="dialog" aria-modal="true" aria-labelledby="offline-title">
                 <button type="button" class="offline-close" id="offline-close" aria-label="Cerrar">&times;</button>
                 <h2 id="offline-title"><i class="fas fa-wifi"></i> Offline</h2>
-                <p class="offline-lead">Se descargarán tus decks, binders, álbumes, Wanted e inversiones con sus imágenes para abrirlos sin conexión.</p>
+                <p class="offline-lead" id="offline-lead">Primero se instala la app y después se descargan los datos.</p>
+
+                <ol class="offline-steps" id="offline-steps">
+                    <li id="offline-step-install"><span>1</span> Instalar la app</li>
+                    <li id="offline-step-download"><span>2</span> Descargar los datos</li>
+                    <li id="offline-step-ready"><span>3</span> Lista sin conexión</li>
+                </ol>
 
                 <label class="offline-field" id="offline-store-field" hidden>
                     <span>Tienda o usuario</span>
@@ -74,17 +82,18 @@
 
                 <div class="offline-status" id="offline-status"></div>
 
-                <div class="offline-actions">
-                    <button type="button" class="offline-btn primary" id="offline-sync-btn">
+                <div class="offline-actions" id="offline-actions">
+                    <button type="button" class="offline-btn primary" id="offline-install-btn" hidden>
+                        <i class="fas fa-download"></i> <span>Instalar app</span>
+                    </button>
+                    <button type="button" class="offline-btn primary" id="offline-sync-btn" hidden>
                         <i class="fas fa-cloud-download-alt"></i> <span id="offline-sync-label">Descargar</span>
                     </button>
-                    <button type="button" class="offline-btn" id="offline-install-btn" title="Instalar en el dispositivo" hidden>
-                        <i class="fas fa-download"></i> <span>Instalar</span>
-                    </button>
-                    <button type="button" class="offline-btn" id="offline-clear-btn" title="Borrar la copia">
-                        <i class="fas fa-trash"></i>
+                    <button type="button" class="offline-btn ghost" id="offline-update-btn" hidden>
+                        <i class="fas fa-rotate"></i> <span>Actualizar ahora</span>
                     </button>
                 </div>
+                <button type="button" class="offline-link" id="offline-skip-install" hidden>Continuar sin instalar</button>
             </div>
         `;
         document.body.appendChild(overlay);
@@ -94,9 +103,14 @@
         overlay.addEventListener('click', e => { if (e.target === overlay) closePanel(); });
 
         qs('#offline-sync-btn').addEventListener('click', () => startSync({ interactive: true }));
+        qs('#offline-update-btn').addEventListener('click', () => startSync({ interactive: true }));
         qs('#offline-install-btn').addEventListener('click', promptInstall);
+        qs('#offline-skip-install').addEventListener('click', () => {
+            state.installDismissed = true;
+            try { localStorage.setItem(LS_SKIP_INSTALL, '1'); } catch (e) { /* ignore */ }
+            applyPanelState();
+        });
         showInstallButton();
-        qs('#offline-clear-btn').addEventListener('click', clearData);
 
         const input = qs('#offline-store-input');
         input.value = getStoreIdentifier();
@@ -147,27 +161,29 @@
             box.innerHTML = `
                 <div class="offline-status-row"><span>Estado</span><strong>Sin copia descargada</strong></div>
                 <div class="offline-status-note">${navigator.onLine
-                    ? 'Pulsa «Descargar» para tenerlo disponible sin conexión.'
-                    : 'Conéctate a internet para poder descargar la copia.'}</div>`;
+                    ? 'Sin datos descargados todavía.'
+                    : 'Sin conexión: para descargar la copia hace falta internet.'}</div>`;
         } else {
             const c = meta.counts || {};
-            const usage = status.estimate && status.estimate.usage ? formatBytes(status.estimate.usage) : '—';
+            const usage = status.estimate && status.estimate.usage ? formatBytes(status.estimate.usage) : '';
+            const sincronizando = state.syncing;
+            const detalle = [
+                `${c.decks || 0} decks`,
+                `${c.deckCards || 0} cartas`,
+                `${status.imageCount} imágenes`,
+                usage ? `${usage} usados` : ''
+            ].filter(Boolean).join(' · ');
             box.innerHTML = `
-                <div class="offline-status-row"><span>Tienda</span><strong>${escapeHtml(meta.storeName || meta.storeIdentifier || '—')}</strong></div>
+                <div class="offline-status-row"><span>Estado</span><strong>${sincronizando ? 'Actualizando…' : 'Al día'}</strong></div>
                 <div class="offline-status-row"><span>Última actualización</span><strong>${formatDate(meta.syncedAt)}</strong></div>
-                <div class="offline-status-row"><span>Decks / cartas</span><strong>${c.decks || 0} / ${c.deckCards || 0}</strong></div>
-                <div class="offline-status-row"><span>Binders / cartas</span><strong>${c.binders || 0} / ${c.binderCards || 0}</strong></div>
-                <div class="offline-status-row"><span>Colecciones / cartas</span><strong>${c.investmentCategories || 0} / ${c.investmentCards || 0}</strong></div>
-                <div class="offline-status-row"><span>Álbumes / cartas</span><strong>${c.albums || 0} / ${c.albumCards || 0}</strong></div>
-                <div class="offline-status-row"><span>Wanted</span><strong>${c.wishlist || 0}</strong></div>
-                <div class="offline-status-row"><span>Imágenes guardadas</span><strong>${status.imageCount}</strong></div>
-                ${status.meta && status.meta.images && status.meta.images.recovered ? `<div class="offline-status-row"><span>Recuperadas de la base externa</span><strong>${status.meta.images.recovered}</strong></div>` : ''}
-                ${status.meta && status.meta.images && status.meta.images.failed ? `<div class="offline-status-row"><span>Sin imagen disponible</span><strong>${status.meta.images.failed}</strong></div>` : ''}
-                <div class="offline-status-row"><span>Espacio usado</span><strong>${usage}</strong></div>
+                <div class="offline-status-note">${escapeHtml(detalle)}</div>
                 ${meta.images && meta.images.failed ? `<div class="offline-status-note">${meta.images.failed === 1 ? '1 imagen no está disponible en su origen' : `${meta.images.failed} imágenes no están disponibles en su origen`}; el resto está completo.</div>` : ''}
             `;
         }
+        const progress = qs('#offline-progress');
+        if (progress && !state.syncing) progress.hidden = true;
         updateFab(meta);
+        applyPanelState();
     }
 
     function updateFab(meta) {
@@ -299,23 +315,6 @@
         }
     }
 
-    async function clearData() {
-        const confirmed = window.Swal
-            ? (await Swal.fire({
-                icon: 'warning',
-                title: '¿Borrar la copia sin conexión?',
-                text: 'Se eliminarán los datos y las imágenes descargadas.',
-                showCancelButton: true,
-                confirmButtonText: 'Sí, borrar',
-                cancelButtonText: 'Cancelar'
-            })).isConfirmed
-            : confirm('¿Borrar la copia sin conexión?');
-
-        if (!confirmed) return;
-        await OfflineSync.clear();
-        await renderStatus();
-        if (window.Swal) Swal.fire({ icon: 'success', title: 'Copia borrada', timer: 1200, showConfirmButton: false });
-    }
 
     // El tablero móvil y el de escritorio no se pueden alternar sin conexión:
     // se elige por pantalla táctil y tamaño, que no dependen de la red.
@@ -364,7 +363,8 @@
             grid.appendChild(duel);
         }
 
-        ensureInstallTile(grid);
+        const installTile = qs('#offline-install-tile');
+        if (installTile) installTile.remove();
 
         if (!qs('#offline-magic-tile')) {
             const magic = document.createElement('div');
@@ -382,20 +382,6 @@
             window.navigator.standalone === true;
     }
 
-    function ensureInstallTile(grid) {
-        const existing = qs('#offline-install-tile');
-        if (isStandalone()) { if (existing) existing.remove(); return; }
-        if (existing) return;
-        const tile = document.createElement('div');
-        tile.className = 'home-menu-item tile-green tile-wide';
-        tile.id = 'offline-install-tile';
-        tile.innerHTML = '<span>Instalar app</span>';
-        tile.addEventListener('click', () => {
-            if (installPrompt) promptInstall();
-            else showInstallHelp();
-        });
-        grid.insertBefore(tile, grid.firstChild);
-    }
 
     // Sin aviso del navegador (o ya instalada a mano) se explica el camino
     // corto del propio navegador.
@@ -434,11 +420,44 @@
     // aparece el botón, se instala desde el menú del navegador.
     let installPrompt = null;
 
+    // El panel es un flujo de dos pasos: 1 instalar, 2 descargar. Cuando ya hay
+    // copia solo queda el estado y, si hiciera falta, actualizar a mano.
+    function applyPanelState() {
+        const meta = state.status && state.status.meta;
+        const ready = !!meta && meta.complete !== false;
+        const installed = isStandalone() || state.installDismissed;
+        // Aunque el navegador no ofrezca el aviso (Safari), se guía igual.
+        const canInstall = !isStandalone();
+
+        const installBtn = qs('#offline-install-btn');
+        const syncBtn = qs('#offline-sync-btn');
+        const updateBtn = qs('#offline-update-btn');
+        const skip = qs('#offline-skip-install');
+        const lead = qs('#offline-lead');
+
+        if (installBtn) installBtn.hidden = ready || installed || !canInstall;
+        if (syncBtn) syncBtn.hidden = ready || (!installed && canInstall);
+        if (updateBtn) updateBtn.hidden = !ready;
+        if (skip) skip.hidden = ready || installed || !canInstall;
+
+        if (lead) {
+            if (ready) lead.textContent = 'Lista para usarla sin internet. Se actualiza sola cuando hay conexión.';
+            else if (!installed && canInstall) lead.textContent = 'Paso 1: instala la app. En el paso 2 te pido descargar los datos.';
+            else lead.textContent = 'Paso 2: descarga los datos para poder abrirla sin conexión.';
+        }
+
+        const stepInstall = qs('#offline-step-install');
+        const stepDownload = qs('#offline-step-download');
+        const stepReady = qs('#offline-step-ready');
+        const mark = (el, cls) => { if (el) { el.classList.remove('done', 'now'); if (cls) el.classList.add(cls); } };
+        if (ready) { mark(stepInstall, 'done'); mark(stepDownload, 'done'); mark(stepReady, 'now'); }
+        else if (!installed && canInstall) { mark(stepInstall, 'now'); mark(stepDownload, null); mark(stepReady, null); }
+        else { mark(stepInstall, 'done'); mark(stepDownload, 'now'); mark(stepReady, null); }
+
+    }
+
     function showInstallButton() {
-        const btn = qs('#offline-install-btn');
-        if (btn) btn.hidden = !installPrompt || isStandalone();
-        const grid = qs('#home-view .home-menu-grid');
-        if (grid) ensureInstallTile(grid);
+        applyPanelState();
     }
 
     async function promptInstall() {
@@ -451,7 +470,8 @@
             showInstallHelp();
         }
         installPrompt = null;
-        showInstallButton();
+        state.installDismissed = false;
+        applyPanelState();
     }
 
     window.addEventListener('beforeinstallprompt', event => {
@@ -584,6 +604,7 @@
 
     function init() {
         document.body.classList.add('offline-app');
+        try { state.installDismissed = localStorage.getItem(LS_SKIP_INSTALL) === '1'; } catch (e) { /* ignore */ }
         if (GAME_BOARD) document.body.classList.add('offline-hide-fab');
         buildPanel();
         tweakHomeMenu();
