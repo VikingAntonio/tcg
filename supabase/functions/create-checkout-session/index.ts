@@ -412,6 +412,46 @@ serve(async (req) => {
       params.append("success_url", `${redirectOrigin}${returnQuery}payment=success&type=sticker&sticker_id=${sticker.id}&session_id={CHECKOUT_SESSION_ID}`);
       params.append("cancel_url", `${redirectOrigin}${returnQuery}payment=canceled&type=sticker`);
 
+    } else if (purchaseType === "background") {
+      // ONE-TIME MICRO-PAYMENT FOR A SLOT BACKGROUND
+      const backgroundId = reqBody.background_id;
+      if (!backgroundId) {
+        return json({ error: "Falta proporcionar el ID del fondo (background_id)." }, 400);
+      }
+
+      // Security: server-side price from the slot_backgrounds table.
+      const { data: background, error: bgErr } = await supabase
+        .from("slot_backgrounds")
+        .select("id, name, price_mxn, sale_status")
+        .eq("id", backgroundId)
+        .maybeSingle();
+
+      if (bgErr || !background) {
+        return json({ error: "El fondo seleccionado no fue encontrado." }, 404);
+      }
+
+      if (background.sale_status !== "de_paga") {
+        return json({ error: "Este fondo ya está incluido en tu plan; no requiere compra." }, 400);
+      }
+
+      params.append("mode", "payment");
+      params.append("metadata[purchase_type]", "background");
+      params.append("metadata[background_id]", background.id.toString());
+      params.append("metadata[background_name]", background.name || "Fondo");
+
+      const dbBgPrice = Number(background.price_mxn) || 0;
+      const baseBgPrice = dbBgPrice > 0 ? dbBgPrice : 25;
+      const promoInfo = await resolvePromoPrice(supabase, background.id.toString(), baseBgPrice);
+      const effectiveBgPrice = promoInfo.price;
+
+      const minErr = assertStripeMinimum(effectiveBgPrice, background.name || "Fondo");
+      if (minErr) return json({ error: minErr }, 400);
+      appendSimpleLineItem(params, 0, `Fondo: ${background.name}`, "Desbloqueo permanente de fondo para slots en Viking TCG.", effectiveBgPrice);
+      params.append("line_items[0][quantity]", "1");
+
+      params.append("success_url", `${redirectOrigin}${returnQuery}payment=success&type=background&background_id=${background.id}&session_id={CHECKOUT_SESSION_ID}`);
+      params.append("cancel_url", `${redirectOrigin}${returnQuery}payment=canceled&type=background`);
+
     } else if (purchaseType === "accessory") {
       // ONE-TIME MICRO-PAYMENT FOR ACCESSORY (SLEEVES, DECKS, COINS, PLAYMAT)
       const accessoryId = reqBody.accessory_id;

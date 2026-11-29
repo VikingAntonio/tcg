@@ -457,6 +457,21 @@
             transform: scale(1.06);
         }
 
+        /* Background (fondo de slot) showcase: wider 16:9 preview */
+        .bg-stage-card .sticker-visual-stage {
+            min-height: 0;
+            padding: 0;
+        }
+
+        .bg-visual-img {
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            object-fit: cover;
+            border-radius: 10px;
+            display: block;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
         /* Modern Package Checkbox Pills */
         .plan-pills-row {
             display: flex;
@@ -1017,6 +1032,47 @@
             </div>
         </div>
 
+        <!-- SECTION 2.55: SLOT BACKGROUNDS MANAGEMENT (ADMIN ONLY) -->
+        <div class="section-box" id="section-backgrounds-manager">
+            <h2 class="section-title">Fondos para Slots</h2>
+
+            <!-- Direct Drag & Drop Zone for Backgrounds -->
+            <div class="sticker-dropzone-modern" id="background-drag-drop-zone">
+                <i class="fas fa-images" style="font-size: 2.2rem; color: #00d2ff;"></i>
+                <div style="font-weight: 800; color: #fff; font-size: 1.05rem;" id="background-drag-label">
+                    Arrastra fondos aquí o haz clic para cargar
+                </div>
+                <div style="font-size: 0.8rem; color: #94a3b8;">
+                    Recomendado: imágenes horizontales (JPG, PNG o WebP). Se ajustan solas al tamaño de cada slot.
+                </div>
+                <input type="file" id="input-background-file" accept="image/jpeg,image/png,image/webp" multiple style="display: none;">
+            </div>
+
+            <div class="assistant-controls-bar" style="margin-top: 24px;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <span style="font-size: 0.85rem; font-weight: 800; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.5px;">
+                        Catálogo de Fondos (<span id="backgrounds-count-badge">0</span>)
+                    </span>
+                </div>
+
+                <div style="max-width: 300px; width: 100%;">
+                    <input type="text" id="background-search-input" class="clean-input" placeholder="Buscar fondo..." style="padding: 7px 14px; font-size: 0.82rem;">
+                </div>
+            </div>
+
+            <div class="assistants-grid" id="backgrounds-grid-container" style="margin-top: 16px;">
+                <div style="text-align: center; padding: 30px; color: #94a3b8; grid-column: 1 / -1;">
+                    Cargando catálogo de fondos...
+                </div>
+            </div>
+
+            <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
+                <button type="button" class="btn-action-primary" id="btn-save-all-backgrounds" style="padding: 12px 28px; font-weight: 800;">
+                    GUARDAR CAMBIOS DE FONDOS
+                </button>
+            </div>
+        </div>
+
         <!-- SECTION 2.6: ACCESSORIES MANAGEMENT (ADMIN ONLY) -->
         <div class="section-box accessories-mgmt-section" id="section-accessories-manager">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 15px;">
@@ -1401,6 +1457,7 @@
         let currentUserId = null;
         let allAvailableSpirits = [];
         let allAvailableStickers = [];
+        let allAvailableBackgrounds = [];
         let allAvailableAccessories = [];
         let activeAccessoryCategory = 'all';
         let packagesData = {};
@@ -1474,6 +1531,52 @@
             // Save all stickers changes button
             $('#btn-save-all-stickers').click(async function() {
                 await saveAllStickersChanges();
+            });
+
+            // ---- Slot backgrounds: drag & drop, search, save ----
+            const $bgDropZone = $('#background-drag-drop-zone');
+            const $bgFileInput = $('#input-background-file');
+
+            $bgDropZone.on('click', function() { $bgFileInput.click(); });
+
+            $bgDropZone.on('dragover dragenter', function(e) {
+                e.preventDefault(); e.stopPropagation();
+                $(this).addClass('dragover');
+            });
+
+            $bgDropZone.on('dragleave drop', function(e) {
+                e.preventDefault(); e.stopPropagation();
+                $(this).removeClass('dragover');
+            });
+
+            $bgDropZone.on('drop', async function(e) {
+                const files = e.originalEvent.dataTransfer.files;
+                if (files && files.length > 0) {
+                    await handleBackgroundFilesBatch(files);
+                }
+            });
+
+            $bgFileInput.on('change', async function() {
+                if (this.files && this.files.length > 0) {
+                    await handleBackgroundFilesBatch(this.files);
+                    $(this).val('');
+                }
+            });
+
+            $('#btn-save-all-backgrounds').click(async function() {
+                await saveAllBackgroundsChanges();
+            });
+
+            $('#background-search-input').on('input', function() {
+                const term = $(this).val().toLowerCase();
+                $('.bg-stage-card').each(function() {
+                    const name = ($(this).data('name') || '').toLowerCase();
+                    if (name.includes(term)) {
+                        $(this).show();
+                    } else {
+                        $(this).hide();
+                    }
+                });
             });
 
             // Accessories Category Tabs Switching
@@ -1668,6 +1771,7 @@
 
             await loadSpiritsList();
             await loadStickersList();
+            await loadBackgroundsList();
             await loadAccessoriesList();
             await loadPackagesTable();
             await loadUsersDropdown();
@@ -1944,6 +2048,277 @@
                     allAvailableStickers = allAvailableStickers.filter(s => String(s.id) !== String(stkId));
                     renderStickersGrid();
                     Swal.fire({ icon: 'success', title: 'Sticker eliminado', toast: true, position: 'top-end', timer: 1500, showConfirmButton: false });
+                } catch (err) {
+                    Swal.fire('Error', 'No se pudo eliminar: ' + err.message, 'error');
+                }
+            }
+        }
+
+        // ==========================================
+        // SLOT BACKGROUNDS MANAGEMENT FUNCTIONS
+        // ==========================================
+
+        async function loadBackgroundsList() {
+            try {
+                const { data, error } = await _supabase
+                    .from('slot_backgrounds')
+                    .select('*')
+                    .order('created_at', { ascending: false });
+
+                if (!error && data) {
+                    allAvailableBackgrounds = data;
+                } else {
+                    allAvailableBackgrounds = [];
+                    if (error) console.warn('Notice loading backgrounds:', error.message);
+                }
+            } catch (err) {
+                console.warn('Notice loading backgrounds:', err);
+                allAvailableBackgrounds = [];
+            }
+            renderBackgroundsGrid();
+        }
+
+        function renderBackgroundsGrid() {
+            const $container = $('#backgrounds-grid-container');
+            $container.empty();
+
+            $('#backgrounds-count-badge').text(allAvailableBackgrounds ? allAvailableBackgrounds.length : 0);
+
+            if (!allAvailableBackgrounds || allAvailableBackgrounds.length === 0) {
+                $container.html('<div style="text-align: center; color: #94a3b8; grid-column: 1/-1; padding: 30px;">No hay fondos registrados. Arrastra una o varias imágenes arriba para comenzar.</div>');
+                return;
+            }
+
+            allAvailableBackgrounds.forEach(bg => {
+                const roles = bg.target_roles || ['starter', 'premium', 'tienda'];
+                const isStarter = roles.includes('starter');
+                const isPremium = roles.includes('premium');
+                const isTienda = roles.includes('tienda');
+                const isPaid = (bg.sale_status === 'de_paga');
+                const price = Math.max(5, Number(bg.price_mxn) || 25);
+
+                const $card = $(`
+                    <div class="sticker-stage-card bg-stage-card" data-name="${escapeHtml(bg.name || '')}" data-id="${bg.id}">
+                        <button type="button" class="sticker-card-delete-btn btn-del-background" data-id="${bg.id}" title="Eliminar Fondo">
+                            <i class="fas fa-trash"></i>
+                        </button>
+
+                        <div class="sticker-visual-stage">
+                            <img src="${(window.optBg||window.optImg)(bg.url, 500)}" alt="${escapeHtml(bg.name || 'Fondo')}" class="bg-visual-img" loading="lazy" decoding="async">
+                        </div>
+
+                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                            <label style="font-size: 0.72rem; color: #94a3b8; font-weight: 800; text-transform: uppercase; text-align: center; letter-spacing: 0.5px;">
+                                Paquetes Habilitados
+                            </label>
+                            <div class="plan-pills-row">
+                                <label class="plan-check-pill ${isStarter ? 'checked' : ''}">
+                                    <input type="checkbox" class="chk-plan-pkg" value="starter" ${isStarter ? 'checked' : ''}>
+                                    <span>Starter</span>
+                                </label>
+                                <label class="plan-check-pill ${isPremium ? 'checked' : ''}">
+                                    <input type="checkbox" class="chk-plan-pkg" value="premium" ${isPremium ? 'checked' : ''}>
+                                    <span>Premium</span>
+                                </label>
+                                <label class="plan-check-pill ${isTienda ? 'checked' : ''}">
+                                    <input type="checkbox" class="chk-plan-pkg" value="tienda" ${isTienda ? 'checked' : ''}>
+                                    <span>Tienda</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="toggle-switch-container">
+                            <span class="toggle-switch-label">
+                                <i class="fas fa-coins" style="color: ${isPaid ? '#ffd700' : '#94a3b8'};"></i>
+                                ¿Es de paga?
+                            </span>
+                            <label class="switch-toggle-btn">
+                                <input type="checkbox" class="chk-paid-toggle" ${isPaid ? 'checked' : ''}>
+                                <span class="switch-slider"></span>
+                            </label>
+                        </div>
+
+                        <div class="sticker-price-drawer" style="display: ${isPaid ? 'block' : 'none'};">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255, 215, 0, 0.25);">
+                                <label style="font-size: 0.76rem; color: #ffd700; font-weight: 800; white-space: nowrap;">Precio ($ MXN):</label>
+                                <input type="number" step="1" min="5" class="clean-input sticker-price-input" data-id="${bg.id}" value="${price}" style="width: 100px; padding: 4px 8px; font-size: 0.82rem; text-align: right; color: #ffd700; font-weight: 700;">
+                            </div>
+                        </div>
+                    </div>
+                `);
+
+                $card.find('.chk-plan-pkg').change(function() {
+                    const $label = $(this).closest('.plan-check-pill');
+                    $label.toggleClass('checked', $(this).is(':checked'));
+                });
+
+                $card.find('.chk-paid-toggle').change(function() {
+                    const checked = $(this).is(':checked');
+                    const $drawer = $card.find('.sticker-price-drawer');
+                    const $icon = $card.find('.toggle-switch-label i');
+                    if (checked) {
+                        $drawer.slideDown(150);
+                        $icon.css('color', '#ffd700');
+                    } else {
+                        $drawer.slideUp(150);
+                        $icon.css('color', '#94a3b8');
+                    }
+                });
+
+                $card.find('.btn-del-background').click(async function(e) {
+                    e.stopPropagation();
+                    await deleteBackground(bg.id);
+                });
+
+                $container.append($card);
+            });
+
+            const searchTerm = $('#background-search-input').val().toLowerCase();
+            if (searchTerm) $('#background-search-input').trigger('input');
+        }
+
+        async function handleBackgroundFilesBatch(files) {
+            if (!files || files.length === 0) return;
+
+            const validFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
+            if (validFiles.length === 0) {
+                Swal.fire('Formato no válido', 'Selecciona archivos de imagen (JPG, PNG o WebP).', 'warning');
+                return;
+            }
+
+            $('#background-drag-label').html('<i class="fas fa-spinner fa-spin"></i> Subiendo fondos...');
+            Swal.fire({
+                title: 'Cargando fondos...',
+                html: `Procesando <b>${validFiles.length}</b> archivo(s)...`,
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            let uploadedCount = 0;
+            let lastError = '';
+            const created = [];
+
+            try {
+                for (const file of validFiles) {
+                    // `optImg` sirve luego una versión reducida; el original queda
+                    // intacto para poder recortarlo en cualquier tamaño de slot.
+                    const url = await MediaUpload.uploadImage(file);
+                    const cleanName = file.name.replace(/\.[^/.]+$/, '').trim() || 'Fondo';
+
+                    const payload = {
+                        name: cleanName,
+                        url: url,
+                        sale_status: 'oculto', // Pendiente de revisión hasta Guardar Cambios
+                        price_mxn: 25,
+                        target_roles: ['starter', 'premium', 'tienda']
+                    };
+
+                    const { data, error } = await _supabase.from('slot_backgrounds').insert([payload]).select().single();
+                    if (!error && data) {
+                        created.push(data);
+                        uploadedCount++;
+                    } else if (error) {
+                        lastError = error.message;
+                        console.warn('No se pudo guardar el fondo:', error.message);
+                    }
+                }
+
+                if (created.length > 0) {
+                    allAvailableBackgrounds = [...created, ...allAvailableBackgrounds];
+                    renderBackgroundsGrid();
+                }
+
+                $('#background-drag-label').text('Arrastra fondos aquí o haz clic para cargar');
+
+                if (uploadedCount === 0) {
+                    Swal.fire(
+                        'No se guardó ningún fondo',
+                        'Revisa que la tabla exista en la base de datos (ejecuta docs/S_add_slot_backgrounds.sql). Detalle: ' + (lastError || 'desconocido'),
+                        'error'
+                    );
+                    return;
+                }
+
+                Swal.fire({
+                    icon: 'success',
+                    title: `¡${uploadedCount} fondo(s) cargado(s)!`,
+                    text: 'Configura en qué paquetes estará y si es de paga o gratis abajo.',
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2500
+                });
+            } catch (e) {
+                console.error('Error uploading backgrounds batch:', e);
+                $('#background-drag-label').text('Arrastra fondos aquí o haz clic para cargar');
+                Swal.fire('Error al cargar', 'Ocurrió un detalle al procesar los fondos: ' + e.message, 'error');
+            }
+        }
+
+        async function saveAllBackgroundsChanges() {
+            Swal.fire({ title: 'Guardando configuración de fondos...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+            try {
+                const cards = $('.bg-stage-card');
+                for (let i = 0; i < cards.length; i++) {
+                    const $c = $(cards[i]);
+                    const bgId = $c.data('id');
+
+                    const roles = [];
+                    $c.find('.chk-plan-pkg:checked').each(function() {
+                        roles.push($(this).val());
+                    });
+
+                    const isPaid = $c.find('.chk-paid-toggle').is(':checked');
+                    const saleStatus = isPaid ? 'de_paga' : 'disponible';
+                    const price = Math.max(5, parseFloat($c.find('.sticker-price-input').val()) || 25);
+
+                    const match = allAvailableBackgrounds.find(s => String(s.id) === String(bgId));
+                    if (match) {
+                        match.target_roles = roles;
+                        match.sale_status = saleStatus;
+                        match.price_mxn = price;
+                    }
+
+                    await _supabase
+                        .from('slot_backgrounds')
+                        .update({ target_roles: roles, sale_status: saleStatus, price_mxn: price })
+                        .eq('id', bgId);
+                }
+
+                renderBackgroundsGrid();
+
+                Swal.fire({
+                    icon: 'success',
+                    title: '¡Cambios Guardados!',
+                    text: 'Se actualizó la configuración de fondos en tiempo real.',
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2000
+                });
+            } catch (err) {
+                console.error(err);
+                Swal.fire('Error', 'No se pudieron guardar los cambios: ' + err.message, 'error');
+            }
+        }
+
+        async function deleteBackground(bgId) {
+            const { isConfirmed } = await Swal.fire({
+                title: '¿Eliminar fondo?',
+                text: 'Se eliminará este fondo del catálogo.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ff4757',
+                confirmButtonText: 'Sí, eliminar'
+            });
+
+            if (isConfirmed) {
+                try {
+                    await _supabase.from('slot_backgrounds').delete().eq('id', bgId);
+                    allAvailableBackgrounds = allAvailableBackgrounds.filter(s => String(s.id) !== String(bgId));
+                    renderBackgroundsGrid();
+                    Swal.fire({ icon: 'success', title: 'Fondo eliminado', toast: true, position: 'top-end', timer: 1500, showConfirmButton: false });
                 } catch (err) {
                     Swal.fire('Error', 'No se pudo eliminar: ' + err.message, 'error');
                 }

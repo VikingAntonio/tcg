@@ -337,6 +337,7 @@
             const columns = {
                 accessory: 'purchased_accessory_ids',
                 sticker: 'purchased_sticker_ids',
+                background: 'purchased_background_ids',
                 spirit: 'purchased_spirit_ids',
                 pack: 'purchased_pack_ids'
             };
@@ -455,7 +456,10 @@
             const sb = window._supabase || (typeof _supabase !== 'undefined' ? _supabase : null);
             if (!sb) return this.getOwnedSnapshots(type, user);
 
-            const table = type === 'accessory' ? 'accessories' : type === 'sticker' ? 'stickers' : type === 'spirit' ? 'spirits' : null;
+            const table = type === 'accessory' ? 'accessories'
+                : type === 'sticker' ? 'stickers'
+                : type === 'background' ? 'slot_backgrounds'
+                : type === 'spirit' ? 'spirits' : null;
             if (!table) return [];
 
             const owner = user || await this.getCurrentUser();
@@ -520,6 +524,7 @@
             const columns = {
                 accessory: 'purchased_accessory_ids',
                 sticker: 'purchased_sticker_ids',
+                background: 'purchased_background_ids',
                 spirit: 'purchased_spirit_ids',
                 pack: 'purchased_pack_ids'
             };
@@ -751,6 +756,7 @@
 
                 if (type === 'accessory') bodyPayload.accessory_id = item.id;
                 else if (type === 'sticker') bodyPayload.sticker_id = item.id;
+                else if (type === 'background') bodyPayload.background_id = item.id;
                 else if (type === 'spirit') bodyPayload.spirit_id = item.id;
                 else if (type === 'pack') bodyPayload.pack_id = item.id;
 
@@ -905,6 +911,10 @@
                 itemId = params.get('sticker_id');
                 itemCategory = 'Sticker';
                 table = 'stickers';
+            } else if (paymentType === 'background') {
+                itemId = params.get('background_id');
+                itemCategory = 'Fondo';
+                table = 'slot_backgrounds';
             } else if (paymentType === 'spirit') {
                 itemId = params.get('spirit_id');
                 itemCategory = 'Asistente 3D';

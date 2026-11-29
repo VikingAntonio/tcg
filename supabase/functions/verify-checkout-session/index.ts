@@ -19,6 +19,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 const CSV_COLUMN: Record<string, string> = {
   accessory: "purchased_accessory_ids",
   sticker: "purchased_sticker_ids",
+  background: "purchased_background_ids",
   spirit: "purchased_spirit_ids",
   pack: "purchased_pack_ids",
 };
@@ -27,6 +28,7 @@ function normalizeItemType(raw: string | null | undefined): string | null {
   const v = (raw || "").toLowerCase();
   if (v === "accessory" || v === "accessories") return "accessory";
   if (v === "sticker" || v === "stickers") return "sticker";
+  if (v === "background" || v === "backgrounds" || v === "fondo" || v === "fondos") return "background";
   if (v === "spirit" || v === "spirits" || v === "assistant") return "spirit";
   if (v === "pack" || v === "packs") return "pack";
   return null;
@@ -115,6 +117,7 @@ async function grantEntitlements(
 async function fetchSnapshot(supabase: any, type: string, id: string): Promise<Record<string, unknown>> {
   const table = type === "accessory" ? "accessories"
     : type === "sticker" ? "stickers"
+    : type === "background" ? "slot_backgrounds"
     : type === "spirit" ? "spirits"
     : type === "pack" ? "product_packs"
     : null;
@@ -335,8 +338,8 @@ async function applyPaidCheckoutSession(supabase: any, session: any): Promise<{ 
     return { granted: [] };
   }
 
-  // --- Artículo individual (accesorio / sticker / asistente 3D) ---
-  if (purchaseType === "accessory" || purchaseType === "sticker" || purchaseType === "spirit") {
+  // --- Artículo individual (accesorio / sticker / fondo / asistente 3D) ---
+  if (purchaseType === "accessory" || purchaseType === "sticker" || purchaseType === "background" || purchaseType === "spirit") {
     const itemId = metadata[`${purchaseType}_id`];
     if (!itemId) return { granted: [] };
 

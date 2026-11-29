@@ -569,6 +569,7 @@
                 <button type="button" class="tab-filter-btn" data-category="calculator">Calculadoras</button>
                 <button type="button" class="tab-filter-btn" data-category="token">Tokens</button>
                 <button type="button" class="tab-filter-btn" data-category="mats">Playmat</button>
+                <button type="button" class="tab-filter-btn" data-category="backgrounds">Fondos</button>
                 <button type="button" class="tab-filter-btn" data-category="bundles">Ofertas y Bundles</button>
             </div>
 
@@ -766,11 +767,39 @@
                 } else {
                     allAccessories = live;
                 }
+
+                // 3. Fondos de slots (mismo catálogo de personalización)
+                try {
+                    const bgRes = await _supabase
+                        .from('slot_backgrounds')
+                        .select('*')
+                        .order('created_at', { ascending: false });
+
+                    let bgLive = (!bgRes.error && bgRes.data) ? bgRes.data : [];
+                    const normalizeBg = (arr) => (arr || []).map(b => Object.assign({}, b, {
+                        category: 'backgrounds',
+                        _purchase_type: 'background'
+                    }));
+
+                    bgLive = normalizeBg(bgLive);
+                    if (window.TCGPurchase) {
+                        bgLive = normalizeBg(window.TCGPurchase.mergeOwnedIntoCatalog(bgLive, 'background', currentUser));
+                    }
+                    allAccessories = allAccessories.concat(bgLive);
+                } catch (bgErr) {
+                    console.warn('Notice loading slot backgrounds:', bgErr);
+                }
             } catch (err) {
                 console.warn('Error loading accessories catalog:', err);
                 allAccessories = window.TCGPurchase
                     ? window.TCGPurchase.getOwnedSnapshots('accessory', currentUser)
                     : [];
+                if (window.TCGPurchase) {
+                    allAccessories = allAccessories.concat(
+                        window.TCGPurchase.getOwnedSnapshots('background', currentUser)
+                            .map(b => Object.assign({}, b, { category: 'backgrounds', _purchase_type: 'background' }))
+                    );
+                }
             }
 
             renderCatalogGrid();
@@ -804,7 +833,8 @@
 
             filtered.forEach(item => {
                 const isPaid = (item.sale_status === 'de_paga');
-                const isOwned = window.TCGPurchase?.hasUserPurchased('accessory', item.id, currentUser);
+                const purchaseType = item._purchase_type || 'accessory';
+                const isOwned = window.TCGPurchase?.hasUserPurchased(purchaseType, item.id, currentUser);
                 const roles = item.target_roles || ['starter', 'premium', 'tienda'];
                 const isIncludedInPlan = roles.includes(userRole) || isAdmin;
 
@@ -832,6 +862,7 @@
                 else if (category === 'calculator') catLabel = 'Calculadora';
                 else if (category === 'token') catLabel = 'Token';
                 else if (category === 'mats') catLabel = 'Playmat';
+                else if (category === 'backgrounds') catLabel = 'Fondo';
 
                 // Status badge logic
                 let statusBadgeHtml = '';
@@ -992,7 +1023,7 @@
                 $card.find('.btn-buy-accessory').on('click', async function(e) {
                     e.stopPropagation();
                     if (window.TCGPurchase) {
-                        await window.TCGPurchase.purchaseItemViaStripe('accessory', Object.assign({}, item, { price_mxn: pricing.effectivePrice }));
+                        await window.TCGPurchase.purchaseItemViaStripe(item._purchase_type || 'accessory', Object.assign({}, item, { price_mxn: pricing.effectivePrice }));
                     }
                 });
 
