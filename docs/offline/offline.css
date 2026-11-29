@@ -133,6 +133,19 @@
     box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
 }
 
+.offline-card-progress {
+    width: min(360px, 100%);
+    max-height: none;
+    overflow: visible;
+    text-align: center;
+    padding: 26px 22px 22px;
+}
+
+.offline-card-progress h2 {
+    justify-content: center;
+    margin: 0 0 14px;
+}
+
 .offline-card h2 {
     margin: 0 0 6px;
     font-size: 1.15rem;
@@ -154,158 +167,7 @@
     cursor: pointer;
 }
 
-.offline-lead {
-    margin: 0 0 16px;
-    font-size: .85rem;
-    color: #94a3b8;
-    line-height: 1.45;
-}
-
-.offline-field {
-    display: block;
-    margin-bottom: 12px;
-}
-
-.offline-field[hidden],
-.offline-progress[hidden],
-.offline-status[hidden] {
-    display: none;
-}
-
-.offline-field span {
-    display: block;
-    font-size: .72rem;
-    font-weight: 800;
-    letter-spacing: .6px;
-    text-transform: uppercase;
-    color: #7dd3fc;
-    margin-bottom: 6px;
-}
-
-.offline-field input,
-.offline-field select {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 11px 12px;
-    border-radius: 10px;
-    border: 1px solid rgba(255, 255, 255, .18);
-    background: #020617;
-    color: #e5e7eb;
-    font: 600 .9rem Montserrat, Arial, sans-serif;
-}
-
-.offline-actions {
-    display: flex;
-    gap: 8px;
-    margin: 16px 0 6px;
-}
-
-.offline-btn {
-    border: 1px solid rgba(255, 255, 255, .2);
-    background: rgba(255, 255, 255, .06);
-    color: #e5e7eb;
-    border-radius: 10px;
-    padding: 12px 14px;
-    font: 800 .82rem Montserrat, Arial, sans-serif;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-}
-
-.offline-btn.primary {
-    flex: 1;
-    background: linear-gradient(135deg, #00d2ff, #3a7bd5);
-    color: #04121f;
-    border: none;
-}
-
-.offline-btn[disabled] { opacity: .6; cursor: progress; }
-.offline-btn[hidden] { display: none; }
-.offline-btn.ghost {
-    flex: 0 0 auto;
-    background: transparent;
-    border-color: rgba(255, 255, 255, .18);
-    color: #94a3b8;
-    font-weight: 700;
-}
-
-.offline-steps {
-    display: flex;
-    gap: 6px;
-    list-style: none;
-    margin: 0 0 14px;
-    padding: 0;
-}
-
-.offline-steps li {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 7px 8px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, .08);
-    background: rgba(255, 255, 255, .04);
-    color: #64748b;
-    font: 800 .6rem/1.2 Montserrat, Arial, sans-serif;
-    letter-spacing: .5px;
-    text-transform: uppercase;
-}
-
-.offline-steps li span {
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(255, 255, 255, .1);
-    font-size: .58rem;
-}
-
-.offline-steps li.now {
-    color: #7dd3fc;
-    border-color: rgba(0, 210, 255, .5);
-    background: rgba(0, 210, 255, .1);
-}
-
-.offline-steps li.now span { background: #00d2ff; color: #04121f; }
-
-.offline-steps li.done {
-    color: #4ade80;
-    border-color: rgba(74, 222, 128, .35);
-}
-
-.offline-steps li.done span { background: rgba(74, 222, 128, .2); color: #4ade80; }
-
-.offline-link {
-    display: block;
-    width: 100%;
-    padding: 8px 0 0;
-    border: none;
-    background: none;
-    color: #7dd3fc;
-    font: 700 .78rem Montserrat, Arial, sans-serif;
-    text-decoration: underline;
-    cursor: pointer;
-}
-
-.offline-link[hidden] { display: none; }
-
-@media (max-width: 420px) {
-    .offline-steps li { font-size: .53rem; padding: 6px 5px; gap: 4px; }
-}
-
-@media (max-width: 340px) {
-    .offline-steps li { font-size: .48rem; }
-}
-.offline-btn.loading i { animation: offline-spin 1s linear infinite; }
-
-@keyframes offline-spin { to { transform: rotate(360deg); } }
-
-.offline-progress { margin-top: 12px; }
+.offline-progress { margin-top: 0; }
 
 .offline-progress-track {
     height: 10px;
@@ -322,46 +184,10 @@
 }
 
 .offline-progress-text {
-    margin-top: 6px;
-    font-size: .78rem;
+    margin-top: 10px;
+    font-size: .8rem;
     color: #cbd5e1;
-}
-
-.offline-status {
-    margin-top: 16px;
-    border-top: 1px solid rgba(255, 255, 255, .1);
-    padding-top: 12px;
-    font-size: .82rem;
-}
-
-.offline-status-row {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 3px 0;
-    color: #94a3b8;
-}
-
-.offline-status-row strong { color: #e5e7eb; font-weight: 700; text-align: right; }
-
-.offline-status-note {
-    margin-top: 8px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: rgba(0, 210, 255, .1);
-    color: #bae6fd;
-    font-size: .78rem;
-}
-
-.offline-status-note.warn {
-    background: rgba(245, 158, 11, .14);
-    color: #fcd34d;
-}
-
-.offline-hint {
-    margin: 14px 0 0;
-    font-size: .74rem;
-    color: #64748b;
+    min-height: 1.1em;
 }
 
 /* ------------------------------------------------------ duelos y magic */

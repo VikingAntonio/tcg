@@ -13,47 +13,36 @@ navegador, y funciona cuando no hay red.
 
 ## 1. Cómo se usa
 
-Todo se hace desde el panel, en **dos pasos**. No hay mosaicos nuevos en el
-inicio ni botones sueltos: al pulsar **Offline** el panel te dice qué toca.
+**La primera vez.** En el panel se toca el slot **Offline**. Ahí, si la app
+todavía no está instalada, aparece la guía para instalarla (pasos de Android,
+iPhone/iPad y PC). Al instalarla, **la descarga empieza sola**: solo se ve una
+barra de progreso, y la ventana se cierra al terminar.
 
-**Paso 1 · Instalar la app.** El panel muestra un solo botón, **Instalar app**.
-Si el navegador no ofrece su propio aviso, el enlace «Continuar sin instalar»
-deja seguir igual (y no vuelve a preguntar).
+**Después.** Se abre desde el **icono** de la app, sin escribir ninguna
+dirección y sin internet.
 
-**Paso 2 · Descargar los datos.** Una vez instalada (o si se siguió sin
-instalar), el panel cambia a **Descargar**. Ahí baja decks, binders, álbumes,
-Wanted, inversiones y sus imágenes. Nada se descarga solo: si no se pulsa, no
-baja nada.
+**Actualizar.** El botón de la esquina dice **Actualizar**. Al tocarlo aparece
+solo la barra de progreso; al terminar se cierra. No hay nada más en esa
+ventana: ni pasos, ni estado, ni botones.
 
-**Paso 3 · Lista.** Con la copia hecha el panel solo muestra el estado
-(**Al día** y la fecha) y un botón discreto **Actualizar ahora** como respaldo.
-
-Después se abre desde el **icono** de la app, sin escribir ninguna dirección ni
-tener internet.
+Nada se descarga ni se actualiza solo: la copia cambia cuando pulsas
+**Actualizar**.
 
 ### Instalarla
 
-El navegador ofrece el aviso al pulsar **Instalar app** en el panel. Si no
-aparece, el mismo panel explica los pasos del menú («Instalar aplicación» o
-«Añadir a pantalla de inicio»). Sin APK ni tiendas.
-
-El nombre de tienda se recuerda: si se entra con `?store=toonShop`, la app
-instalada (que abre sin parámetros) ya lo tiene puesto.
+Se instala desde el navegador, sin tiendas ni archivos: menú «Instalar
+aplicación» en Android/PC, o «Añadir a pantalla de inicio» en iPhone/iPad. La
+guía del propio panel lo explica con los tres casos.
 
 ### Actualizar
 
-**Solo cuando tú quieras.** El panel tiene el botón **Actualizar ahora**: baja
-los cambios nuevos (cartas, decks, precios) y las imágenes que falten. Las que
-ya estaban no se vuelven a descargar.
-
-No se actualiza sola a propósito: así no gasta datos ni batería de fondo. Si no
-pulsas, la copia sigue como estaba y se puede usar igual sin internet.
+Solo cuando tú quieras. Baja los cambios nuevos (cartas, decks, precios) y las
+imágenes que falten; las que ya estaban no se vuelven a descargar. Si una
+imagen no se pudo bajar, se reintenta en la siguiente actualización pasada una
+hora.
 
 Los archivos de la app (el caparazón) sí se refrescan solos cuando hay una
-versión nueva, porque sin eso la app no podría arrancar sin internet. Son unos
-pocos MB y solo ocurre tras una actualización del sitio.
-
----
+versión nueva, porque sin eso la app no podría arrancar sin internet.
 
 ## 2. Qué incluye
 

@@ -324,10 +324,10 @@
                     }
 
                     let response = null;
-                    for (let attempt = 0; attempt < 2; attempt++) {
+                    for (let attempt = 0; attempt < 3; attempt++) {
                         response = await fetchReadable(target, quality);
                         if (response) break;
-                        await sleep(400 * (attempt + 1));
+                        await sleep(500 * (attempt + 1));
                     }
 
                     if (!response) throw new Error('No se pudo descargar');
@@ -707,7 +707,9 @@
         // Deja los datos disponibles en memoria sin recargar la página.
         await OfflineData.reload();
 
-        const RETRY_FAILED_MS = 7 * 24 * 60 * 60 * 1000;
+        // Un fallo suele ser momentáneo: se reintenta en la siguiente
+        // actualización pasada una hora, no dentro de una semana.
+        const RETRY_FAILED_MS = 60 * 60 * 1000;
         const previousFailures = (previous.imageFailures && typeof previous.imageFailures === 'object') ? previous.imageFailures : {};
 
         let images = { total: 0, skipped: 0, failed: 0 };
