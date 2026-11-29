@@ -241,9 +241,26 @@
 /* En configDuel el bloque de multijugador queda vacío al ocultar las salas. */
 .offline-app .tabs-container:empty { display: none !important; }
 
+/* ------------------------------------------- asistente 3D sin conexión */
+/* Solo se puede manipular el modelo (girar, tamaño y detalle): el chat y el
+   escaneo necesitan la IA en línea, así que no se ofrecen aquí. */
+.offline-app #michatbot-opt-chat,
+.offline-app #michatbot-opt-play,
+.offline-app #michatbot-opt-look-this {
+    display: none !important;
+}
+
+/* El botón de instalar vive abajo a la izquierda; el asistente se coloca
+   encima para que no se tapen. Al arrastrarlo, el usuario decide dónde. */
+body.offline-app #companion-wrapper {
+    left: 16px;
+    bottom: 84px;
+}
+
 /* ------------------------------------------------------------- móvil */
 @media (max-width: 768px) {
     #offline-fab { height: 46px; font-size: 17px; right: 12px; bottom: 12px; padding: 0 16px 0 13px; gap: 7px; }
     #offline-fab-label { font-size: 13px; }
     .offline-card { padding: 18px; border-radius: 14px; }
+    body.offline-app #companion-wrapper { left: 12px; bottom: 72px; }
 }

@@ -89,6 +89,8 @@ function isShellRequest(url) {
 }
 
 function isImageRequest(request, url) {
+    // El modelo y sus buffers no son imágenes aunque vengan del CDN de imágenes.
+    if (MODEL_EXT.test(url.pathname)) return false;
     if (request.destination === 'image') return true;
     if (/\.(jpe?g|png|webp|gif|avif|bmp|svg)(\?|$)/i.test(url.pathname)) return true;
     return ['images.ygoprodeck.com', 'assets.tcgdex.net', 'res.cloudinary.com', 'images.tcgplayer.com']
@@ -99,12 +101,13 @@ function isImageRequest(request, url) {
 // sitio borra las cachés que no conoce y se llevaría por delante la copia.
 const MEDIA_DB = 'viking-offline';
 const MEDIA_STORE = 'images';
+const MODEL_STORE = 'models';
 
-function readImageBlob(key) {
+function readStoredBlob(storeName, key) {
     return new Promise(resolve => {
         let request;
         try {
-            request = indexedDB.open(MEDIA_DB, 2);
+            request = indexedDB.open(MEDIA_DB, 3);
         } catch (e) {
             resolve(null);
             return;
@@ -114,17 +117,18 @@ function readImageBlob(key) {
             if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta');
             if (!db.objectStoreNames.contains('tables')) db.createObjectStore('tables');
             if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE);
+            if (!db.objectStoreNames.contains(MODEL_STORE)) db.createObjectStore(MODEL_STORE);
         };
         request.onerror = () => resolve(null);
         request.onsuccess = () => {
             const db = request.result;
-            if (!db.objectStoreNames.contains(MEDIA_STORE)) {
+            if (!db.objectStoreNames.contains(storeName)) {
                 resolve(null);
                 return;
             }
             let get;
             try {
-                get = db.transaction(MEDIA_STORE, 'readonly').objectStore(MEDIA_STORE).get(key);
+                get = db.transaction(storeName, 'readonly').objectStore(storeName).get(key);
             } catch (e) {
                 resolve(null);
                 return;
@@ -133,6 +137,43 @@ function readImageBlob(key) {
             get.onerror = () => resolve(null);
         };
     });
+}
+
+function readImageBlob(key) {
+    return readStoredBlob(MEDIA_STORE, key);
+}
+
+function readModelBlob(key) {
+    return readStoredBlob(MODEL_STORE, key);
+}
+
+// Modelo 3D del asistente y sus archivos: .glb/.gltf, buffers y texturas de un
+// .gltf antiguo. Se sirven por URL exacta (la que pide el visor).
+const MODEL_EXT = /\.(glb|gltf|glbin|bin|ktx2|basis|drc|hdr)(\?|$)/i;
+
+function isModelRequest(url) {
+    if (MODEL_EXT.test(url.pathname)) return true;
+    const host = url.hostname.toLowerCase();
+    if (host === 'res.cloudinary.com' && url.pathname.includes('/raw/upload/')) return true;
+    return url.pathname.includes('/storage/v1/object/public/spirits/');
+}
+
+async function modelResponse(event, url) {
+    const blob = await readModelBlob(url.href);
+    if (blob) {
+        return new Response(blob, {
+            headers: {
+                'Content-Type': blob.type || 'application/octet-stream',
+                'Cache-Control': 'no-store'
+            }
+        });
+    }
+    if (!self.navigator.onLine) return new Response('', { status: 404 });
+    try {
+        return await fetch(event.request);
+    } catch (e) {
+        return new Response('', { status: 404 });
+    }
 }
 
 async function matchImage(cache, rawUrl) {
@@ -225,6 +266,14 @@ self.addEventListener('fetch', event => {
     if (isImageRequest(request, url) && url.origin !== self.location.origin) {
         // respondWith debe llamarse en el mismo tick del evento.
         event.respondWith(imageResponse(event, url));
+        return;
+    }
+
+    // Modelo 3D del asistente (.glb/.gltf, buffers y texturas de un .gltf).
+    // Va después de las imágenes: las texturas de un .gltf son <img> y se
+    // sirven desde el almacén de imágenes.
+    if (url.origin !== self.location.origin && isModelRequest(url)) {
+        event.respondWith(modelResponse(event, url));
         return;
     }
 
