@@ -55,6 +55,7 @@ window.CustomStoreState = {
     selectedSlotId: null,
     activeStickerIdx: null,
     availableStickers: [], // Stickers catalog from admin (packages.html)
+    availableBackgrounds: [], // Slot backgrounds catalog from admin (packages.html)
 
     // Global Visual Settings (Only 4 Properties: Fondo, Borde, Letra, Tipografía)
     globalStyles: {
@@ -91,6 +92,7 @@ $(document).ready(async function() {
     await initSession();
     await checkStickerPaymentCallback();
     await loadAvailableStickers();
+    await loadAvailableBackgrounds();
     bindEvents();
     await loadCustomizations();
     renderGrid();
@@ -208,6 +210,7 @@ async function loadCustomizations() {
     }
 
     renderStickersPicker();
+    renderBackgroundsPicker();
     populateDefaultGridStructure();
     applyGlobalStylesToInputs();
 }
@@ -349,6 +352,11 @@ function renderGrid() {
             ? slotConfig.font_family
             : (state.globalStyles.font_family || "'Montserrat', sans-serif");
 
+        const slotBg = (slotConfig.background && slotConfig.background.url) ? slotConfig.background : null;
+        const customTitle = String(slotConfig.custom_title || '').trim();
+        const slotTitle = customTitle || slotMeta.title;
+        const textBorder = slotConfig.text_border_color || '';
+
         const isSelected = state.selectedSlotId === slotId;
 
         let customInlineStyles = `
@@ -362,7 +370,7 @@ function renderGrid() {
 
         // Render matching exact tile markup from admin.html without icons
         const $slot = $(`
-            <div class="tile ${slotMeta.defaultClass || ''} ${isSelected ? 'slot-selected' : ''}"
+            <div class="tile ${slotMeta.defaultClass || ''} ${isSelected ? 'slot-selected' : ''} ${slotBg ? 'has-slot-bg' : ''}"
                  id="${slotId}"
                  data-slot-id="${slotId}"
                  draggable="true"
@@ -371,12 +379,15 @@ function renderGrid() {
                 <!-- Floating 'Personalizar' button -->
                 <button class="btn-floating-customize" type="button">Personalizar</button>
 
+                <!-- Background image layer (behind stickers and text) -->
+                <div class="slot-bg-layer"></div>
+
                 <!-- Stickers Layer (Behind text, z-index: 10) -->
                 <div class="slot-stickers-layer" id="stickers-layer-${slotId}"></div>
 
                 <!-- Slot Content with Tight Protected Text Zone -->
                 <div class="slot-content-wrapper">
-                    <span class="slot-title-text" style="${textCol ? `color: ${textCol} !important;` : ''}">${slotMeta.title}</span>
+                    <span class="slot-title-text ${textBorder ? 'has-text-outline' : ''}" style="${textCol ? `color: ${textCol} !important;` : ''}${textBorder ? ` -webkit-text-stroke: 1.2px ${textBorder};` : ''}">${escapeHtml(slotTitle)}</span>
                     <div class="slot-protected-zone">
                         <span class="slot-protected-zone-tag">Zona Protegida</span>
                     </div>
@@ -394,11 +405,79 @@ function renderGrid() {
             </div>
         `);
 
+        if (slotBg) renderSlotBackground($slot.find('.slot-bg-layer'), slotBg, slotId);
         renderSlotStickers($slot.find('.slot-stickers-layer'), slotConfig.stickers || [], slotId);
         $grid.append($slot);
     });
 
     bindSlotInteractions();
+}
+
+// 4.5 Render the slot background (image fills the slot, user can pan/zoom it)
+function renderSlotBackground($layer, bg, slotId) {
+    if (!$layer || !$layer.length || !bg || !bg.url) return;
+
+    const x = Number.isFinite(Number(bg.x)) ? Number(bg.x) : 50;
+    const y = Number.isFinite(Number(bg.y)) ? Number(bg.y) : 50;
+    const zoom = Number(bg.zoom) > 0 ? Number(bg.zoom) : 1;
+
+    const $img = $('<img class="slot-bg-img" alt="">')
+        .attr('src', (window.optBg||window.optImg)(bg.url, 800))
+        .css({
+            objectPosition: `${x}% ${y}%`,
+            transform: `scale(${zoom})`
+        });
+
+    $layer.append($img);
+    bindBackgroundPan($layer, $img, slotId);
+}
+
+function clampPct(value) {
+    return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+// Drag the background inside the selected slot to choose which part is visible.
+function bindBackgroundPan($layer, $img, slotId) {
+    $layer.off('.bgpan');
+
+    $layer.on('mousedown.bgpan touchstart.bgpan', function(e) {
+        const state = window.CustomStoreState;
+        if (state.selectedSlotId !== slotId) return;
+        const sc = state.slotsConfig[slotId];
+        if (!sc || !sc.background) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        const rect = $layer[0].getBoundingClientRect();
+        const startX = e.pageX !== undefined ? e.pageX : (e.originalEvent.touches ? e.originalEvent.touches[0].pageX : 0);
+        const startY = e.pageY !== undefined ? e.pageY : (e.originalEvent.touches ? e.originalEvent.touches[0].pageY : 0);
+        const startBgX = Number.isFinite(Number(sc.background.x)) ? Number(sc.background.x) : 50;
+        const startBgY = Number.isFinite(Number(sc.background.y)) ? Number(sc.background.y) : 50;
+
+        $layer.addClass('dragging');
+
+        function onMove(ev) {
+            const curX = ev.pageX !== undefined ? ev.pageX : (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageX : startX);
+            const curY = ev.pageY !== undefined ? ev.pageY : (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageY : startY);
+
+            // Drag the image: moving right reveals the left part of the picture.
+            const nextX = clampPct(startBgX - ((curX - startX) / Math.max(1, rect.width)) * 100);
+            const nextY = clampPct(startBgY - ((curY - startY) / Math.max(1, rect.height)) * 100);
+
+            sc.background.x = nextX;
+            sc.background.y = nextY;
+            $img.css('object-position', `${nextX}% ${nextY}%`);
+        }
+
+        function onUp() {
+            $(document).off('.bgpanmove');
+            $layer.removeClass('dragging');
+        }
+
+        $(document).on('mousemove.bgpanmove touchmove.bgpanmove', onMove);
+        $(document).on('mouseup.bgpanmove touchend.bgpanmove touchcancel.bgpanmove', onUp);
+    });
 }
 
 // 5. Render Stickers in Slot with In-Slot Handles & Responsive Scaling
@@ -450,7 +529,7 @@ function bindSlotInteractions() {
     // Real-Time Drag-and-Drop:
     // Slots reorder dynamically in real time without empty spaces or holes, preserving rectangular grid
     $slots.off('dragstart dragend dragover dragleave drop').on('dragstart', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize').length > 0) {
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer').length > 0) {
             e.preventDefault();
             return false;
         }
@@ -505,7 +584,7 @@ function bindSlotInteractions() {
 
     // Clicking slot selects it (showing 8 dots + 'Personalizar' button)
     $slots.off('click').on('click', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer').length > 0) return;
         // Ignore the synthetic click that mobile browsers fire right after a long-press drag.
         if (window.__suppressSlotClickUntil && Date.now() < window.__suppressSlotClickUntil) return;
 
@@ -565,7 +644,7 @@ function bindTouchLongPressReorder() {
     }
 
     $slots.on('touchstart.customdrag', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer').length > 0) return;
         if (e.originalEvent.touches.length !== 1) return;
 
         $dragEl = $(this);
@@ -965,6 +1044,18 @@ function toggleUnitCustomBar(slotId) {
 
     $('#unit-font-family').val(font);
 
+    // Editable text + text outline
+    $('#unit-slot-text').val(slotConfig.custom_title || '');
+    const textBorder = slotConfig.text_border_color || '#000000';
+    $('#unit-text-border-color').val(textBorder);
+    $('#swatch-unit-text-border').css('border-color', textBorder);
+
+    // Background controls
+    const bgZoom = (slotConfig.background && Number(slotConfig.background.zoom)) || 1;
+    $('#unit-bg-zoom').val(bgZoom);
+    $('#btn-remove-slot-bg').toggle(Boolean(slotConfig.background && slotConfig.background.url));
+    renderBackgroundsPicker();
+
     $backdrop.addClass('active');
 }
 
@@ -995,9 +1086,12 @@ function resetActiveSlotToGlobal() {
 
     if (state.slotsConfig[slotId]) {
         const stickers = state.slotsConfig[slotId].stickers || [];
+        const background = state.slotsConfig[slotId].background || null;
         delete state.slotsConfig[slotId];
-        if (stickers.length > 0) {
-            state.slotsConfig[slotId] = { stickers };
+        if (stickers.length > 0 || background) {
+            state.slotsConfig[slotId] = {};
+            if (stickers.length > 0) state.slotsConfig[slotId].stickers = stickers;
+            if (background) state.slotsConfig[slotId].background = background;
         }
     }
 
@@ -1017,6 +1111,12 @@ function resetActiveSlotToGlobal() {
 
     $('#unit-font-family').val('inherit');
 
+    $('#unit-slot-text').val('');
+    $('#unit-text-border-color').val('#000000');
+    $('#swatch-unit-text-border').css('border-color', '#000000');
+    $('#unit-bg-zoom').val(1);
+
+    renderBackgroundsPicker();
     renderGrid();
 }
 
@@ -1053,6 +1153,210 @@ async function loadAvailableStickers() {
         state.availableStickers = [];
     }
     renderStickersPicker();
+}
+
+// 11.5 Central Background Catalog (Managed only by Admin from packages.html)
+async function loadAvailableBackgrounds() {
+    const state = window.CustomStoreState;
+    try {
+        if (typeof _supabase !== 'undefined') {
+            const { data, error } = await _supabase
+                .from('slot_backgrounds')
+                .select('*')
+                .order('created_at', { ascending: false });
+
+            if (error) console.warn('Notice loading backgrounds catalog:', error.message);
+            state.availableBackgrounds = (!error && data) ? data : [];
+
+            // Sumar fondos comprados que ya no existen en el catálogo
+            if (window.TCGPurchase) {
+                await window.TCGPurchase.loadEntitlements(state.currentUser);
+                state.availableBackgrounds = window.TCGPurchase.mergeOwnedIntoCatalog(
+                    state.availableBackgrounds, 'background', state.currentUser
+                );
+            }
+        }
+    } catch (err) {
+        console.warn('Notice loading backgrounds catalog:', err);
+        state.availableBackgrounds = [];
+    }
+    renderBackgroundsPicker();
+}
+
+function renderBackgroundsPicker() {
+    const state = window.CustomStoreState;
+    const $picker = $('#bg-picker-popup');
+    if (!$picker.length) return;
+    $picker.empty();
+
+    const userRole = (state.currentUser?.role || 'starter').toLowerCase();
+    const purchasedBackgrounds = (state.currentUser?.purchased_background_ids || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+    const currentBgId = state.selectedSlotId && state.slotsConfig[state.selectedSlotId]?.background
+        ? String(state.slotsConfig[state.selectedSlotId].background.id || '')
+        : '';
+
+    const visibleBackgrounds = (state.availableBackgrounds || []).filter(bg => {
+        if (bg.sale_status === 'oculto' && userRole !== 'admin') return false;
+        if (bg.sale_status === 'de_paga') return true;
+
+        const roles = bg.target_roles || ['starter', 'premium', 'tienda'];
+        if (userRole === 'admin') return true;
+        return roles.includes(userRole);
+    });
+
+    if (visibleBackgrounds.length === 0) {
+        $picker.append('<div class="stickers-empty-notice" style="grid-column:1/-1;"><span>No hay fondos disponibles en este momento.</span></div>');
+        return;
+    }
+
+    visibleBackgrounds.forEach(bg => {
+        const isPaid = bg.sale_status === 'de_paga';
+        const isPurchased = purchasedBackgrounds.includes(String(bg.id)) ||
+            (window.TCGPurchase?.hasUserPurchased('background', bg.id, state.currentUser) || false);
+        const requiresPurchase = isPaid && !isPurchased && userRole !== 'admin';
+        const basePrice = Number(bg.price_mxn) || 25;
+
+        const pricing = window.TCGPurchase?.resolveProductPricing({
+            id: bg.id,
+            category: 'backgrounds',
+            basePrice: basePrice,
+            promotions: state.storePromotions || [],
+            giftCampaigns: state.storeGifts || [],
+            user: state.currentUser
+        }) || { effectivePrice: basePrice, originalPrice: basePrice, hasPromo: false, isGift: false };
+
+        const priceTagHtml = pricing.isGift
+            ? 'GRATIS'
+            : pricing.hasPromo
+            ? `<span style="text-decoration:line-through;opacity:0.6;font-size:9px;">$${basePrice}</span> $${pricing.effectivePrice}`
+            : `$${basePrice}`;
+
+        const isActive = currentBgId && currentBgId === String(bg.id);
+
+        const $item = $(`
+            <div class="picker-bg-item ${requiresPurchase ? 'paid-bg' : ''} ${isActive ? 'active-bg' : ''}" title="${requiresPurchase ? `Comprar fondo ($${pricing.effectivePrice} MXN)` : 'Aplicar fondo al slot'}">
+                <img src="${(window.optBg||window.optImg)(bg.url, 260)}" alt="${escapeHtml(bg.name || 'Fondo')}" loading="lazy" decoding="async">
+                ${requiresPurchase ? `
+                    <div class="sticker-lock-badge" title="Fondo de Pago"><i class="fas ${pricing.isGift ? 'fa-gift' : 'fa-lock'}"></i></div>
+                    <div class="sticker-price-tag" style="${pricing.isGift ? 'background: linear-gradient(135deg, #a855f7, #7c3aed);' : pricing.hasPromo ? 'background: linear-gradient(135deg, #00d2ff, #0072ff);' : ''}">${priceTagHtml}</div>
+                ` : ''}
+            </div>
+        `);
+
+        $item.on('click', async function(e) {
+            e.stopPropagation();
+            if (requiresPurchase) {
+                await purchaseBackgroundViaStripe(bg);
+            } else {
+                addBackgroundToCurrentSlot(bg);
+            }
+        });
+
+        $picker.append($item);
+    });
+}
+
+async function purchaseBackgroundViaStripe(bg) {
+    const state = window.CustomStoreState;
+    if (!state.currentUser || !state.currentUser.id || state.currentUser.id === '00000000-0000-0000-0000-000000000000') {
+        Swal.fire('Inicia sesión', 'Debes iniciar sesión para comprar fondos de personalización.', 'info');
+        return;
+    }
+
+    const basePrice = Number(bg.price_mxn) || 25;
+    const pricing = window.TCGPurchase?.resolveProductPricing({
+        id: bg.id,
+        category: 'backgrounds',
+        basePrice: basePrice,
+        promotions: state.storePromotions || [],
+        giftCampaigns: state.storeGifts || [],
+        user: state.currentUser
+    }) || { effectivePrice: basePrice, originalPrice: basePrice, hasPromo: false, isGift: false };
+
+    const res = await Swal.fire({
+        title: `Desbloquear ${bg.name || 'Fondo'}`,
+        html: `
+            <div style="text-align: center; margin: 12px 0;">
+                <img src="${(window.optBg||window.optImg)(bg.url, 480)}" style="max-width: 220px; max-height: 140px; object-fit: cover; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); margin-bottom: 12px;">
+                <div style="font-size: 1.5rem; color: #c084fc; font-weight: 900;">$${pricing.effectivePrice} MXN</div>
+            </div>
+        `,
+        showCancelButton: true,
+        confirmButtonColor: '#a855f7',
+        cancelButtonColor: '#475569',
+        confirmButtonText: 'Comprar',
+        cancelButtonText: 'Cancelar',
+        background: '#0d1527',
+        color: '#fff'
+    });
+
+    if (!res.isConfirmed) return;
+
+    Swal.fire({
+        title: 'Conectando con Stripe...',
+        text: 'Preparando la pasarela de pago seguro.',
+        allowOutsideClick: false,
+        didOpen: () => { Swal.showLoading(); }
+    });
+
+    try {
+        const returnUrl = window.location.origin + window.location.pathname;
+        const { data: { session } } = await _supabase.auth.getSession();
+        const token = session?.access_token || '';
+
+        const response = await fetch(`${SUPABASE_URL}/functions/v1/create-checkout-session`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'apikey': SUPABASE_KEY,
+                'Authorization': `Bearer ${token || SUPABASE_KEY}`
+            },
+            body: JSON.stringify({
+                user_id: state.currentUser.id,
+                purchase_type: 'background',
+                background_id: bg.id,
+                return_url: returnUrl
+            })
+        });
+
+        const data = await response.json();
+        if (!response.ok || !data.url) {
+            throw new Error(data.error || 'Error al conectar con Stripe.');
+        }
+
+        window.location.href = data.url;
+    } catch (err) {
+        console.error('Error initiating background checkout:', err);
+        Swal.fire('Error de Pago', err.message || 'No se pudo iniciar el proceso de compra.', 'error');
+    }
+}
+
+function addBackgroundToCurrentSlot(bgTemplate) {
+    const state = window.CustomStoreState;
+    const slotId = state.selectedSlotId;
+    if (!slotId) {
+        Swal.fire('Selecciona un slot', 'Haz clic en un slot antes de añadir un fondo.', 'info');
+        return;
+    }
+
+    if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+    state.slotsConfig[slotId].background = {
+        id: bgTemplate.id,
+        name: bgTemplate.name,
+        url: bgTemplate.url,
+        x: 50,
+        y: 50,
+        zoom: 1
+    };
+
+    renderGrid();
+
+    // Close the modal so the user can drag/zoom the background directly on the slot.
+    $('#unit-custom-modal-backdrop').removeClass('active');
 }
 
 function renderStickersPicker() {
@@ -1231,6 +1535,17 @@ async function checkStickerPaymentCallback() {
                     });
                 }
                 renderStickersPicker();
+            },
+            background: (bgData) => {
+                const state = window.CustomStoreState;
+                if (bgData && state.selectedSlotId) {
+                    addBackgroundToCurrentSlot({
+                        id: bgData.id,
+                        name: bgData.name,
+                        url: bgData.url
+                    });
+                }
+                renderBackgroundsPicker();
             }
         });
     }
@@ -1465,6 +1780,55 @@ function bindEvents() {
     $('#unit-border-color').on('input change', updateActiveSlotStyles);
     $('#unit-text-color').on('input change', updateActiveSlotStyles);
     $('#unit-font-family').on('change', updateActiveSlotStyles);
+
+    // Editable slot text + text outline color
+    $('#unit-slot-text').on('input', function() {
+        const state = window.CustomStoreState;
+        const slotId = state.selectedSlotId;
+        if (!slotId) return;
+        if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+        const value = String($(this).val() || '').slice(0, 48);
+        if (value.trim()) {
+            state.slotsConfig[slotId].custom_title = value;
+        } else {
+            delete state.slotsConfig[slotId].custom_title;
+        }
+        renderGrid();
+    });
+
+    $('#unit-text-border-color').on('input change', function() {
+        const state = window.CustomStoreState;
+        const slotId = state.selectedSlotId;
+        if (!slotId) return;
+        if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+        state.slotsConfig[slotId].text_border_color = $(this).val();
+        $('#swatch-unit-text-border').css('border-color', $(this).val());
+        renderGrid();
+    });
+
+    // Background zoom (updates the live image without a full re-render)
+    $('#unit-bg-zoom').on('input change', function() {
+        const state = window.CustomStoreState;
+        const slotId = state.selectedSlotId;
+        if (!slotId) return;
+        const sc = state.slotsConfig[slotId];
+        if (!sc || !sc.background) return;
+        sc.background.zoom = Math.max(1, parseFloat($(this).val()) || 1);
+        $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-bg-img`)
+            .css('transform', `scale(${sc.background.zoom})`);
+    });
+
+    $('#btn-remove-slot-bg').on('click', function() {
+        const state = window.CustomStoreState;
+        const slotId = state.selectedSlotId;
+        if (!slotId) return;
+        const sc = state.slotsConfig[slotId];
+        if (sc) delete sc.background;
+        $('#unit-bg-zoom').val(1);
+        $(this).hide();
+        renderBackgroundsPicker();
+        renderGrid();
+    });
 
     $('#btn-unit-reset').on('click', resetActiveSlotToGlobal);
     $('#btn-close-unit-modal').on('click', function() {

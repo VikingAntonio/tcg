@@ -5785,6 +5785,20 @@ function renderStoreCustomizationsOnAdmin(data) {
         if (fontFamily) $(this).css('font-family', fontFamily);
         if (fontSize) $(this).find('span').css('font-size', fontSize);
 
+        // Editable label + colored text outline
+        const customTitle = String(slotConfig.custom_title || '').trim();
+        const $label = $(this).find('span').first();
+        if ($label.length) {
+            if (!$label.data('originalLabel')) $label.data('originalLabel', $label.text());
+            $label.text(customTitle || $label.data('originalLabel'));
+        }
+        const textBorder = slotConfig.text_border_color || '';
+        if (textBorder) {
+            $(this).find('span').css('-webkit-text-stroke', `1.2px ${textBorder}`);
+        } else {
+            $(this).find('span').css('-webkit-text-stroke', '');
+        }
+
         // Spans (supporting both col/row and colSpan/rowSpan)
         const span = adminGrid.spans && adminGrid.spans[tileId];
         if (span) {
@@ -5795,8 +5809,24 @@ function renderStoreCustomizationsOnAdmin(data) {
             this.style.setProperty('grid-row', `span ${row}`, 'important');
         }
 
-        // Stickers (rendered with overflow: hidden clipping on tile)
+        // Background image (fills the slot, panned/zoomed by the owner)
         $(this).css({ position: 'relative', overflow: 'hidden' });
+        $(this).find('.tile-bg-layer').remove();
+
+        const bgImage = slotConfig.background;
+        if (bgImage && bgImage.url) {
+            const bx = Number.isFinite(Number(bgImage.x)) ? Number(bgImage.x) : 50;
+            const by = Number.isFinite(Number(bgImage.y)) ? Number(bgImage.y) : 50;
+            const bzoom = Number(bgImage.zoom) > 0 ? Number(bgImage.zoom) : 1;
+            $(this).prepend(`
+                <div class="tile-bg-layer" style="position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none;">
+                    <img src="${(window.optBg||window.optImg)(bgImage.url, 800)}" alt="" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:${bx}% ${by}%;transform:scale(${bzoom});transform-origin:center;pointer-events:none;">
+                </div>
+            `);
+            $(this).find('span').css({ position: 'relative', zIndex: 2 });
+        }
+
+        // Stickers (rendered with overflow: hidden clipping on tile)
         $(this).find('.tile-stickers-layer, .slot-custom-sticker').remove();
 
         const stickers = slotConfig.stickers || [];

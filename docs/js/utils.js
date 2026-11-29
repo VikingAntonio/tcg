@@ -30,6 +30,22 @@ window.optimizeCloudinaryImage = function(url, width = 400) {
     return url.slice(0, idx + marker.length) + `f_auto,q_auto,w_${width},c_limit/` + rest;
 };
 
+// Fondos de slots: misma optimización que `optImg` pero con `q_auto:eco`
+// (son imágenes grandes que se ven dentro de un slot y se piden de nuevo en
+// cada vista), así Cloudinary entrega menos KB sin diferencia visible.
+window.optBg = function(url, width = 800) {
+    if (!url || typeof url !== 'string') return url;
+    const marker = '/image/upload/';
+    const idx = url.indexOf(marker);
+    if (idx === -1) return url;
+
+    const rest = url.slice(idx + marker.length);
+    const first = rest.split('/')[0] || '';
+    if (/^(w_|h_|c_|q_|f_|e_|g_|dpr_|ar_)/.test(first)) return url;
+
+    return url.slice(0, idx + marker.length) + `f_auto,q_auto:eco,w_${width},c_limit/` + rest;
+};
+
 // Logo de la tienda: se muestra a ~50 px en el menú del avatar y en la ficha
 // de la tienda, así que no tiene sentido descargar el original. Solo transforma
 // URLs de Cloudinary (`/image/upload/`); las demás se devuelven tal cual.
