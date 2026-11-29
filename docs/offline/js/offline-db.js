@@ -5,10 +5,13 @@
 // Storage no sirve para guardar nada permanente.
 (function () {
     const DB_NAME = 'viking-offline';
-    const DB_VERSION = 2;
+    const DB_VERSION = 3;
     const STORE_META = 'meta';
     const STORE_TABLES = 'tables';
     const STORE_IMAGES = 'images';
+    // Modelos 3D del asistente (.glb/.gltf + buffers/texturas). Van aparte de
+    // las imágenes para poder servir la URL exacta que pide el visor.
+    const STORE_MODELS = 'models';
 
     let dbPromise = null;
 
@@ -21,6 +24,7 @@
                 if (!db.objectStoreNames.contains(STORE_META)) db.createObjectStore(STORE_META);
                 if (!db.objectStoreNames.contains(STORE_TABLES)) db.createObjectStore(STORE_TABLES);
                 if (!db.objectStoreNames.contains(STORE_IMAGES)) db.createObjectStore(STORE_IMAGES);
+                if (!db.objectStoreNames.contains(STORE_MODELS)) db.createObjectStore(STORE_MODELS);
             };
             req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error);
@@ -143,10 +147,57 @@
             return tx(STORE_IMAGES, 'readwrite', os => os.clear());
         },
 
+        // -------------------------------------------------------- modelos 3D
+        async hasModel(key) {
+            const db = await open();
+            return new Promise((resolve, reject) => {
+                const req = db.transaction(STORE_MODELS, 'readonly').objectStore(STORE_MODELS).count(key);
+                req.onsuccess = () => resolve(req.result > 0);
+                req.onerror = () => reject(req.error);
+            });
+        },
+
+        async putModel(key, blob) {
+            const db = await open();
+            return new Promise((resolve, reject) => {
+                const req = db.transaction(STORE_MODELS, 'readwrite').objectStore(STORE_MODELS).put(blob, key);
+                req.onsuccess = () => resolve();
+                req.onerror = () => reject(req.error);
+            });
+        },
+
+        async getModel(key) {
+            const db = await open();
+            return new Promise((resolve, reject) => {
+                const req = db.transaction(STORE_MODELS, 'readonly').objectStore(STORE_MODELS).get(key);
+                req.onsuccess = () => resolve(req.result || null);
+                req.onerror = () => reject(req.error);
+            });
+        },
+
+        async modelKeys() {
+            const db = await open();
+            return new Promise((resolve, reject) => {
+                const req = db.transaction(STORE_MODELS, 'readonly').objectStore(STORE_MODELS).getAllKeys();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+        },
+
+        // Borra los modelos que ya no usa el asistente elegido.
+        async pruneModels(keepKeys) {
+            const keep = new Set(keepKeys || []);
+            const keys = await this.modelKeys();
+            for (const key of keys) {
+                if (!keep.has(key)) await tx(STORE_MODELS, 'readwrite', os => os.delete(key));
+            }
+        },
+
         async clearAll() {
             await tx(STORE_META, 'readwrite', os => os.clear());
             await tx(STORE_TABLES, 'readwrite', os => os.clear());
             await tx(STORE_IMAGES, 'readwrite', os => os.clear());
+            await tx(STORE_MODELS, 'readwrite', os => os.clear());
         },
 
         async estimate() {

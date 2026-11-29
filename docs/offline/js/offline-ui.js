@@ -175,6 +175,9 @@
         } else if (info.phase === 'images') {
             const pct = info.total ? 15 + (info.done / info.total) * 70 : 30;
             setProgress(pct, `Imágenes ${info.done} / ${info.total}`);
+        } else if (info.phase === 'assistant') {
+            const pct = 70 + (info.total ? (info.done / info.total) * 12 : 0);
+            setProgress(pct, info.total > 1 ? `Asistente ${info.done} / ${info.total}` : 'Preparando el asistente…');
         } else if (info.phase === 'shell') {
             const pct = 85 + (info.total ? (info.done / info.total) * 14 : 0);
             setProgress(pct, `Preparando la app ${info.done} / ${info.total}`);
@@ -562,6 +565,9 @@
     function init() {
         document.body.classList.add('offline-app');
         silenceWriteErrors();
+        // Sin red el asistente no puede hablar con la IA: se deja el modelo 3D
+        // (girar, tamaño, detalle) y se apagan los avisos proactivos.
+        if (window.ProactiveAssistant) window.ProactiveAssistant.trigger = function () {};
         try { state.installDismissed = localStorage.getItem(LS_SKIP_INSTALL) === '1'; } catch (e) { /* ignore */ }
         if (GAME_BOARD) document.body.classList.add('offline-hide-fab');
         buildPanel();

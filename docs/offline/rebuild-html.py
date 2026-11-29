@@ -64,6 +64,24 @@ SHIM = """<script src="js/offline-version.js"></script>
     <script src="js/offline-supabase.js"></script>
     <script src="js/offline-sync.js"></script>"""
 
+# Asistente 3D del inicio: solo se monta en la portada. El visor ligero
+# (Three.js) y el decodificador Draco están vendorizados en /offline/vendor/,
+# así que funciona sin red y sin pedir nada a los CDN.
+ASSISTANT_HEAD = """    <script>window.MICHATBOT_FORCE_MOBILE3D = true; window.MICHATBOT_DRACO_PATH = '/offline/vendor/draco/';</script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/offline/vendor/three/three.module.min.js",
+          "three/addons/": "/offline/vendor/three/addons/"
+        }
+      }
+    </script>
+"""
+
+ASSISTANT_SCRIPTS = """    <script src="/js/michatbot-mobile3d.js"></script>
+    <script src="/js/michatbot.js"></script>
+"""
+
 # origen -> archivo dentro de /offline/
 PAGES = {
     'public.html': 'index.html',
@@ -133,10 +151,13 @@ def transform(source_name, target_name):
         raise SystemExit(f'{source_name}: no se reemplazó supabase-config.js')
 
     html = html.replace('</head>', '    <link rel="stylesheet" href="offline.css">\n</head>', 1)
+    if target_name == 'index.html':
+        html = html.replace('</head>', ASSISTANT_HEAD + '</head>', 1)
     html = html.replace('<head>', '<head>\n' + HEAD_SNIPPET, 1)
     if 'duel' in target_name:
         html = html.replace('</head>', COMM_CHANNEL_STUB + '</head>', 1)
-    html = html.replace('</body>', '    <script src="js/offline-ui.js"></script>\n</body>', 1)
+    ui_scripts = ASSISTANT_SCRIPTS if target_name == 'index.html' else ''
+    html = html.replace('</body>', ui_scripts + '    <script src="js/offline-ui.js"></script>\n</body>', 1)
 
     for pattern, replacement in PAGE_EDITS.get(target_name, []):
         html = re.sub(pattern, replacement, html, flags=re.S)

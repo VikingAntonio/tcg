@@ -445,6 +445,108 @@
         return resolved;
     }
 
+    // --------------------------------------------------------- asistente 3D
+    // Se guarda SOLO el asistente elegido por la tienda (uno) y sus archivos,
+    // una sola vez. El modelo comprimido pesa 0,7–2,4 MB; no se vuelve a bajar
+    // mientras la URL no cambie.
+    const GLTF_IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)(\?|$)/i;
+
+    async function fetchSelectedSpirit(store) {
+        const id = store && store.selected_spirit_id;
+        if (!id) return null;
+        try {
+            const { data } = await restGet(`spirits?select=*&id=eq.${encodeURIComponent(id)}&limit=1`);
+            return (data && data[0]) || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Un .gltf referencia el buffer y las texturas como archivos aparte; hay
+    // que guardarlos también o el visor no puede montarlo sin conexión.
+    function gltfDependencies(gltfUrl, json) {
+        const out = [];
+        const add = (uri) => {
+            if (!uri || /^(data|blob):/i.test(uri)) return;
+            try { out.push(new URL(uri, gltfUrl).href); } catch (e) { /* URI rara */ }
+        };
+        (json.buffers || []).forEach(b => add(b.uri));
+        (json.images || []).forEach(im => add(im.uri));
+        return out;
+    }
+
+    async function downloadAssistant(spirit, options) {
+        const opts = options || {};
+        const onProgress = opts.onProgress || function () {};
+        const signal = opts.signal;
+        const previous = (await OfflineDB.getMeta('assistant')) || {};
+        const sameModel = previous.id === spirit.id && previous.url === spirit.gltf_url;
+
+        const resources = [{ url: spirit.gltf_url, store: 'models' }];
+        if (/\.gltf(\?|$)/i.test(spirit.gltf_url)) {
+            try {
+                const res = await fetch(spirit.gltf_url, { mode: 'cors', credentials: 'omit' });
+                if (res.ok) {
+                    const json = await res.json();
+                    gltfDependencies(spirit.gltf_url, json).forEach(url => {
+                        resources.push({ url, store: GLTF_IMAGE_EXT.test(url) ? 'images' : 'models' });
+                    });
+                }
+            } catch (e) { /* se intenta igualmente el archivo principal */ }
+        }
+
+        const total = resources.length;
+        let done = 0, downloaded = 0, skipped = 0, bytes = 0;
+        onProgress({ phase: 'assistant', done: 0, total, message: 'Descargando el asistente…' });
+
+        for (const item of resources) {
+            if (signal && signal.aborted) break;
+            const key = item.store === 'images' ? imageTarget(item.url, opts.quality).key : item.url;
+            const exists = item.store === 'images' ? await OfflineDB.hasImage(key) : await OfflineDB.hasModel(key);
+            // Las texturas se identifican por URL: si ya están, sirven igual.
+            const reusable = exists && (item.store === 'images' || sameModel);
+
+            if (reusable) {
+                skipped++;
+            } else {
+                let response = null;
+                for (let attempt = 0; attempt < 3 && !response; attempt++) {
+                    try {
+                        const res = await fetch(item.url, { mode: 'cors', credentials: 'omit' });
+                        if (res.ok) response = res;
+                    } catch (e) { /* reintento */ }
+                    if (!response) await sleep(500 * (attempt + 1));
+                }
+                if (!response) throw new Error('No se pudo descargar el modelo del asistente.');
+
+                const blob = await response.blob();
+                if (item.store === 'images') await OfflineDB.putImage(key, blob);
+                else await OfflineDB.putModel(key, blob);
+                bytes += blob.size;
+                downloaded++;
+            }
+
+            done++;
+            onProgress({ phase: 'assistant', done, total, message: 'Descargando el asistente…' });
+        }
+
+        const modelKeys = resources.filter(r => r.store === 'models').map(r => r.url);
+        if (signal && signal.aborted) throw new Error('Sincronización cancelada.');
+        await OfflineDB.pruneModels(modelKeys);
+
+        const info = {
+            id: spirit.id,
+            name: spirit.name || '',
+            url: spirit.gltf_url,
+            files: resources.map(r => r.url),
+            // `bytes` es el total del modelo, no lo bajado en esta pasada.
+            bytes: (sameModel ? Number(previous.bytes) || 0 : 0) + bytes,
+            at: new Date().toISOString()
+        };
+        await OfflineDB.setMeta('assistant', info);
+        return { info, downloaded, skipped };
+    }
+
     // ------------------------------------------------------------- shell
     function shellAssets() {
         return [
@@ -475,6 +577,17 @@
             '/offline/vendor/fa/webfonts/fa-solid-900.woff2',
             '/offline/vendor/fa/webfonts/fa-regular-400.woff2',
             '/offline/vendor/fa/webfonts/fa-brands-400.woff2',
+            // Visor 3D del asistente (mismo three.js que usa la web online).
+            // Se cachea una vez y no se vuelve a pedir.
+            '/offline/vendor/three/three.module.min.js',
+            '/offline/vendor/three/addons/loaders/GLTFLoader.js',
+            '/offline/vendor/three/addons/loaders/DRACOLoader.js',
+            '/offline/vendor/three/addons/utils/BufferGeometryUtils.js',
+            '/offline/vendor/three/addons/libs/meshopt_decoder.module.js',
+            '/offline/vendor/draco/draco_decoder.wasm',
+            '/offline/vendor/draco/draco_wasm_wrapper.js',
+            '/js/michatbot-mobile3d.js',
+            '/js/michatbot.js',
             '/offline/img/bocabajo.jpg',
             '/offline/img/pokeBocaAbajo.jpg',
             '/offline/img/Equip.webp',
@@ -666,8 +779,13 @@
         tables.system_settings = [];
 
         tables.usuarios = [store];
-        // Sin modelos 3D: el asistente y los espíritus no se usan en esta vista.
-        tables.spirits = [];
+
+        // Asistente elegido por la tienda: solo se guarda su fila. El modelo 3D
+        // se baja al final (después de las imágenes) para que la barra avance
+        // en orden y no se repita si no cambió.
+        const spirit = await fetchSelectedSpirit(store);
+        const hasAssistant = !!(spirit && spirit.gltf_url);
+        tables.spirits = hasAssistant ? [spirit] : [];
 
         onProgress({ phase: 'data', message: 'Guardando copia local…' });
         for (const name of Object.keys(tables)) {
@@ -684,7 +802,8 @@
             investmentCards: investmentCards.length,
             albums: albums.length,
             albumCards: albumSlots.length,
-            wishlist: wishlist.length
+            wishlist: wishlist.length,
+            assistant: hasAssistant ? 1 : 0
         };
 
         const previous = (await OfflineDB.getMeta('snapshot')) || {};
@@ -698,6 +817,7 @@
             syncedAt: new Date().toISOString(),
             quality,
             counts,
+            assistant: null,
             images: previous.images || { total: 0, skipped: 0, failed: 0 },
             // Se marca al terminar: una descarga cortada no debe pasar por copia.
             complete: false
@@ -764,6 +884,31 @@
             await OfflineDB.setMeta('snapshot', meta);
         }
 
+        // Asistente 3D: se baja después de las imágenes y solo si cambió el
+        // modelo. Si falla, se quita de la copia para no dejar un visor vacío.
+        let assistantInfo = null;
+        if (hasAssistant) {
+            try {
+                const assistant = await downloadAssistant(spirit, {
+                    quality,
+                    signal: opts.signal,
+                    onProgress
+                });
+                assistantInfo = assistant.info;
+            } catch (e) {
+                console.warn('Asistente no disponible para la copia:', e && e.message);
+                tables.spirits = [];
+                await OfflineDB.putTable('spirits', []);
+                await OfflineData.reload();
+                await OfflineDB.setMeta('assistant', { error: e && e.message, at: new Date().toISOString() });
+            }
+        } else {
+            await OfflineDB.setMeta('assistant', null);
+        }
+        meta.assistant = assistantInfo;
+        meta.counts.assistant = assistantInfo ? 1 : 0;
+        await OfflineDB.setMeta('snapshot', meta);
+
         if (opts.skipShell !== true) {
             await precacheShell(onProgress);
         }
@@ -788,6 +933,7 @@
         return {
             store,
             counts,
+            assistant: assistantInfo || null,
             // Solo lo que quedó en la copia: lo recuperado de la base externa
             // ya no cuenta como fallo.
             images: {
@@ -817,7 +963,8 @@
             const cache = await caches.open(CACHE_IMAGES);
             imageCount += (await cache.keys()).length;
         } catch (e) { /* sin caché todavía */ }
-        return { meta, shell, shellVersion: SHELL_VERSION, imageCount, estimate };
+        const assistant = (await OfflineDB.getMeta('assistant')) || null;
+        return { meta, shell, shellVersion: SHELL_VERSION, imageCount, assistant, estimate };
     }
 
     async function clear() {

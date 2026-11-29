@@ -74,6 +74,8 @@ en varios decks cuenta una vez.
 | **Inversiones** | menú de colecciones, álbum con flip, slide, lista, popup con precio |
 | **Jugar** | `configDuel.html` con todos los decks y el tablero (`duel.html` o `duelmobile.html` según el dispositivo) |
 | **Libre** | `configMagic.html` y `magic.html` con todos los decks |
+| **Asistente** | el modelo 3D de la esquina (el elegido por la tienda): se puede girar con el dedo, cambiar de tamaño y abrir el detalle. El chat y el escaneo no se ofrecen porque necesitan la IA en línea. |
+| **Fondos y stickers** | los que la tienda tenga publicados en sus slots: se ven en el inicio igual que con internet. |
 
 No incluye: carrito y pagos, subastas, preventas, productos sellados, claims,
 eventos, panel de administración ni multijugador. En el duelo, compartir sala y
@@ -97,6 +99,16 @@ el chat no hacen nada (no hay servidor).
   (`sw.js` además excluye a propósito las cachés `viking-offline-*`.)
 - **Archivos de la app** (HTML, CSS, JS, fuentes, librerías): caché
   `viking-offline-shell-v1`, que se rellena al sincronizar.
+- **Asistente 3D:** se guarda solo el modelo elegido por la tienda (uno) y sus
+  archivos: `.glb` normalmente, o `.gltf` + buffer + texturas si es de los
+  antiguos. Queda en el almacén `models` y el visor ligero lo carga desde ahí;
+  no se vuelve a pedir al CDN si la URL no cambió. El visor (Three.js) y el
+  decodificador Draco están vendorizados en `offline/vendor/`, así que tampoco
+  se piden a un CDN. Es el único coste extra: **0,7–2,4 MB** (hasta ~8,8 MB el
+  único `.gltf` antiguo) la primera vez.
+- **Fondos y stickers:** salen de `store_customizations` (ya se sincronizaba) y
+  sus imágenes se bajan con el resto, en `w=450`, una sola vez. No se descarga
+  el catálogo completo de fondos, solo los que la tienda tiene puestos.
 - **Optimización:** las imágenes se piden a un proxy con `w=400` + `webp` + `q=72`,
   así una carta pesa ~25-40 KB en vez de 200-400 KB. Con ~2000 imágenes el
   paquete ronda **60-90 MB**.
@@ -129,6 +141,9 @@ el chat no hacen nada (no hay servidor).
   origen; el panel lo indica al final y el resto de la copia queda completo.
 - Es de **solo lectura**: los cambios se hacen en la app normal con internet y se
   bajan al volver a sincronizar.
+- El asistente 3D y los fondos/stickers se bajan **una sola vez**: si la tienda
+  no cambia el modelo ni la personalización, las siguientes actualizaciones no
+  vuelven a pedirlos.
 
 ---
 

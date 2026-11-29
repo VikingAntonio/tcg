@@ -28,8 +28,17 @@
     <script type="text/javascript" src="/js/turn.js"></script>
     <!-- Three.js for 3D Loading Screen -->
         <link rel="stylesheet" href="offline.css">
+    <script>window.MICHATBOT_FORCE_MOBILE3D = true; window.MICHATBOT_DRACO_PATH = '/offline/vendor/draco/';</script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/offline/vendor/three/three.module.min.js",
+          "three/addons/": "/offline/vendor/three/addons/"
+        }
+      }
+    </script>
 </head>
-<body class="public-body">
+<body class="public-body" data-chatbot="on">
     <button id="btn-close-focus-mode" class="btn-close-focus" onclick="window.clearShareFilters()">
         <i class="fas fa-arrow-left"></i> Ver Todo el Catálogo
     </button>
@@ -766,6 +775,8 @@
     <script src="/js/app.js"></script>
     <script src="/js/public-binders.js"></script>
     <script src="/js/animacionesdeseos.js"></script>
-        <script src="js/offline-ui.js"></script>
+        <script src="/js/michatbot-mobile3d.js"></script>
+    <script src="/js/michatbot.js"></script>
+    <script src="js/offline-ui.js"></script>
 </body>
 </html>

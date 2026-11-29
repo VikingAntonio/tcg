@@ -100,7 +100,10 @@ window.releaseModelViewerContext = releaseModelViewerContext;
 // context with on-demand rendering and DPR capping, which removes the white-box
 // / context-loss problem. Desktop keeps model-viewer untouched.
 function useMobile3D() {
-    return !!(window.MichatbotMobile3D && window.MichatbotMobile3D.isSupported() && isLowPowerDevice());
+    // En el modo sin conexión se fuerza el visor ligero en cualquier equipo: es
+    // el único que está vendorizado y solo usa un contexto WebGL.
+    const forced = !!window.MICHATBOT_FORCE_MOBILE3D;
+    return !!(window.MichatbotMobile3D && window.MichatbotMobile3D.isSupported() && (forced || isLowPowerDevice()));
 }
 // True only once the mobile viewer actually exists. If its modules fail to load
 // we fall back to model-viewer, so chat/detail must not try to move a viewer

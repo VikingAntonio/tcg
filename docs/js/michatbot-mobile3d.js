@@ -33,7 +33,7 @@
     const GLTF_URL = ADDONS_BASE + 'loaders/GLTFLoader.js';
     const DRACO_URL = ADDONS_BASE + 'loaders/DRACOLoader.js';
     const MESHOPT_URL = ADDONS_BASE + 'libs/meshopt_decoder.module.js';
-    const DRACO_DECODER_PATH = 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
+    const DRACO_DECODER_PATH = window.MICHATBOT_DRACO_PATH || 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/';
 
     // Rotación en grados por segundo (equivalente a rotation-speed de model-viewer).
     const AUTO_ROTATE_DPS = 30;
