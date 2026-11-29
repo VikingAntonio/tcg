@@ -14,16 +14,21 @@ navegador, y funciona cuando no hay red.
 ## 1. Cómo se usa
 
 **La primera vez.** En el panel se toca el slot **Offline**. Ahí, si la app
-todavía no está instalada, aparece la guía para instalarla (pasos de Android,
-iPhone/iPad y PC). Al instalarla, **la descarga empieza sola**: solo se ve una
-barra de progreso, y la ventana se cierra al terminar.
+todavía no está instalada, aparece la guía con el botón **Instalar ahora**
+(pasos de Android, iPhone/iPad y PC si el navegador no muestra su aviso). Al
+instalarla, **la descarga empieza sola**: solo se ve la barra con el título
+**Descargando**, y la ventana se cierra al terminar.
+
+Si en ese momento se elige «Continuar sin instalar», queda un botón verde
+**Instalar app** abajo a la izquierda para hacerlo cuando se quiera. Ese botón
+no aparece dentro de la app ya instalada.
 
 **Después.** Se abre desde el **icono** de la app, sin escribir ninguna
 dirección y sin internet.
 
 **Actualizar.** El botón de la esquina dice **Actualizar**. Al tocarlo aparece
-solo la barra de progreso; al terminar se cierra. No hay nada más en esa
-ventana: ni pasos, ni estado, ni botones.
+solo la barra de progreso (con el título **Actualizando**); al terminar se
+cierra. No hay nada más en esa ventana: ni pasos, ni estado, ni botones.
 
 Nada se descarga ni se actualiza solo: la copia cambia cuando pulsas
 **Actualizar**.
