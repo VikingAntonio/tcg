@@ -328,6 +328,7 @@ function renderGrid() {
     const slotMap = new Map(availableSlots.map(s => [s.id, s]));
 
     const $grid = $('#custom-grid-container');
+    if (window.__slotBgObserver) window.__slotBgObserver.disconnect();
     $grid.empty();
 
     const renderedOrder = mergeSlotOrder(gridData.order, availableSlots);
@@ -356,6 +357,16 @@ function renderGrid() {
         const customTitle = String(slotConfig.custom_title || '').trim();
         const slotTitle = customTitle || slotMeta.title;
         const textBorder = slotConfig.text_border_color || '';
+        const textBorderWidth = slotConfig.text_border_width !== undefined ? Number(slotConfig.text_border_width) : 1.5;
+        const fontSize = slotConfig.font_size
+            ? (typeof slotConfig.font_size === 'number' ? `${slotConfig.font_size}px` : slotConfig.font_size)
+            : '';
+        const hasOutline = Boolean(textBorder) && textBorderWidth > 0;
+        const labelStyles = [
+            textCol ? `color: ${textCol} !important;` : '',
+            hasOutline ? ` -webkit-text-stroke: ${textBorderWidth}px ${textBorder}; paint-order: stroke fill;` : '',
+            fontSize ? ` font-size: ${fontSize};` : ''
+        ].join('');
 
         const isSelected = state.selectedSlotId === slotId;
 
@@ -387,7 +398,7 @@ function renderGrid() {
 
                 <!-- Slot Content with Tight Protected Text Zone -->
                 <div class="slot-content-wrapper">
-                    <span class="slot-title-text ${textBorder ? 'has-text-outline' : ''}" style="${textCol ? `color: ${textCol} !important;` : ''}${textBorder ? ` -webkit-text-stroke: 1.2px ${textBorder};` : ''}">${escapeHtml(slotTitle)}</span>
+                    <span class="slot-title-text ${hasOutline ? 'has-text-outline' : ''}" style="${labelStyles}">${escapeHtml(slotTitle)}</span>
                     <div class="slot-protected-zone">
                         <span class="slot-protected-zone-tag">Zona Protegida</span>
                     </div>
@@ -411,29 +422,51 @@ function renderGrid() {
     });
 
     bindSlotInteractions();
+    refreshSlotBgEditor();
 }
 
-// 4.5 Render the slot background (image fills the slot, user can pan/zoom it)
-function renderSlotBackground($layer, bg, slotId) {
-    if (!$layer || !$layer.length || !bg || !bg.url) return;
-
-    const x = Number.isFinite(Number(bg.x)) ? Number(bg.x) : 50;
-    const y = Number.isFinite(Number(bg.y)) ? Number(bg.y) : 50;
-    const zoom = Number(bg.zoom) > 0 ? Number(bg.zoom) : 1;
-
-    const $img = $('<img class="slot-bg-img" alt="">')
-        .attr('src', (window.optBg||window.optImg)(bg.url, 800))
-        .css({
-            objectPosition: `${x}% ${y}%`,
-            transform: `scale(${zoom})`
-        });
-
-    $layer.append($img);
-    bindBackgroundPan($layer, $img, slotId);
-}
+// 4.5 Render the slot background (image always covers the slot; the owner pans/zooms it)
+let bgEditorDismissed = false;
 
 function clampPct(value) {
     return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function editorSlotBgGeometry(layerEl, imgEl, zoom) {
+    return window.computeSlotBgGeometry(layerEl, imgEl, zoom);
+}
+
+function applyEditorSlotBgGeometry($layer, $img, bg) {
+    if (!$layer || !$layer.length || !$img || !$img.length) return;
+    window.applySlotBgGeometry($layer[0], $img[0], bg);
+}
+
+function observeEditorSlotBgLayer($layer, slotId) {
+    if (!$layer || !$layer.length) return;
+    window.observeSlotBgLayer($layer[0], () => {
+        const bg = window.CustomStoreState.slotsConfig[slotId]?.background;
+        return bg || null;
+    });
+}
+
+function renderSlotBackground($layer, bg, slotId) {
+    if (!$layer || !$layer.length || !bg || !bg.url) return;
+
+    const $img = $('<img class="slot-bg-img" alt="" draggable="false">')
+        .attr('src', (window.optBg||window.optImg)(bg.url, 800));
+
+    $layer.append($img);
+
+    const apply = () => applyEditorSlotBgGeometry($layer, $img, bg);
+    apply();
+    if ($img[0].complete) {
+        apply();
+    } else {
+        $img.on('load', apply);
+    }
+
+    observeEditorSlotBgLayer($layer, slotId);
+    bindBackgroundPan($layer, $img, slotId);
 }
 
 // Drag the background inside the selected slot to choose which part is visible.
@@ -445,29 +478,45 @@ function bindBackgroundPan($layer, $img, slotId) {
         if (state.selectedSlotId !== slotId) return;
         const sc = state.slotsConfig[slotId];
         if (!sc || !sc.background) return;
+        if (e.type === 'mousedown' && e.which && e.which !== 1) return;
 
         e.preventDefault();
         e.stopPropagation();
 
-        const rect = $layer[0].getBoundingClientRect();
-        const startX = e.pageX !== undefined ? e.pageX : (e.originalEvent.touches ? e.originalEvent.touches[0].pageX : 0);
-        const startY = e.pageY !== undefined ? e.pageY : (e.originalEvent.touches ? e.originalEvent.touches[0].pageY : 0);
-        const startBgX = Number.isFinite(Number(sc.background.x)) ? Number(sc.background.x) : 50;
-        const startBgY = Number.isFinite(Number(sc.background.y)) ? Number(sc.background.y) : 50;
+        const layerEl = $layer[0];
+        const touch = e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches[0] : null;
+        if (e.type === 'touchstart' && !touch) return;
+
+        const startClientX = touch ? touch.clientX : e.clientX;
+        const startClientY = touch ? touch.clientY : e.clientY;
+        const startX = clampPct(Number.isFinite(Number(sc.background.x)) ? Number(sc.background.x) : 50);
+        const startY = clampPct(Number.isFinite(Number(sc.background.y)) ? Number(sc.background.y) : 50);
+
+        const g = editorSlotBgGeometry(layerEl, $img[0], sc.background.zoom);
+        const overflowX = Math.max(0, g.dw - g.sw);
+        const overflowY = Math.max(0, g.dh - g.sh);
+        const startLeft = -overflowX * (startX / 100);
+        const startTop = -overflowY * (startY / 100);
 
         $layer.addClass('dragging');
 
         function onMove(ev) {
-            const curX = ev.pageX !== undefined ? ev.pageX : (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageX : startX);
-            const curY = ev.pageY !== undefined ? ev.pageY : (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageY : startY);
+            const point = ev.touches ? (ev.touches[0] || ev.changedTouches[0]) : ev;
+            if (!point) return;
+            const dx = point.clientX - startClientX;
+            const dy = point.clientY - startClientY;
 
-            // Drag the image: moving right reveals the left part of the picture.
-            const nextX = clampPct(startBgX - ((curX - startX) / Math.max(1, rect.width)) * 100);
-            const nextY = clampPct(startBgY - ((curY - startY) / Math.max(1, rect.height)) * 100);
+            // Drag the image itself: moving right reveals the left part of the picture.
+            if (overflowX > 0) {
+                const left = Math.max(-overflowX, Math.min(0, startLeft + dx));
+                sc.background.x = clampPct((-left / overflowX) * 100);
+            }
+            if (overflowY > 0) {
+                const top = Math.max(-overflowY, Math.min(0, startTop + dy));
+                sc.background.y = clampPct((-top / overflowY) * 100);
+            }
 
-            sc.background.x = nextX;
-            sc.background.y = nextY;
-            $img.css('object-position', `${nextX}% ${nextY}%`);
+            applyEditorSlotBgGeometry($layer, $img, sc.background);
         }
 
         function onUp() {
@@ -478,6 +527,100 @@ function bindBackgroundPan($layer, $img, slotId) {
         $(document).on('mousemove.bgpanmove touchmove.bgpanmove', onMove);
         $(document).on('mouseup.bgpanmove touchend.bgpanmove touchcancel.bgpanmove', onUp);
     });
+}
+
+// 4.6 Floating editor for the selected slot background.
+// The picker popup only chooses the image; moving/zooming happens here, over the slot.
+function getSelectedSlotBg() {
+    const state = window.CustomStoreState;
+    const slotId = state.selectedSlotId;
+    if (!slotId) return null;
+    const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+    return (bg && bg.url) ? { slotId, bg } : null;
+}
+
+function selectedSlotBgEls(slotId) {
+    const $tile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    return { $layer: $tile.find('.slot-bg-layer'), $img: $tile.find('.slot-bg-img') };
+}
+
+function refreshSlotBgEditor() {
+    const $editor = $('#slot-bg-editor');
+    const found = getSelectedSlotBg();
+    const modalOpen = $('#unit-custom-modal-backdrop').hasClass('active');
+
+    if (!found || modalOpen || bgEditorDismissed) {
+        $editor.attr('hidden', true);
+        return;
+    }
+
+    const zoom = Math.max(1, Number(found.bg.zoom) || 1);
+    $('#slot-bg-editor-zoom').val(zoom);
+    $('#slot-bg-editor-zoom-val').text(`${Math.round(zoom * 100)}%`);
+    $('#slot-bg-editor-hint').text(found.bg.name
+        ? `Arrastra "${found.bg.name}" sobre el slot para encuadrarlo y usa el zoom para acercarlo.`
+        : 'Arrastra el fondo sobre el slot para encuadrarlo y usa el zoom para acercarlo.');
+    $editor.removeAttr('hidden');
+}
+
+function applySelectedBgChange() {
+    const found = getSelectedSlotBg();
+    if (!found) return;
+    const { $layer, $img } = selectedSlotBgEls(found.slotId);
+    if ($layer.length && $img.length) applyEditorSlotBgGeometry($layer, $img, found.bg);
+}
+
+function initSlotBgEditor() {
+    const $editor = $('#slot-bg-editor');
+    if (!$editor.length) return;
+
+    $('#slot-bg-editor-zoom').on('input change', function() {
+        const found = getSelectedSlotBg();
+        if (!found) return;
+        found.bg.zoom = Math.max(1, parseFloat($(this).val()) || 1);
+        $('#slot-bg-editor-zoom-val').text(`${Math.round(found.bg.zoom * 100)}%`);
+        applySelectedBgChange();
+    });
+
+    $('#btn-slot-bg-center').on('click', function() {
+        const found = getSelectedSlotBg();
+        if (!found) return;
+        found.bg.x = 50;
+        found.bg.y = 50;
+        applySelectedBgChange();
+    });
+
+    $('#btn-slot-bg-fit').on('click', function() {
+        const found = getSelectedSlotBg();
+        if (!found) return;
+        found.bg.zoom = 1;
+        found.bg.x = 50;
+        found.bg.y = 50;
+        $('#slot-bg-editor-zoom').val(1);
+        $('#slot-bg-editor-zoom-val').text('100%');
+        applySelectedBgChange();
+    });
+
+    $('#btn-slot-bg-remove').on('click', function() {
+        const found = getSelectedSlotBg();
+        if (!found) return;
+        delete window.CustomStoreState.slotsConfig[found.slotId].background;
+        bgEditorDismissed = true;
+        renderBackgroundsPicker();
+        renderGrid();
+    });
+
+    $('#btn-close-slot-bg-editor').on('click', function() {
+        bgEditorDismissed = true;
+        $editor.attr('hidden', true);
+    });
+
+    // Keep the editor in sync when the unit modal opens/closes from any path.
+    const backdrop = document.getElementById('unit-custom-modal-backdrop');
+    if (backdrop && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(() => refreshSlotBgEditor())
+            .observe(backdrop, { attributes: true, attributeFilter: ['class'] });
+    }
 }
 
 // 5. Render Stickers in Slot with In-Slot Handles & Responsive Scaling
@@ -598,8 +741,10 @@ function bindSlotInteractions() {
 
         window.CustomStoreState.selectedSlotId = slotId;
         window.CustomStoreState.activeStickerIdx = null;
+        bgEditorDismissed = false;
         $('.custom-viewport-frame .tile').removeClass('slot-selected');
         $(this).addClass('slot-selected');
+        refreshSlotBgEditor();
     });
 
     bindTouchLongPressReorder();
@@ -1025,6 +1170,9 @@ function toggleUnitCustomBar(slotId) {
     }
 
     state.selectedSlotId = slotId;
+    bgEditorDismissed = false;
+    $('.custom-viewport-frame .tile').removeClass('slot-selected');
+    $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`).addClass('slot-selected');
 
     const slotConfig = state.slotsConfig[slotId] || {};
 
@@ -1044,17 +1192,25 @@ function toggleUnitCustomBar(slotId) {
 
     $('#unit-font-family').val(font);
 
-    // Editable text + text outline
+    // Editable text + text outline color/size/width
     $('#unit-slot-text').val(slotConfig.custom_title || '');
     const textBorder = slotConfig.text_border_color || '#000000';
     $('#unit-text-border-color').val(textBorder);
     $('#swatch-unit-text-border').css('border-color', textBorder);
 
-    // Background controls
-    const bgZoom = (slotConfig.background && Number(slotConfig.background.zoom)) || 1;
-    $('#unit-bg-zoom').val(bgZoom);
-    $('#btn-remove-slot-bg').toggle(Boolean(slotConfig.background && slotConfig.background.url));
+    const $tileLabel = $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-title-text`);
+    const computedSize = $tileLabel.length ? parseFloat(window.getComputedStyle($tileLabel[0]).fontSize) : 17;
+    const fontSize = slotConfig.font_size ? parseFloat(slotConfig.font_size) : (Number.isFinite(computedSize) ? computedSize : 17);
+    $('#unit-text-size').val(Math.round(fontSize));
+    $('#unit-text-size-val').text(`${Math.round(fontSize)}px`);
+
+    const borderWidth = slotConfig.text_border_width !== undefined ? Number(slotConfig.text_border_width) : 1.5;
+    $('#unit-text-border-width').val(borderWidth);
+    $('#unit-text-border-width-val').text(`${borderWidth}px`);
+
+    // The picker only selects; the floating editor handles pan/zoom over the slot.
     renderBackgroundsPicker();
+    $('#slot-bg-editor').attr('hidden', true);
 
     $backdrop.addClass('active');
 }
@@ -1114,10 +1270,16 @@ function resetActiveSlotToGlobal() {
     $('#unit-slot-text').val('');
     $('#unit-text-border-color').val('#000000');
     $('#swatch-unit-text-border').css('border-color', '#000000');
-    $('#unit-bg-zoom').val(1);
+    $('#unit-text-border-width').val(1.5);
+    $('#unit-text-border-width-val').text('1.5px');
 
     renderBackgroundsPicker();
     renderGrid();
+
+    const $resetLabel = $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-title-text`);
+    const resetSize = $resetLabel.length ? Math.round(parseFloat(window.getComputedStyle($resetLabel[0]).fontSize) || 17) : 17;
+    $('#unit-text-size').val(resetSize);
+    $('#unit-text-size-val').text(`${resetSize}px`);
 }
 
 function escapeHtml(str) {
@@ -1356,6 +1518,7 @@ function addBackgroundToCurrentSlot(bgTemplate) {
     renderGrid();
 
     // Close the modal so the user can drag/zoom the background directly on the slot.
+    bgEditorDismissed = false;
     $('#unit-custom-modal-backdrop').removeClass('active');
 }
 
@@ -1806,28 +1969,45 @@ function bindEvents() {
         renderGrid();
     });
 
-    // Background zoom (updates the live image without a full re-render)
-    $('#unit-bg-zoom').on('input change', function() {
+    // Text outline width (live, no full re-render)
+    $('#unit-text-border-width').on('input change', function() {
         const state = window.CustomStoreState;
         const slotId = state.selectedSlotId;
         if (!slotId) return;
+        if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
         const sc = state.slotsConfig[slotId];
-        if (!sc || !sc.background) return;
-        sc.background.zoom = Math.max(1, parseFloat($(this).val()) || 1);
-        $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-bg-img`)
-            .css('transform', `scale(${sc.background.zoom})`);
+        const width = Math.max(0, parseFloat($(this).val()) || 0);
+        sc.text_border_width = width;
+        $('#unit-text-border-width-val').text(`${width}px`);
+
+        const $label = $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-title-text`);
+        if (!$label.length) return;
+        if (width > 0) {
+            if (!sc.text_border_color) {
+                sc.text_border_color = '#000000';
+                $('#unit-text-border-color').val('#000000');
+                $('#swatch-unit-text-border').css('border-color', '#000000');
+            }
+            $label.addClass('has-text-outline').css({
+                '-webkit-text-stroke': `${width}px ${sc.text_border_color}`,
+                'paint-order': 'stroke fill'
+            });
+        } else {
+            $label.removeClass('has-text-outline').css('-webkit-text-stroke', '');
+        }
     });
 
-    $('#btn-remove-slot-bg').on('click', function() {
+    // Text size (live, no full re-render)
+    $('#unit-text-size').on('input change', function() {
         const state = window.CustomStoreState;
         const slotId = state.selectedSlotId;
         if (!slotId) return;
-        const sc = state.slotsConfig[slotId];
-        if (sc) delete sc.background;
-        $('#unit-bg-zoom').val(1);
-        $(this).hide();
-        renderBackgroundsPicker();
-        renderGrid();
+        if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+        const size = Math.max(9, Math.min(48, parseFloat($(this).val()) || 17));
+        state.slotsConfig[slotId].font_size = `${size}px`;
+        $('#unit-text-size-val').text(`${Math.round(size)}px`);
+        $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-title-text`)
+            .css('font-size', `${size}px`);
     });
 
     $('#btn-unit-reset').on('click', resetActiveSlotToGlobal);
@@ -1845,4 +2025,6 @@ function bindEvents() {
     // Save & Reset Buttons
     $('#btn-save-all').on('click', saveCustomizationsToSupabase);
     $('#btn-reset-all').on('click', resetAllCustomizations);
+
+    initSlotBgEditor();
 }

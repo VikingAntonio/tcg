@@ -543,17 +543,19 @@
             border-radius: inherit;
         }
 
+        /* The exact width/height/left/top are computed in JS so the image always
+           covers the slot 1:1 while dragging (see applySlotBgGeometry). */
         .slot-bg-img {
             position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
+            left: 0;
+            top: 0;
+            max-width: none;
+            max-height: none;
             display: block;
             pointer-events: none;
             user-select: none;
             -webkit-user-drag: none;
-            transform-origin: center center;
+            will-change: left, top, width, height;
         }
 
         .custom-viewport-frame .tile.slot-selected.has-slot-bg .slot-bg-layer {
@@ -788,10 +790,10 @@
             box-sizing: border-box;
         }
 
-        /* Editable text row: slot label + text outline color */
+        /* Editable text row: slot label + text outline color + size + outline width */
         .unit-modal-text-row {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr) auto;
+            display: flex;
+            flex-wrap: wrap;
             gap: 12px;
             align-items: end;
             padding: 12px 20px;
@@ -804,6 +806,11 @@
             flex-direction: column;
             gap: 6px;
             min-width: 0;
+            flex: 1 1 200px;
+        }
+
+        .unit-range-field {
+            flex: 1 1 110px;
         }
 
         .unit-text-input {
@@ -845,44 +852,172 @@
             flex-wrap: wrap;
         }
 
-        .unit-bg-tools {
+        .unit-bg-hint {
+            font-size: 0.7rem;
+            color: var(--text-muted, #a4b0be);
+            line-height: 1.35;
+        }
+
+        /* Floating editor for the selected slot background (lives over the workspace,
+           never inside the picker popup: the popup only selects, this one edits). */
+        .slot-bg-editor {
+            position: fixed;
+            left: 50%;
+            bottom: 22px;
+            transform: translateX(-50%);
+            z-index: 20000;
+            width: min(420px, calc(100vw - 24px));
+            background: var(--card-bg, #121826);
+            border: 1px solid var(--card-border, rgba(255, 255, 255, 0.18));
+            border-radius: 16px;
+            box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), 0 0 18px rgba(0, 210, 255, 0.2);
+            padding: 12px 14px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-sizing: border-box;
+            animation: bgEditorIn 0.18s ease-out;
+        }
+
+        .slot-bg-editor[hidden] {
+            display: none !important;
+        }
+
+        @keyframes bgEditorIn {
+            from { opacity: 0; transform: translate(-50%, 12px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+
+        .slot-bg-editor-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .slot-bg-editor-title {
+            font-size: 0.76rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: var(--primary-color, #00d2ff);
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .slot-bg-editor-close {
+            background: none;
+            border: none;
+            color: var(--text-muted, #a4b0be);
+            font-size: 1.3rem;
+            line-height: 1;
+            cursor: pointer;
+            padding: 0 4px;
+        }
+
+        .slot-bg-editor-close:hover {
+            color: #ff4757;
+        }
+
+        .slot-bg-editor-hint {
+            margin: 0;
+            font-size: 0.72rem;
+            color: var(--text-muted, #a4b0be);
+            line-height: 1.35;
+        }
+
+        .slot-bg-editor-row {
             display: flex;
             align-items: center;
             gap: 10px;
-            flex-wrap: wrap;
         }
 
-        .unit-bg-zoom-wrap {
-            display: inline-flex;
+        .slot-bg-editor-zoom {
+            display: flex;
             align-items: center;
-            gap: 6px;
-            font-size: 0.7rem;
+            gap: 8px;
+            width: 100%;
+            font-size: 0.72rem;
             font-weight: 700;
-            color: var(--text-muted, #a4b0be);
             text-transform: uppercase;
             letter-spacing: 0.4px;
+            color: var(--text-muted, #a4b0be);
         }
 
-        .unit-bg-zoom-wrap input[type="range"] {
-            width: 96px;
+        .slot-bg-editor-zoom input[type="range"] {
+            flex: 1;
             accent-color: #00d2ff;
         }
 
-        .unit-bg-remove {
-            background: rgba(255, 71, 87, 0.12);
-            border: 1px solid rgba(255, 71, 87, 0.4);
-            color: #ff6b78;
-            padding: 5px 12px;
-            border-radius: 20px;
+        .slot-bg-editor-zoom-val {
+            min-width: 42px;
+            text-align: right;
+            color: var(--text-color, #fff);
+            font-weight: 800;
+        }
+
+        .slot-bg-editor-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .slot-bg-editor-actions button {
+            flex: 1 1 auto;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--card-border, rgba(255, 255, 255, 0.15));
+            color: var(--text-color, #fff);
+            padding: 7px 10px;
+            border-radius: 10px;
             font-size: 0.72rem;
             font-weight: 700;
             cursor: pointer;
             font-family: inherit;
+            white-space: nowrap;
         }
 
-        .unit-bg-remove:hover {
+        .slot-bg-editor-actions button:hover {
+            border-color: var(--primary-color, #00d2ff);
+        }
+
+        .slot-bg-editor-actions button.danger {
+            color: #ff6b78;
+            border-color: rgba(255, 71, 87, 0.4);
+            background: rgba(255, 71, 87, 0.12);
+        }
+
+        .slot-bg-editor-actions button.danger:hover {
             background: #ff4757;
             color: #fff;
+        }
+
+        /* Text size / outline width sliders inside the unit modal */
+        .unit-range-field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            min-width: 96px;
+        }
+
+        .unit-range-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .unit-range-wrap input[type="range"] {
+            width: 100%;
+            min-width: 60px;
+            accent-color: #00d2ff;
+        }
+
+        .unit-range-val {
+            font-size: 0.68rem;
+            font-weight: 800;
+            color: var(--text-color, #fff);
+            min-width: 34px;
+            text-align: right;
         }
 
         .bg-picker-popup {
@@ -1237,9 +1372,6 @@
                 grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)) !important;
                 gap: 8px !important;
             }
-            .unit-bg-zoom-wrap input[type="range"] {
-                width: 70px !important;
-            }
             .stickers-picker-popup {
                 max-height: 42vh !important;
                 grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)) !important;
@@ -1421,7 +1553,7 @@
                 </div>
             </div>
 
-            <!-- Editable slot text + outline color so it contrasts with any background -->
+            <!-- Editable slot text + outline color/size + background picker -->
             <div class="unit-modal-text-row">
                 <div class="unit-text-field">
                     <span class="unit-bar-label">Texto del Slot</span>
@@ -1433,22 +1565,31 @@
                         <input type="color" id="unit-text-border-color" value="#000000">
                     </div>
                 </div>
+                <div class="unit-range-field">
+                    <span class="unit-bar-label">Grosor</span>
+                    <div class="unit-range-wrap">
+                        <input type="range" id="unit-text-border-width" min="0" max="6" step="0.5" value="1.5">
+                        <span class="unit-range-val" id="unit-text-border-width-val">1.5px</span>
+                    </div>
+                </div>
+                <div class="unit-range-field">
+                    <span class="unit-bar-label">Tamaño</span>
+                    <div class="unit-range-wrap">
+                        <input type="range" id="unit-text-size" min="9" max="48" step="1" value="17">
+                        <span class="unit-range-val" id="unit-text-size-val">17px</span>
+                    </div>
+                </div>
             </div>
 
             <!-- Backgrounds Library (admin catalog, same rules as stickers) -->
             <div class="unit-modal-bg-section">
                 <div class="unit-bg-toolbar">
                     <span class="unit-section-label">Fondos</span>
-                    <div class="unit-bg-tools">
-                        <label class="unit-bg-zoom-wrap" title="Acercar o alejar el fondo">Zoom
-                            <input type="range" id="unit-bg-zoom" min="1" max="2.5" step="0.05" value="1">
-                        </label>
-                        <button type="button" class="unit-bg-remove" id="btn-remove-slot-bg">Quitar fondo</button>
-                    </div>
                 </div>
                 <div class="bg-picker-popup" id="bg-picker-popup">
                     <!-- Dynamic admin background catalog rendered here -->
                 </div>
+                <p class="unit-bg-hint">Elige un fondo. Al aplicarlo podrás moverlo y hacer zoom directamente sobre el slot.</p>
             </div>
 
             <!-- Bottom Section: Stickers Library (Clean, no titles, no upload button, no description) -->
@@ -1458,6 +1599,26 @@
                     <!-- Dynamic admin sticker catalog rendered here -->
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- Floating editor for the selected slot background -->
+    <div class="slot-bg-editor" id="slot-bg-editor" hidden>
+        <div class="slot-bg-editor-head">
+            <span class="slot-bg-editor-title"><i class="fas fa-image"></i> Ajustar fondo</span>
+            <button type="button" class="slot-bg-editor-close" id="btn-close-slot-bg-editor" aria-label="Cerrar">&times;</button>
+        </div>
+        <p class="slot-bg-editor-hint" id="slot-bg-editor-hint">Arrastra el fondo sobre el slot para moverlo y usa el zoom para acercarlo.</p>
+        <div class="slot-bg-editor-row">
+            <label class="slot-bg-editor-zoom">Zoom
+                <input type="range" id="slot-bg-editor-zoom" min="1" max="4" step="0.05" value="1">
+                <span class="slot-bg-editor-zoom-val" id="slot-bg-editor-zoom-val">100%</span>
+            </label>
+        </div>
+        <div class="slot-bg-editor-actions">
+            <button type="button" id="btn-slot-bg-center">Centrar</button>
+            <button type="button" id="btn-slot-bg-fit">Ajustar al slot</button>
+            <button type="button" class="danger" id="btn-slot-bg-remove">Quitar fondo</button>
         </div>
     </div>
 
