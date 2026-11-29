@@ -3,6 +3,7 @@
 (function () {
     const LS_STORE = 'tcg_offline_store';
     const LS_SKIP_INSTALL = 'tcg_offline_skip_install';
+    const LS_GATE_SEEN = 'tcg_offline_gate_seen';
 
     const state = {
         syncing: false,
@@ -192,6 +193,12 @@
             sessionStoreId() || '';
         if (!identifier) return;
 
+        const openedAt = Date.now();
+        // Cuando ya está todo bajado la sincronización dura un instante: se
+        // deja la animación un momento visible para que se entienda que algo
+        // pasó (nunca menos de 1,2 s).
+        const minVisible = () => Math.max(800, 1200 - (Date.now() - openedAt));
+
         openPanel();
         const meta = state.status && state.status.meta;
         const hasCopy = !!(meta && meta.complete !== false);
@@ -224,12 +231,12 @@
             });
 
             setProgress(100, 'Listo');
-            setTimeout(() => closePanel(), 800);
+            setTimeout(() => closePanel(), minVisible());
         } catch (err) {
             // Silencioso: la copia anterior sigue sirviendo. Sin Swal ni alert.
             console.warn('Sincronización offline incompleta:', err && err.message);
             setProgress(0, navigator.onLine ? 'No se pudo completar' : 'Sin conexión');
-            setTimeout(() => closePanel(), 2200);
+            setTimeout(() => closePanel(), Math.max(2200, minVisible()));
         } finally {
             state.syncing = false;
             state.abort = null;
@@ -298,9 +305,17 @@
     }
 
     // ------------------------------------------------------- instalación
+    // Algunos navegadores abren el acceso directo como pestaña (sin
+    // display-mode), así que también se marcan otras pistas.
     function isStandalone() {
-        return window.matchMedia('(display-mode: standalone)').matches ||
-            window.navigator.standalone === true;
+        try {
+            if (window.navigator.standalone === true) return true;
+            if (document.referrer && document.referrer.startsWith('android-app://')) return true;
+            return ['standalone', 'minimal-ui', 'fullscreen', 'window-controls-overlay']
+                .some(mode => window.matchMedia(`(display-mode: ${mode})`).matches);
+        } catch (e) {
+            return false;
+        }
     }
 
 
@@ -380,9 +395,20 @@
         return /\/offline\/(index\.html)?$/.test(location.pathname);
     }
 
+    function gateAlreadyShown() {
+        try { return localStorage.getItem(LS_GATE_SEEN) === '1'; } catch (e) { return false; }
+    }
+
+    function markGateShown() {
+        try { localStorage.setItem(LS_GATE_SEEN, '1'); } catch (e) { /* ignore */ }
+    }
+
+    // Los pasos de instalación salen UNA vez. Ya instalada (o ya vista la
+    // guía) no vuelven a aparecer al recargar.
     async function ensureInstalledGate() {
         if (isStandalone() || state.installDismissed || !isEntryPage()) return;
-        if (!navigator.onLine) return;
+        if (!navigator.onLine || gateAlreadyShown()) return;
+        markGateShown();
         if (!window.Swal) return;
         const res = await Swal.fire({
             title: 'Instala la app',
@@ -412,6 +438,7 @@
 
     window.addEventListener('appinstalled', () => {
         installPrompt = null;
+        markGateShown();
         updateInstallChip();
         toast('App instalada');
     });
@@ -517,8 +544,24 @@
     // desde el menú.
     const GAME_BOARD = /(duel|duelmobile|magic|magicMobile)\.html$/.test(location.pathname);
 
+    // La copia offline no escribe en el servidor. Sin conexión, los avisos de
+    // "no se pudo guardar" al abrir una carta son ruido: se silencian.
+    function silenceWriteErrors() {
+        if (!window.Swal || window.__offlineSwalPatched) return;
+        window.__offlineSwalPatched = true;
+        const original = window.Swal.fire.bind(window.Swal);
+        window.Swal.fire = function (...args) {
+            const opts = args[0];
+            const silenciar = !navigator.onLine && opts && typeof opts === 'object' &&
+                opts.toast && opts.icon === 'error';
+            if (silenciar) return Promise.resolve({ isDismissed: true, isConfirmed: false, dismiss: 'esc' });
+            return original(...args);
+        };
+    }
+
     function init() {
         document.body.classList.add('offline-app');
+        silenceWriteErrors();
         try { state.installDismissed = localStorage.getItem(LS_SKIP_INSTALL) === '1'; } catch (e) { /* ignore */ }
         if (GAME_BOARD) document.body.classList.add('offline-hide-fab');
         buildPanel();
