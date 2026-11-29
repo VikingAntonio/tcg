@@ -91,6 +91,7 @@
 #offline-fab:hover { filter: brightness(1.08); }
 
 .offline-hide-fab #offline-fab { display: none; }
+.offline-hide-fab #offline-install-chip { display: none; }
 
 #offline-fab-dot {
     flex: 0 0 auto;
@@ -103,6 +104,38 @@
 
 #offline-fab-dot.is-ok { background: #22c55e; }
 #offline-fab-dot.is-empty { background: #ef4444; }
+
+/* Botón rápido de instalar: solo en la web (oculto dentro de la app). */
+#offline-install-chip {
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 99999;
+    height: 54px;
+    padding: 0 20px 0 16px;
+    gap: 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, .25);
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+    color: #04121f;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .2px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .4);
+}
+
+#offline-install-chip:hover { filter: brightness(1.08); }
+#offline-install-chip[hidden] { display: none; }
+
+@media (max-width: 768px) {
+    #offline-install-chip { height: 46px; padding: 0 16px 0 13px; gap: 7px; font-size: 13px; left: 12px; bottom: 12px; }
+}
 
 /* --------------------------------------------------------- panel modal */
 .offline-overlay {

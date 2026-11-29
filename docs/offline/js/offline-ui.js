@@ -21,6 +21,15 @@
             localStorage.getItem(LS_STORE) || '';
     }
 
+    // Si se borraron los datos, la tienda del enlace se perdió: se usa la
+    // sesión del panel para no quedarse sin poder descargar.
+    function sessionStoreId() {
+        try {
+            const session = JSON.parse(localStorage.getItem('tcg_session') || 'null');
+            return (session && (session.id || session.user_id)) || '';
+        } catch (e) { return ''; }
+    }
+
     function saveStoreIdentifier(value) {
         if (!value) return;
         try { localStorage.setItem(LS_STORE, value); } catch (e) { /* ignore */ }
@@ -58,6 +67,54 @@
         qs('#offline-fab').addEventListener('click', () => startSync({ interactive: true }));
         qs('#offline-close').addEventListener('click', () => closePanel());
         overlay.addEventListener('click', e => { if (e.target === overlay) closePanel(); });
+
+        // Botón rápido de instalar dentro del modo offline: hace lo mismo que
+        // el aviso del navegador, sin tener que buscar el menú.
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.id = 'offline-install-chip';
+        chip.innerHTML = '<i class="fas fa-download"></i> <span>Instalar app</span>';
+        chip.addEventListener('click', () => requestInstall());
+        document.body.appendChild(chip);
+    }
+
+    function isInstalled() {
+        return isStandalone();
+    }
+
+    function toast(message) {
+        if (!window.Swal) return;
+        Swal.fire({
+            icon: 'info',
+            title: message,
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 2600,
+            timerProgressBar: true,
+            background: '#0f172a',
+            color: '#e5e7eb'
+        });
+    }
+
+    // Un solo camino: si el navegador ofrece su aviso se usa; sino se muestran
+    // los pasos. Si ya está instalada, se dice.
+    async function requestInstall() {
+        if (isInstalled()) { toast('La app ya está instalada'); return; }
+        if (installPrompt) {
+            // Si el aviso del navegador no se completa, se muestran los pasos.
+            const outcome = await fireInstallPrompt();
+            if (outcome !== 'accepted') showInstallHelp();
+            return;
+        }
+        showInstallHelp();
+    }
+
+    function updateInstallChip() {
+        const chip = qs('#offline-install-chip');
+        if (!chip) return;
+        // Solo en la web y con internet: dentro de la app instalada no molesta.
+        chip.hidden = isInstalled() || !navigator.onLine;
     }
 
     // Se quita ?autostart de la URL: al recargar no vuelve a descargar.
@@ -131,11 +188,14 @@
 
         buildPanel();
         const identifier = getStoreIdentifier() ||
-            (state.status && state.status.meta && state.status.meta.store) || '';
+            (state.status && state.status.meta && state.status.meta.store) ||
+            sessionStoreId() || '';
         if (!identifier) return;
 
         openPanel();
-        setTitle(opts.interactive ? 'Actualizando' : 'Descargando');
+        const meta = state.status && state.status.meta;
+        const hasCopy = !!(meta && meta.complete !== false);
+        setTitle(hasCopy ? 'Actualizando' : 'Descargando');
 
         if (!navigator.onLine) {
             // Sin conexión no hay nada que descargar: se avisa dentro de la
@@ -278,7 +338,7 @@
                 </div>
             </div>`;
         return `<div style="font-size:.85rem">
-            <p style="margin:0 0 10px;text-align:left;color:#cbd5e1">Para usarla sin internet, primero se instala. Es desde el navegador, sin tiendas:</p>
+            <p style="margin:0 0 10px;text-align:left;color:#cbd5e1">Para usarla sin internet, sigue estos pasos:</p>
             ${bloque('fa-mobile-alt', 'Android · Chrome / Edge', 'Menú <b>⋮</b> arriba a la derecha → <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.')}
             ${bloque('fa-tablet-alt', 'iPhone / iPad · Safari', 'Botón <b>Compartir</b> (cuadrado con flecha) → <b>Añadir a pantalla de inicio</b>.')}
             ${bloque('fa-desktop', 'PC / Mac · Chrome / Edge', 'Icono de instalar en la barra de direcciones, o menú <b>⋮</b> → <b>Instalar aplicación</b>.')}
@@ -303,16 +363,17 @@
     // Aviso nativo del navegador. Si no se completa, no se insiste: la guía
     // ya se mostró antes.
     async function fireInstallPrompt() {
-        if (!installPrompt) return;
+        if (!installPrompt) return null;
         const prompt = installPrompt;
         installPrompt = null;
         try {
             prompt.prompt();
-            await Promise.race([
+            const choice = await Promise.race([
                 prompt.userChoice,
-                new Promise(resolve => setTimeout(resolve, 8000))
+                new Promise(resolve => setTimeout(() => resolve(null), 8000))
             ]);
-        } catch (e) { /* cerrado */ }
+            return choice && choice.outcome;
+        } catch (e) { return null; }
     }
 
     function isEntryPage() {
@@ -321,8 +382,8 @@
 
     async function ensureInstalledGate() {
         if (isStandalone() || state.installDismissed || !isEntryPage()) return;
+        if (!navigator.onLine) return;
         if (!window.Swal) return;
-        const hasPrompt = !!installPrompt;
         const res = await Swal.fire({
             title: 'Instala la app',
             html: installGuideHtml(),
@@ -330,13 +391,15 @@
             background: '#0f172a',
             color: '#e5e7eb',
             confirmButtonColor: '#00a3c4',
-            confirmButtonText: hasPrompt ? 'Instalar ahora' : 'Entendido',
+            confirmButtonText: 'Instalar ahora',
             cancelButtonText: 'Continuar sin instalar',
             showCancelButton: true,
             allowOutsideClick: false
         });
-        if (res.isConfirmed && hasPrompt) await fireInstallPrompt();
-        else if (res.dismiss === Swal.DismissReason.cancel) {
+        if (res.isConfirmed) {
+            if (installPrompt) await fireInstallPrompt();
+            else toast('Si no sale el aviso del navegador, usa los pasos de arriba');
+        } else if (res.dismiss === Swal.DismissReason.cancel) {
             state.installDismissed = true;
             try { localStorage.setItem(LS_SKIP_INSTALL, '1'); } catch (e) { /* ignore */ }
         }
@@ -347,7 +410,11 @@
         installPrompt = event;
     });
 
-    window.addEventListener('appinstalled', () => { installPrompt = null; });
+    window.addEventListener('appinstalled', () => {
+        installPrompt = null;
+        updateInstallChip();
+        toast('App instalada');
+    });
 
     function registerServiceWorker() {
         if (!('serviceWorker' in navigator)) return;
@@ -455,13 +522,14 @@
         try { state.installDismissed = localStorage.getItem(LS_SKIP_INSTALL) === '1'; } catch (e) { /* ignore */ }
         if (GAME_BOARD) document.body.classList.add('offline-hide-fab');
         buildPanel();
+        updateInstallChip();
         tweakHomeMenu();
         updateConnectionBadge();
         registerServiceWorker();
         renderStatus();
 
-        window.addEventListener('online', updateConnectionBadge);
-        window.addEventListener('offline', updateConnectionBadge);
+        window.addEventListener('online', () => { updateConnectionBadge(); updateInstallChip(); });
+        window.addEventListener('offline', () => { updateConnectionBadge(); updateInstallChip(); });
 
         preselectDeckFromUrl();
 
