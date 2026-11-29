@@ -23,6 +23,9 @@ Si en ese momento se elige «Continuar sin instalar», queda un botón verde
 **Instalar app** abajo a la izquierda para hacerlo cuando se quiera. Ese botón
 no aparece dentro de la app ya instalada.
 
+La guía de instalación sale **una sola vez**: ya instalada la app, o después de
+verla, no vuelve a aparecer al entrar ni al recargar.
+
 **Después.** Se abre desde el **icono** de la app, sin escribir ninguna
 dirección y sin internet.
 
@@ -48,6 +51,17 @@ hora.
 
 Los archivos de la app (el caparazón) sí se refrescan solos cuando hay una
 versión nueva, porque sin eso la app no podría arrancar sin internet.
+
+La ventana de progreso se queda al menos 1,2 s en pantalla, para que se vea
+aunque no haya nada nuevo que bajar.
+
+### Por qué a veces «no descarga»
+
+La descarga completa ocurre **la primera vez** (o si se borran los datos de la
+app). Después, al abrir no baja nada: la copia ya está y el punto del botón sale
+verde. Solo **Actualizar** trae lo nuevo, y baja únicamente lo que falte. El
+número que se ve durante la descarga son imágenes **únicas**: una carta repetida
+en varios decks cuenta una vez.
 
 ## 2. Qué incluye
 
