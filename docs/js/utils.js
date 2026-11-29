@@ -54,6 +54,55 @@ window.storeLogoUrl = function (url, width = 200) {
     return window.optImg ? window.optImg(url, width) : url;
 };
 
+// Fondos de slots: geometría "cover" en píxeles, compartida por el editor
+// (custom.html), el panel (admin.html) y la tienda pública (public.html).
+// Garantiza que la imagen SIEMPRE llene el slot completo y permite arrastrarla
+// 1:1 con el puntero. `bg.x`/`bg.y` son porcentajes 0-100 (0 = borde izquierdo
+// /superior visible, 100 = borde derecho/inferior) y `bg.zoom` >= 1.
+window.computeSlotBgGeometry = function (layerEl, imgEl, zoom) {
+    const sw = Math.max(1, layerEl.clientWidth);
+    const sh = Math.max(1, layerEl.clientHeight);
+    const nw = imgEl.naturalWidth || sw;
+    const nh = imgEl.naturalHeight || sh;
+    const z = Math.max(1, Number(zoom) || 1);
+    const cover = Math.max(sw / nw, sh / nh);
+    return { sw, sh, dw: nw * cover * z, dh: nh * cover * z };
+};
+
+window.applySlotBgGeometry = function (layerEl, imgEl, bg) {
+    if (!layerEl || !imgEl || !bg) return;
+    const g = window.computeSlotBgGeometry(layerEl, imgEl, bg.zoom);
+    const clampPct = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    const x = clampPct(Number.isFinite(Number(bg.x)) ? Number(bg.x) : 50);
+    const y = clampPct(Number.isFinite(Number(bg.y)) ? Number(bg.y) : 50);
+    const ox = Math.max(0, g.dw - g.sw);
+    const oy = Math.max(0, g.dh - g.sh);
+    imgEl.style.width = `${g.dw}px`;
+    imgEl.style.height = `${g.dh}px`;
+    imgEl.style.left = `${-ox * (x / 100)}px`;
+    imgEl.style.top = `${-oy * (y / 100)}px`;
+    layerEl._bgOverflowX = ox;
+    layerEl._bgOverflowY = oy;
+};
+
+// Re-aplica la geometría cuando cambia el tamaño del slot (resize de ventana,
+// cambio PC/móvil, etc.). `getBg` devuelve el objeto background actual.
+window.observeSlotBgLayer = function (layerEl, getBg) {
+    if (!layerEl || typeof ResizeObserver === 'undefined') return;
+    if (!window.__slotBgObserver) {
+        window.__slotBgObserver = new ResizeObserver(entries => {
+            entries.forEach(entry => {
+                const el = entry.target;
+                const img = el.querySelector('.slot-bg-img, .tile-bg-img, .slot-bg-img-public');
+                const bg = el.__slotBgData;
+                if (img && bg) window.applySlotBgGeometry(el, img, bg);
+            });
+        });
+    }
+    layerEl.__slotBgData = getBg ? getBg() : null;
+    window.__slotBgObserver.observe(layerEl);
+};
+
 // Helper to safely parse and normalize deck counters (single string, JSON array, or list, up to 3)
 window.normalizeDeckCounters = function(rawVal) {
     if (!rawVal) return [];

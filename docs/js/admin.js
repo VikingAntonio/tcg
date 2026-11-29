@@ -5762,6 +5762,7 @@ function renderStoreCustomizationsOnAdmin(data) {
     }
 
     // Apply styles, spans, and stickers to each tile
+    if (window.__slotBgObserver) window.__slotBgObserver.disconnect();
     $('.tile-grid .tile').each(function() {
         const tileId = $(this).attr('id');
         const slotConfig = slotsConfig[tileId] || {};
@@ -5783,7 +5784,7 @@ function renderStoreCustomizationsOnAdmin(data) {
             $(this).find('span, i').css('color', textCol);
         }
         if (fontFamily) $(this).css('font-family', fontFamily);
-        if (fontSize) $(this).find('span').css('font-size', fontSize);
+        $(this).find('span').css('font-size', fontSize || '');
 
         // Editable label + colored text outline
         const customTitle = String(slotConfig.custom_title || '').trim();
@@ -5793,10 +5794,14 @@ function renderStoreCustomizationsOnAdmin(data) {
             $label.text(customTitle || $label.data('originalLabel'));
         }
         const textBorder = slotConfig.text_border_color || '';
-        if (textBorder) {
-            $(this).find('span').css('-webkit-text-stroke', `1.2px ${textBorder}`);
+        const textBorderWidth = slotConfig.text_border_width !== undefined ? Number(slotConfig.text_border_width) : 1.5;
+        if (textBorder && textBorderWidth > 0) {
+            $(this).find('span').css({
+                '-webkit-text-stroke': `${textBorderWidth}px ${textBorder}`,
+                'paint-order': 'stroke fill'
+            });
         } else {
-            $(this).find('span').css('-webkit-text-stroke', '');
+            $(this).find('span').css({ '-webkit-text-stroke': '', 'paint-order': '' });
         }
 
         // Spans (supporting both col/row and colSpan/rowSpan)
@@ -5815,14 +5820,20 @@ function renderStoreCustomizationsOnAdmin(data) {
 
         const bgImage = slotConfig.background;
         if (bgImage && bgImage.url) {
-            const bx = Number.isFinite(Number(bgImage.x)) ? Number(bgImage.x) : 50;
-            const by = Number.isFinite(Number(bgImage.y)) ? Number(bgImage.y) : 50;
-            const bzoom = Number(bgImage.zoom) > 0 ? Number(bgImage.zoom) : 1;
             $(this).prepend(`
                 <div class="tile-bg-layer" style="position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none;">
-                    <img src="${(window.optBg||window.optImg)(bgImage.url, 800)}" alt="" loading="lazy" decoding="async" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:${bx}% ${by}%;transform:scale(${bzoom});transform-origin:center;pointer-events:none;">
+                    <img class="tile-bg-img" src="${(window.optBg||window.optImg)(bgImage.url, 800)}" alt="" loading="lazy" decoding="async" style="position:absolute;left:0;top:0;max-width:none;max-height:none;pointer-events:none;">
                 </div>
             `);
+            const layerEl = $(this).find('.tile-bg-layer')[0];
+            const imgEl = layerEl ? layerEl.querySelector('.tile-bg-img') : null;
+            if (layerEl && imgEl && window.applySlotBgGeometry) {
+                const apply = () => window.applySlotBgGeometry(layerEl, imgEl, bgImage);
+                apply();
+                if (imgEl.complete) apply();
+                else imgEl.addEventListener('load', apply, { once: true });
+                if (window.observeSlotBgLayer) window.observeSlotBgLayer(layerEl, () => bgImage);
+            }
             $(this).find('span').css({ position: 'relative', zIndex: 2 });
         }
 
