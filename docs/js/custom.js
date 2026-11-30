@@ -437,6 +437,25 @@ function renderGrid() {
                         <input type="range" class="slot-text-size" draggable="false" min="9" max="48" step="1" value="${textSizeValue}">
                         <span class="slot-text-size-val">${textSizeValue}px</span>
                     </div>
+                    <div class="slot-text-panel-row slot-panel-size-row">
+                        <span class="slot-text-panel-label">Ancho</span>
+                        <input type="range" class="slot-span-col" draggable="false" min="1" max="${maxCols}" step="1" value="${safeColSpan}">
+                        <span class="slot-span-col-val">${safeColSpan}</span>
+                    </div>
+                    <div class="slot-text-panel-row slot-panel-size-row">
+                        <span class="slot-text-panel-label">Alto</span>
+                        <input type="range" class="slot-span-row" draggable="false" min="1" max="3" step="1" value="${safeRowSpan}">
+                        <span class="slot-span-row-val">${safeRowSpan}</span>
+                    </div>
+                    <div class="slot-text-panel-row slot-panel-size-visual-row">
+                        <span class="slot-text-panel-label">Slot</span>
+                        <span class="slot-panel-size-visual"><span class="slot-panel-size-box"></span></span>
+                    </div>
+                    <div class="slot-text-panel-row slot-panel-sticker-row" style="display:none;">
+                        <span class="slot-text-panel-label">Sticker</span>
+                        <input type="range" class="slot-sticker-size" draggable="false" min="16" max="150" step="1" value="40">
+                        <span class="slot-sticker-size-val">40px</span>
+                    </div>
                     <div class="slot-text-panel-row slot-text-actions">
                         <button type="button" class="slot-text-style-btn ${textStrike ? 'active' : ''}" data-style="strike" title="Tachar texto" aria-label="Tachar texto"><span class="slot-strike-sample">S</span></button>
                     </div>
@@ -485,6 +504,26 @@ function clearSlotEditorPreview() {
     $('#slot-preview').empty();
 }
 
+function fitPreviewTile($clone, aspect, sourceWidth) {
+    const $preview = $('#slot-preview');
+    const stageW = $preview.width() || (window.innerWidth * 0.6);
+    const stageH = $preview.height() || (window.innerHeight * 0.55);
+    const availW = Math.max(160, stageW - 8);
+    const availH = Math.max(160, stageH - 8);
+    let w = availW;
+    let h = w / Math.max(0.05, aspect || 1);
+    if (h > availH) {
+        h = availH;
+        w = h * Math.max(0.05, aspect || 1);
+    }
+    w = Math.max(120, Math.min(w, availW));
+    h = Math.max(120, Math.min(h, availH));
+    $clone.css({ width: `${w}px`, height: `${h}px` });
+    const previewScale = w / Math.max(1, sourceWidth);
+    $clone.data('previewScale', previewScale);
+    return { w, h, previewScale };
+}
+
 function renderSlotEditorPreview(slotId) {
     closeTextPanel(true);
     const state = window.CustomStoreState;
@@ -500,18 +539,6 @@ function renderSlotEditorPreview(slotId) {
 
     const sourceRect = $source[0].getBoundingClientRect();
     const aspect = sourceRect.width && sourceRect.height ? sourceRect.width / sourceRect.height : 1;
-    const stageW = $preview.width() || (window.innerWidth * 0.6);
-    const stageH = $preview.height() || (window.innerHeight * 0.55);
-    const availW = Math.max(160, stageW - 8);
-    const availH = Math.max(160, stageH - 8);
-    let w = availW;
-    let h = w / aspect;
-    if (h > availH) {
-        h = availH;
-        w = h * aspect;
-    }
-    w = Math.max(120, Math.min(w, availW));
-    h = Math.max(120, Math.min(h, availH));
 
     const $clone = $source.clone(false, false);
     $clone.removeClass('is-dragging drag-over');
@@ -523,9 +550,8 @@ function renderSlotEditorPreview(slotId) {
     $clone.find('.slot-text-panel').removeClass('open');
     $clone[0].style.removeProperty('grid-column');
     $clone[0].style.removeProperty('grid-row');
-    $clone.css({ width: `${w}px`, height: `${h}px` });
-    const previewScale = w / Math.max(1, sourceRect.width);
-    $clone.data('previewScale', previewScale);
+    const fit = fitPreviewTile($clone, aspect, sourceRect.width);
+    const previewScale = fit.previewScale;
 
     $preview.empty().append($clone);
 
@@ -728,6 +754,124 @@ function positionTextPanel($panel, $tile) {
     $panel.css({ left: `${Math.round(pos.left)}px`, top: `${Math.round(pos.top)}px` });
 }
 
+function syncSlotSpanControls(slotId) {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = isMobile ? state.gridMobile[state.currentTargetView] : state.gridPc[state.currentTargetView];
+    const span = (gridData.spans && gridData.spans[slotId]) || { col: 1, row: 1 };
+    const $panel = $('body > .slot-text-panel');
+    if (!$panel.length) return;
+    const col = Math.max(1, Math.min(isMobile ? 2 : 4, Number(span.col) || 1));
+    const row = Math.max(1, Math.min(3, Number(span.row) || 1));
+    $panel.find('.slot-span-col').attr('max', isMobile ? 2 : 4).val(col);
+    $panel.find('.slot-span-row').attr('max', 3).val(row);
+    $panel.find('.slot-span-col-val').text(col);
+    $panel.find('.slot-span-row-val').text(row);
+    const box = $panel.find('.slot-panel-size-box')[0];
+    if (box) {
+        const maxW = 64, maxH = 54;
+        let w = maxW;
+        let h = w * (row / col);
+        if (h > maxH) {
+            h = maxH;
+            w = h * (col / row);
+        }
+        box.style.width = `${Math.round(w)}px`;
+        box.style.height = `${Math.round(h)}px`;
+    }
+}
+
+function syncStickerSizeControl(slotId) {
+    const state = window.CustomStoreState;
+    const sc = state.slotsConfig[slotId] || {};
+    const idx = state.activeStickerIdx;
+    const stk = (sc.stickers && idx !== null && idx !== undefined) ? sc.stickers[idx] : null;
+    const $panel = $('body > .slot-text-panel');
+    if (!$panel.length) return;
+    const $row = $panel.find('.slot-panel-sticker-row');
+    if (!stk) {
+        $row.css('display', 'none');
+        return;
+    }
+    $row.css('display', 'flex');
+    const size = Math.max(16, Math.min(150, Number(stk.size) || 40));
+    $panel.find('.slot-sticker-size').val(size);
+    $panel.find('.slot-sticker-size-val').text(`${size}px`);
+}
+
+function applyStickerSizeLive(slotId, idx, baseSize) {
+    const state = window.CustomStoreState;
+    const sc = state.slotsConfig[slotId];
+    if (!sc || !sc.stickers || !sc.stickers[idx]) return;
+    const size = Math.max(16, Math.min(150, Math.round(Number(baseSize) || 40)));
+    sc.stickers[idx].size = size;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridScale = isMobile ? 0.75 : 1;
+    const $gridTile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    $gridTile.find(`.sticker-item[data-index="${idx}"]`).css({
+        width: `${Math.round(size * gridScale)}px`,
+        height: `${Math.round(size * gridScale)}px`
+    });
+    const $previewTile = $(`#slot-preview .tile[data-slot-id="${slotId}"]`);
+    if ($previewTile.length) {
+        const previewScale = Number($previewTile.data('previewScale')) || 1;
+        const rendered = Math.round(size * gridScale * previewScale);
+        $previewTile.find(`.sticker-item[data-index="${idx}"]`).css({
+            width: `${rendered}px`,
+            height: `${rendered}px`
+        });
+    }
+    syncStickerSizeControl(slotId);
+}
+
+function updateSlotSpanLive(slotId, axis, value) {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = isMobile ? state.gridMobile[state.currentTargetView] : state.gridPc[state.currentTargetView];
+    if (!gridData.spans) gridData.spans = {};
+    if (!gridData.spans[slotId]) gridData.spans[slotId] = { col: 1, row: 1 };
+    const span = gridData.spans[slotId];
+    const max = axis === 'col' ? (isMobile ? 2 : 4) : 3;
+    const next = Math.max(1, Math.min(max, parseInt(value, 10) || 1));
+    if (Number(span[axis]) === next) {
+        syncSlotSpanControls(slotId);
+        return;
+    }
+    span[axis] = next;
+    const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+    if (bg) bg[isMobile ? 'autoSpanMobile' : 'autoSpanPc'] = true;
+
+    const $gridTile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    if ($gridTile.length) {
+        $gridTile[0].style.setProperty('grid-column', `span ${span.col}`, 'important');
+        $gridTile[0].style.setProperty('grid-row', `span ${span.row}`, 'important');
+    }
+
+    const $previewTile = $(`#slot-preview .tile[data-slot-id="${slotId}"]`);
+    if ($previewTile.length && slotPreviewSlotId === slotId) {
+        const gridRect = $gridTile.length ? $gridTile[0].getBoundingClientRect() : null;
+        const aspect = gridRect && gridRect.height ? gridRect.width / gridRect.height : (span.col / span.row);
+        const fit = fitPreviewTile($previewTile, aspect, gridRect ? gridRect.width : 1);
+        const sc = state.slotsConfig[slotId] || {};
+        const $bgLayer = $previewTile.find('.slot-bg-layer');
+        if ($bgLayer.length) {
+            $bgLayer.empty();
+            if (sc.background && sc.background.url) {
+                renderSlotBackground($bgLayer, sc.background, slotId, Math.max(600, Math.round(fit.w * 2)));
+            }
+        }
+        const $stkLayer = $previewTile.find('.slot-stickers-layer');
+        if ($stkLayer.length) renderSlotStickers($stkLayer, sc.stickers || [], slotId, fit.previewScale);
+        applyTextStylesToTile($previewTile, sc, state, fit.previewScale);
+    }
+
+    syncSlotSpanControls(slotId);
+    if (activeTextPanel) {
+        const owner = $(activeTextPanel).data('ownerTile');
+        if (owner && document.body.contains(owner)) positionTextPanel($(activeTextPanel), $(owner));
+    }
+}
+
 function scheduleTextPanelHide() {
     if (!activeTextPanel) return;
     const panel = activeTextPanel;
@@ -745,6 +889,9 @@ function openTextPanel($tile) {
     $panel.addClass('open');
     activeTextPanel = panel;
     positionTextPanel($panel, $tile);
+    const slotId = $tile.data('slot-id') || window.CustomStoreState.selectedSlotId;
+    syncSlotSpanControls(slotId);
+    syncStickerSizeControl(slotId);
     scheduleTextPanelHide();
 }
 
@@ -848,6 +995,31 @@ function bindInlineTextTools($tile, slotId) {
             const size = Math.max(9, Math.min(48, parseFloat($(this).val()) || 17));
             state.slotsConfig[slotId].font_size = `${size}px`;
             applySlotTextStylesLive(slotId, $tile);
+            scheduleTextPanelHide();
+        });
+
+    $panel.find('.slot-span-col')
+        .off('.inlineText')
+        .on('input.inlineText change.inlineText', function(e) {
+            e.stopPropagation();
+            updateSlotSpanLive(slotId, 'col', $(this).val());
+            scheduleTextPanelHide();
+        });
+
+    $panel.find('.slot-span-row')
+        .off('.inlineText')
+        .on('input.inlineText change.inlineText', function(e) {
+            e.stopPropagation();
+            updateSlotSpanLive(slotId, 'row', $(this).val());
+            scheduleTextPanelHide();
+        });
+
+    $panel.find('.slot-sticker-size')
+        .off('.inlineText')
+        .on('input.inlineText change.inlineText', function(e) {
+            e.stopPropagation();
+            const state = window.CustomStoreState;
+            applyStickerSizeLive(slotId, state.activeStickerIdx, $(this).val());
             scheduleTextPanelHide();
         });
 
@@ -1418,6 +1590,16 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
         $slotEl.addClass('slot-selected');
         $('.sticker-item').removeClass('active-sticker');
         $stkItem.addClass('active-sticker');
+        if (activeTextPanel) {
+            const owner = $(activeTextPanel).data('ownerTile');
+            const ownerSlot = owner ? $(owner).data('slot-id') : null;
+            if (ownerSlot && String(ownerSlot) === String(slotId)) {
+                syncStickerSizeControl(slotId);
+                scheduleTextPanelHide();
+            } else {
+                closeTextPanel();
+            }
+        }
     });
 
     // Delete Button
@@ -1432,20 +1614,28 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
         }
     });
 
-    // Fluid Scale Handle (Distance-from-Center math: perfectly smooth regardless of rotation angle)
-    $stkItem.find('.stk-scale-handle').on('mousedown touchstart', function(e) {
+    // Fluid Scale Handle. Pointer capture mantiene el arrastre aunque el puntero
+    // salga del slot o de la ventana, asi no se pierde el tamano al mover fuera.
+    $stkItem.find('.stk-scale-handle').off('.stkScale').on('pointerdown.stkScale', function(e) {
+        if (e.button !== undefined && e.button !== 0) return;
         e.stopPropagation();
         e.preventDefault();
 
-        const stkRect = $stkItem[0].getBoundingClientRect();
+        const handle = this;
+        const stkEl = $stkItem[0];
+        const stkRect = stkEl.getBoundingClientRect();
         const centerX = stkRect.left + stkRect.width / 2;
         const centerY = stkRect.top + stkRect.height / 2;
-
         const startPoint = slotPointerPoint(e);
         const initialDist = Math.hypot(startPoint.x - centerX, startPoint.y - centerY) || 1;
-        const currentRenderedSize = parseFloat($stkItem.css('width')) || 40;
+        const currentRenderedSize = parseFloat($stkItem.css('width')) || stkRect.width || 40;
+        const pointerId = e.pointerId;
+        const namespace = '.stkScaleDrag';
+
+        try { handle.setPointerCapture(pointerId); } catch (_) {}
 
         function onScaleMove(ev) {
+            if (ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
             const p = slotPointerPoint(ev);
             const curDist = Math.hypot(p.x - centerX, p.y - centerY);
             const distRatio = curDist / initialDist;
@@ -1458,15 +1648,19 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
             if (sc && sc.stickers && sc.stickers[stickerIdx]) {
                 sc.stickers[stickerIdx].size = normalizedBaseSize;
             }
+            syncStickerSizeControl(slotId);
         }
 
-        function onScaleEnd() {
-            $(document).off('mousemove touchmove', onScaleMove);
-            $(document).off('mouseup touchend', onScaleEnd);
+        function onScaleEnd(ev) {
+            if (ev && ev.pointerId !== undefined && ev.pointerId !== pointerId) return;
+            $(document).off(namespace);
+            try { handle.releasePointerCapture(pointerId); } catch (_) {}
         }
 
-        $(document).on('mousemove touchmove', onScaleMove);
-        $(document).on('mouseup touchend', onScaleEnd);
+        $(document)
+            .off(namespace)
+            .on('pointermove' + namespace, onScaleMove)
+            .on('pointerup' + namespace + ' pointercancel' + namespace, onScaleEnd);
     });
 
     // Rotate Handle
@@ -2393,6 +2587,18 @@ function bindEvents() {
 
     $(document).off('click.slotTextPanels').on('click.slotTextPanels', function(e) {
         if ($(e.target).closest('.slot-text-panel, .slot-text-toggle').length) return;
+        if (!activeTextPanel) return;
+        const $sticker = $(e.target).closest('.sticker-item');
+        if ($sticker.length) {
+            const slotId = $sticker.closest('.tile').data('slot-id');
+            const owner = $(activeTextPanel).data('ownerTile');
+            const ownerSlot = owner ? $(owner).data('slot-id') : null;
+            if (slotId && ownerSlot && String(slotId) === String(ownerSlot)) {
+                syncStickerSizeControl(slotId);
+                scheduleTextPanelHide();
+                return;
+            }
+        }
         closeTextPanel();
     });
 
