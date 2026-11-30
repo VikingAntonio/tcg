@@ -5792,6 +5792,7 @@ function renderStoreCustomizationsOnAdmin(data) {
         if ($label.length) {
             if (!$label.data('originalLabel')) $label.data('originalLabel', $label.text());
             $label.text(customTitle || $label.data('originalLabel'));
+            $label.css('text-decoration', slotConfig.text_strike ? 'line-through' : '');
         }
         const textBorder = slotConfig.text_border_color || '';
         const textBorderWidth = slotConfig.text_border_width !== undefined ? Number(slotConfig.text_border_width) : 1.5;
