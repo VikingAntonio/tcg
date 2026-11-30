@@ -392,7 +392,22 @@ function renderGrid() {
 
                 <!-- Background image layer (behind stickers and text) -->
                 <div class="slot-bg-layer"></div>
-                ${slotBg ? '<button class="slot-bg-handle slot-bg-handle-n" data-dir="n" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-handle slot-bg-handle-e" data-dir="e" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-handle slot-bg-handle-s" data-dir="s" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-handle slot-bg-handle-w" data-dir="w" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-times"></i></button>' : ''}
+                ${slotBg ? `
+                    <button class="slot-bg-handle slot-bg-handle-n" data-dir="n" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button>
+                    <button class="slot-bg-handle slot-bg-handle-e" data-dir="e" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button>
+                    <button class="slot-bg-handle slot-bg-handle-s" data-dir="s" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button>
+                    <button class="slot-bg-handle slot-bg-handle-w" data-dir="w" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button>
+                    <button class="slot-bg-tool slot-bg-reset" type="button" title="Restablecer tamaño del slot y del fondo" aria-label="Restablecer tamaño"><i class="fas fa-rotate-left"></i></button>
+                    <button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-xmark"></i></button>
+                ` : ''}
+
+                <div class="slot-text-tools" data-slot-id="${slotId}">
+                    <span class="slot-text-tools-label" title="Texto"><i class="fas fa-font"></i></span>
+                    <input type="color" class="slot-text-color" value="${textCol || state.globalStyles.text_color || '#f5f6fa'}" title="Color del texto">
+                    <input type="color" class="slot-text-border" value="${textBorder || '#000000'}" title="Color del borde">
+                    <input type="range" class="slot-text-border-width" min="0" max="6" step="0.5" value="${textBorderWidth}" title="Grosor del borde">
+                    <span class="slot-text-border-width-val">${textBorderWidth}px</span>
+                </div>
 
                 <!-- Stickers Layer (Behind text, z-index: 10) -->
                 <div class="slot-stickers-layer" id="stickers-layer-${slotId}"></div>
@@ -419,6 +434,7 @@ function renderGrid() {
 
         if (slotBg) renderSlotBackground($slot.find('.slot-bg-layer'), slotBg, slotId);
         renderSlotStickers($slot.find('.slot-stickers-layer'), slotConfig.stickers || [], slotId);
+        bindInlineTextTools($slot, slotId);
         $grid.append($slot);
     });
 
@@ -444,6 +460,101 @@ function observeEditorSlotBgLayer($layer, slotId) {
         const bg = window.CustomStoreState.slotsConfig[slotId]?.background;
         return bg || null;
     });
+}
+
+// Aplica color, borde y tamano del texto sin re-renderizar el grid. Asi el
+// usuario ve el cambio en vivo sobre el fondo y el selector de color no se cierra.
+function applySlotTextStylesLive(slotId) {
+    const state = window.CustomStoreState;
+    const sc = state.slotsConfig[slotId] || {};
+    const $tile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    if (!$tile.length) return;
+    const $label = $tile.find('.slot-title-text').first();
+    if (!$label.length) return;
+
+    const textCol = sc.text_color || state.globalStyles.text_color || '';
+    const textBorder = sc.text_border_color || '';
+    const width = sc.text_border_width !== undefined ? Number(sc.text_border_width) : 1.5;
+    const fontSize = sc.font_size
+        ? (typeof sc.font_size === 'number' ? `${sc.font_size}px` : sc.font_size)
+        : '';
+
+    if (textCol) {
+        $label[0].style.setProperty('color', textCol, 'important');
+        $tile[0].style.setProperty('color', textCol, 'important');
+    } else {
+        $label[0].style.removeProperty('color');
+        $tile[0].style.removeProperty('color');
+    }
+
+    if (textBorder && width > 0) {
+        $label.addClass('has-text-outline');
+        $label[0].style.setProperty('-webkit-text-stroke', `${width}px ${textBorder}`);
+        $label[0].style.setProperty('paint-order', 'stroke fill');
+    } else {
+        $label.removeClass('has-text-outline');
+        $label[0].style.removeProperty('-webkit-text-stroke');
+        $label[0].style.removeProperty('paint-order');
+    }
+
+    if (fontSize) $label[0].style.setProperty('font-size', fontSize);
+    else $label[0].style.removeProperty('font-size');
+
+    $tile.find('.slot-text-color').val(textCol || '#f5f6fa');
+    $tile.find('.slot-text-border').val(textBorder || '#000000');
+    $tile.find('.slot-text-border-width').val(width);
+    $tile.find('.slot-text-border-width-val').text(`${width}px`);
+
+    $('#unit-text-color').val(textCol || '#f5f6fa');
+    $('#swatch-unit-text').css('background-color', textCol || '#f5f6fa');
+    $('#unit-text-border-color').val(textBorder || '#000000');
+    $('#swatch-unit-text-border').css('border-color', textBorder || '#000000');
+    $('#unit-text-border-width').val(width);
+    $('#unit-text-border-width-val').text(`${width}px`);
+}
+
+function bindInlineTextTools($tile, slotId) {
+    const $tools = $tile.find('.slot-text-tools');
+    if (!$tools.length) return;
+
+    $tools.off('.inlineText').on('mousedown.inlineText click.inlineText pointerdown.inlineText', function(e) {
+        e.stopPropagation();
+    });
+
+    $tile.find('.slot-text-color')
+        .off('.inlineText')
+        .on('input.inlineText change.inlineText', function(e) {
+            e.stopPropagation();
+            const state = window.CustomStoreState;
+            if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+            state.slotsConfig[slotId].text_color = $(this).val();
+            applySlotTextStylesLive(slotId);
+        });
+
+    $tile.find('.slot-text-border')
+        .off('.inlineText')
+        .on('input.inlineText change.inlineText', function(e) {
+            e.stopPropagation();
+            const state = window.CustomStoreState;
+            if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+            const sc = state.slotsConfig[slotId];
+            sc.text_border_color = $(this).val();
+            if (!(Number(sc.text_border_width) > 0)) sc.text_border_width = 1.5;
+            applySlotTextStylesLive(slotId);
+        });
+
+    $tile.find('.slot-text-border-width')
+        .off('.inlineText')
+        .on('input.inlineText change.inlineText', function(e) {
+            e.stopPropagation();
+            const state = window.CustomStoreState;
+            if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+            const sc = state.slotsConfig[slotId];
+            const width = Math.max(0, Math.min(6, parseFloat($(this).val()) || 0));
+            sc.text_border_width = width;
+            if (width > 0 && !sc.text_border_color) sc.text_border_color = '#000000';
+            applySlotTextStylesLive(slotId);
+        });
 }
 
 function renderSlotBackground($layer, bg, slotId) {
@@ -625,7 +736,7 @@ function bindSlotInteractions() {
     // Real-Time Drag-and-Drop:
     // Slots reorder dynamically in real time without empty spaces or holes, preserving rectangular grid
     $slots.off('dragstart dragend dragover dragleave drop').on('dragstart', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle').length > 0) {
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-tools').length > 0) {
             e.preventDefault();
             return false;
         }
@@ -680,7 +791,7 @@ function bindSlotInteractions() {
 
     // Clicking slot selects it (showing 8 dots + 'Personalizar' button)
     $slots.off('click').on('click', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-tools').length > 0) return;
         // Ignore the synthetic click that mobile browsers fire right after a long-press drag.
         if (window.__suppressSlotClickUntil && Date.now() < window.__suppressSlotClickUntil) return;
 
@@ -714,6 +825,24 @@ function bindSlotInteractions() {
             const state = window.CustomStoreState;
             if (state.slotsConfig[slotId]) delete state.slotsConfig[slotId].background;
             renderBackgroundsPicker();
+            renderGrid();
+        });
+
+    // Restablece SOLO el slot seleccionado: vuelve a su tamano auto-ajustado y
+    // la imagen a zoom 1, centrada.
+    $container.find('.slot-bg-reset')
+        .off('click')
+        .on('click', async function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const slotId = $(this).closest('.tile').data('slot-id');
+            const state = window.CustomStoreState;
+            const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+            if (!bg) return;
+            bg.zoom = 1;
+            bg.x = 50;
+            bg.y = 50;
+            await autoFitSlotSpanToImage(slotId, bg.url, { force: true });
             renderGrid();
         });
 
@@ -760,7 +889,7 @@ function bindTouchLongPressReorder() {
     }
 
     $slots.on('touchstart.customdrag', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-tools').length > 0) return;
         if (e.originalEvent.touches.length !== 1) return;
 
         $dragEl = $(this);
@@ -2029,7 +2158,15 @@ function bindEvents() {
     // Unit Style Inputs Sync
     $('#unit-bg-color').on('input change', updateActiveSlotStyles);
     $('#unit-border-color').on('input change', updateActiveSlotStyles);
-    $('#unit-text-color').on('input change', updateActiveSlotStyles);
+    $('#unit-text-color').on('input change', function() {
+        const state = window.CustomStoreState;
+        const slotId = state.selectedSlotId;
+        if (!slotId) return;
+        if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+        state.slotsConfig[slotId].text_color = $(this).val();
+        $('#swatch-unit-text').css('background-color', $(this).val());
+        applySlotTextStylesLive(slotId);
+    });
     $('#unit-font-family').on('change', updateActiveSlotStyles);
 
     // Editable slot text + text outline color
@@ -2054,7 +2191,7 @@ function bindEvents() {
         if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
         state.slotsConfig[slotId].text_border_color = $(this).val();
         $('#swatch-unit-text-border').css('border-color', $(this).val());
-        renderGrid();
+        applySlotTextStylesLive(slotId);
     });
 
     // Text outline width (live, no full re-render)
@@ -2068,21 +2205,12 @@ function bindEvents() {
         sc.text_border_width = width;
         $('#unit-text-border-width-val').text(`${width}px`);
 
-        const $label = $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-title-text`);
-        if (!$label.length) return;
-        if (width > 0) {
-            if (!sc.text_border_color) {
-                sc.text_border_color = '#000000';
-                $('#unit-text-border-color').val('#000000');
-                $('#swatch-unit-text-border').css('border-color', '#000000');
-            }
-            $label.addClass('has-text-outline').css({
-                '-webkit-text-stroke': `${width}px ${sc.text_border_color}`,
-                'paint-order': 'stroke fill'
-            });
-        } else {
-            $label.removeClass('has-text-outline').css('-webkit-text-stroke', '');
+        if (width > 0 && !sc.text_border_color) {
+            sc.text_border_color = '#000000';
+            $('#unit-text-border-color').val('#000000');
+            $('#swatch-unit-text-border').css('border-color', '#000000');
         }
+        applySlotTextStylesLive(slotId);
     });
 
     // Text size (live, no full re-render)

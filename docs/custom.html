@@ -612,6 +612,21 @@
 
         .slot-bg-remove {
             right: 8px;
+            width: 28px;
+            height: 28px;
+            background: linear-gradient(135deg, #ff6b7d, #e01f3d);
+            border-color: rgba(255, 255, 255, 0.65);
+            color: #fff;
+            font-size: 0.8rem;
+            box-shadow: 0 3px 10px rgba(224, 31, 61, 0.45);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+        }
+
+        .slot-bg-reset {
+            right: 44px;
+            background: rgba(0, 210, 255, 0.16);
+            border-color: rgba(0, 210, 255, 0.55);
+            color: #8beeff;
         }
 
         .slot-bg-tool:hover {
@@ -621,9 +636,86 @@
         }
 
         .slot-bg-remove:hover {
-            background: #ff4757;
-            border-color: #ff4757;
+            background: linear-gradient(135deg, #ff8796, #ff2e4d);
+            border-color: #fff;
             color: #fff;
+            transform: scale(1.08);
+            box-shadow: 0 4px 14px rgba(255, 46, 77, 0.6);
+        }
+
+        .slot-bg-reset:hover {
+            background: #00d2ff;
+            border-color: #00d2ff;
+            color: #10202a;
+        }
+
+        /* Controles de texto dentro del slot seleccionado. Permiten ver el color
+           y el borde en vivo sobre el fondo, sin abrir el modal. */
+        .slot-text-tools {
+            position: absolute;
+            left: 10px;
+            bottom: 10px;
+            z-index: 37;
+            display: none;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 7px;
+            border-radius: 999px;
+            background: rgba(8, 12, 22, 0.78);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+            backdrop-filter: blur(6px);
+            max-width: calc(100% - 20px);
+            flex-wrap: wrap;
+        }
+
+        .custom-viewport-frame .tile.slot-selected .slot-text-tools {
+            display: flex;
+        }
+
+        .slot-text-tools-label {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            color: #a9b7d0;
+            font-size: 0.68rem;
+        }
+
+        .slot-text-tools input[type="color"] {
+            width: 24px;
+            height: 24px;
+            padding: 0;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            background: transparent;
+            cursor: pointer;
+            appearance: none;
+            -webkit-appearance: none;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+        }
+
+        .slot-text-tools input[type="color"]::-webkit-color-swatch-wrapper {
+            padding: 0;
+            border-radius: 50%;
+        }
+
+        .slot-text-tools input[type="color"]::-webkit-color-swatch {
+            border: none;
+            border-radius: 50%;
+        }
+
+        .slot-text-tools input[type="range"] {
+            width: 52px;
+            accent-color: #00d2ff;
+            cursor: pointer;
+        }
+
+        .slot-text-tools .slot-text-border-width-val {
+            min-width: 24px;
+            font-size: 9px;
+            color: #d8e2f5;
+            text-align: center;
         }
 
         /* Puntos azules para agrandar/achicar la imagen de fondo. Van dentro del
@@ -682,6 +774,15 @@
                 font-size: 0.8rem;
             }
 
+            .slot-bg-remove {
+                width: 32px;
+                height: 32px;
+            }
+
+            .slot-bg-reset {
+                right: 50px;
+            }
+
             .slot-bg-handle {
                 width: 18px;
                 height: 18px;
@@ -701,6 +802,33 @@
 
             .slot-bg-handle-w {
                 left: 12px;
+            }
+
+            .slot-text-tools {
+                left: 8px;
+                bottom: 8px;
+                gap: 3px;
+                padding: 4px;
+                flex-wrap: nowrap;
+            }
+
+            .slot-text-tools-label {
+                width: 10px;
+                font-size: 0.55rem;
+            }
+
+            .slot-text-tools input[type="color"] {
+                width: 22px;
+                height: 22px;
+            }
+
+            .slot-text-tools input[type="range"] {
+                width: 30px;
+            }
+
+            .slot-text-tools .slot-text-border-width-val {
+                min-width: 16px;
+                font-size: 7px;
             }
         }
 
@@ -1591,7 +1719,7 @@
                 <div class="bg-picker-popup" id="bg-picker-popup">
                     <!-- Dynamic admin background catalog rendered here -->
                 </div>
-                <p class="unit-bg-hint">El slot se ajusta al fondo al aplicarlo. Arrastra el fondo para moverlo y usa los puntos azules para cambiar su tamaño; los puntos amarillos cambian el tamaño del slot.</p>
+                <p class="unit-bg-hint">El slot se ajusta al fondo al aplicarlo. Arrastra el fondo y usa los puntos azules para su tamaño; los amarillos cambian el slot. El icono ↺ restablece el tamaño y los controles de texto se ven en el propio slot.</p>
             </div>
 
             <!-- Bottom Section: Stickers Library (Clean, no titles, no upload button, no description) -->
