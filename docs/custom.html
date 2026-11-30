@@ -649,44 +649,165 @@
             color: #10202a;
         }
 
-        /* Controles de texto dentro del slot seleccionado. Permiten ver el color
-           y el borde en vivo sobre el fondo, sin abrir el modal. */
-        .slot-text-tools {
+        /* Controles de texto dentro del slot seleccionado: boton Aa + panel
+           flotante moderno. El panel se oculta solo a los 5 s de inactividad. */
+        .slot-bg-tool svg {
+            width: 14px;
+            height: 14px;
+            display: block;
+            pointer-events: none;
+        }
+
+        .slot-text-toggle {
             position: absolute;
-            left: 10px;
-            bottom: 10px;
+            left: 8px;
+            bottom: 8px;
             z-index: 37;
             display: none;
             align-items: center;
-            gap: 6px;
-            padding: 5px 7px;
-            border-radius: 999px;
-            background: rgba(8, 12, 22, 0.78);
+            justify-content: center;
+            width: 34px;
+            height: 30px;
+            padding: 0;
+            border-radius: 9px;
             border: 1px solid rgba(255, 255, 255, 0.18);
+            background: rgba(8, 12, 22, 0.72);
+            color: #e6efff;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            cursor: pointer;
+            backdrop-filter: blur(8px);
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-            backdrop-filter: blur(6px);
-            max-width: calc(100% - 20px);
-            flex-wrap: wrap;
         }
 
-        .custom-viewport-frame .tile.slot-selected .slot-text-tools {
+        .custom-viewport-frame .tile.slot-selected .slot-text-toggle,
+        .slot-preview .tile.slot-selected .slot-text-toggle {
             display: flex;
         }
 
-        .slot-text-tools-label {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 16px;
-            color: #a9b7d0;
-            font-size: 0.68rem;
+        .slot-text-toggle:hover {
+            border-color: #00d2ff;
+            color: #8beeff;
         }
 
-        .slot-text-tools input[type="color"] {
+        .slot-text-panel {
+            position: absolute;
+            left: 8px;
+            bottom: 46px;
+            z-index: 45;
+            display: none;
+            width: min(260px, calc(100vw - 32px));
+            max-height: calc(100vh - 110px);
+            overflow-y: auto;
+            padding: 12px;
+            border-radius: 16px;
+            background: linear-gradient(180deg, rgba(18, 24, 38, 0.97), rgba(10, 14, 24, 0.97));
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 210, 255, 0.08);
+            backdrop-filter: blur(14px);
+            color: #e8eefc;
+            font-family: 'Inter', 'Montserrat', sans-serif;
+        }
+
+        .slot-text-panel.open {
+            display: block;
+        }
+
+        .slot-text-panel.flip-down {
+            top: 46px;
+            bottom: auto;
+        }
+
+        .slot-text-panel.align-right {
+            left: auto;
+            right: 8px;
+        }
+
+        .slot-text-panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 10px;
+        }
+
+        .slot-text-panel-title {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: #9fb0cc;
+        }
+
+        .slot-text-panel-close {
+            width: 24px;
+            height: 24px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: #9fb0cc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .slot-text-panel-close svg {
+            width: 13px;
+            height: 13px;
+        }
+
+        .slot-text-panel-close:hover {
+            background: rgba(255, 255, 255, 0.08);
+            color: #ffffff;
+        }
+
+        .slot-text-panel-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .slot-text-panel-label {
+            font-size: 10px;
+            font-weight: 700;
+            color: #93a4c0;
+            min-width: 44px;
+        }
+
+        .slot-text-colors {
+            gap: 10px;
+        }
+
+        .slot-text-swatch {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 8px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            cursor: pointer;
+        }
+
+        .slot-text-swatch:hover {
+            border-color: rgba(0, 210, 255, 0.45);
+        }
+
+        .slot-text-swatch span {
+            font-size: 10px;
+            font-weight: 700;
+            color: #c7d4ea;
+        }
+
+        .slot-text-swatch input[type="color"] {
             width: 24px;
             height: 24px;
             padding: 0;
-            border: 2px solid #fff;
+            border: 2px solid #ffffff;
             border-radius: 50%;
             background: transparent;
             cursor: pointer;
@@ -695,27 +816,61 @@
             box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
         }
 
-        .slot-text-tools input[type="color"]::-webkit-color-swatch-wrapper {
+        .slot-text-swatch input[type="color"]::-webkit-color-swatch-wrapper {
             padding: 0;
             border-radius: 50%;
         }
 
-        .slot-text-tools input[type="color"]::-webkit-color-swatch {
+        .slot-text-swatch input[type="color"]::-webkit-color-swatch {
             border: none;
             border-radius: 50%;
         }
 
-        .slot-text-tools input[type="range"] {
-            width: 52px;
+        .slot-text-panel input[type="range"] {
+            flex: 1;
+            min-width: 0;
             accent-color: #00d2ff;
             cursor: pointer;
         }
 
-        .slot-text-tools .slot-text-border-width-val {
-            min-width: 24px;
-            font-size: 9px;
-            color: #d8e2f5;
-            text-align: center;
+        .slot-text-border-width-val,
+        .slot-text-size-val {
+            min-width: 34px;
+            text-align: right;
+            font-size: 10px;
+            font-weight: 700;
+            color: #8beeff;
+            font-variant-numeric: tabular-nums;
+        }
+
+        .slot-text-actions {
+            justify-content: flex-end;
+        }
+
+        .slot-text-style-btn {
+            width: 32px;
+            height: 30px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.04);
+            color: #c7d4ea;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .slot-text-style-btn.active {
+            background: rgba(0, 210, 255, 0.16);
+            border-color: rgba(0, 210, 255, 0.55);
+            color: #8beeff;
+        }
+
+        .slot-strike-sample {
+            text-decoration: line-through;
+            text-decoration-thickness: 2px;
         }
 
         /* Puntos azules para agrandar/achicar la imagen de fondo. Van dentro del
@@ -804,31 +959,28 @@
                 left: 12px;
             }
 
-            .slot-text-tools {
-                left: 8px;
-                bottom: 8px;
-                gap: 3px;
-                padding: 4px;
-                flex-wrap: nowrap;
+            .slot-text-toggle {
+                width: 36px;
+                height: 32px;
+                font-size: 12px;
             }
 
-            .slot-text-tools-label {
-                width: 10px;
-                font-size: 0.55rem;
+            .slot-text-panel {
+                width: min(270px, calc(100vw - 24px));
+                padding: 12px;
             }
 
-            .slot-text-tools input[type="color"] {
-                width: 22px;
+            .slot-text-swatch {
+                padding: 8px;
+            }
+
+            .slot-text-swatch input[type="color"] {
+                width: 26px;
+                height: 26px;
+            }
+
+            .slot-text-panel input[type="range"] {
                 height: 22px;
-            }
-
-            .slot-text-tools input[type="range"] {
-                width: 30px;
-            }
-
-            .slot-text-tools .slot-text-border-width-val {
-                min-width: 16px;
-                font-size: 7px;
             }
         }
 
@@ -951,6 +1103,171 @@
             overflow-y: auto;
             animation: modalFadeIn 0.2s ease-out;
             box-sizing: border-box;
+        }
+
+        /* Editor de slot: preview grande editable + panel de controles */
+        .unit-custom-modal-card.slot-editor-card {
+            max-width: 1360px;
+            width: min(1360px, 97vw);
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 380px;
+            grid-template-rows: auto minmax(0, 1fr);
+            overflow: hidden;
+            padding: 0;
+        }
+
+        .slot-editor-card .unit-modal-header {
+            grid-column: 1 / -1;
+            grid-row: 1;
+            padding: 12px 16px 0;
+        }
+
+        .slot-editor-preview-col {
+            grid-column: 1;
+            grid-row: 2;
+            min-height: 0;
+            position: relative;
+            z-index: 2;
+            padding: 16px 18px 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            background: radial-gradient(circle at 50% 30%, rgba(0, 210, 255, 0.06), transparent 60%);
+        }
+
+        .slot-preview {
+            flex: 1;
+            min-height: 320px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: visible;
+        }
+
+        .slot-preview .tile {
+            position: relative !important;
+            margin: 0 !important;
+            grid-column: auto !important;
+            grid-row: auto !important;
+            flex: none;
+            cursor: default;
+            overflow: visible !important;
+        }
+
+        .slot-preview .tile .slot-resize-dot,
+        .slot-preview .tile .btn-floating-customize {
+            display: none !important;
+        }
+
+        .slot-preview .tile.slot-selected .slot-bg-tool {
+            display: flex;
+        }
+
+        .slot-preview .tile.slot-selected .slot-bg-handle {
+            display: block;
+        }
+
+        .slot-preview .tile.slot-selected.has-slot-bg .slot-bg-layer.slot-bg-draggable {
+            pointer-events: auto;
+            cursor: grab;
+            touch-action: none;
+        }
+
+        .slot-preview .tile.slot-selected.has-slot-bg .slot-bg-layer.slot-bg-draggable.dragging {
+            cursor: grabbing;
+        }
+
+        .slot-preview-hint {
+            margin: 0;
+            font-size: 11px;
+            line-height: 1.5;
+            color: #8fa1bd;
+            text-align: center;
+        }
+
+        .unit-modal-btn-expand {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: rgba(255, 255, 255, 0.04);
+            color: #c7d4ea;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .unit-modal-btn-expand svg {
+            width: 14px;
+            height: 14px;
+        }
+
+        .unit-modal-btn-expand:hover {
+            border-color: #00d2ff;
+            color: #8beeff;
+        }
+
+        .unit-custom-modal-card.slot-editor-card.preview-expanded {
+            grid-template-columns: 1fr 0;
+            height: 92vh;
+        }
+
+        .unit-custom-modal-card.slot-editor-card.preview-expanded .slot-editor-controls-col {
+            display: none;
+        }
+
+        .slot-editor-controls-col {
+            grid-column: 2;
+            grid-row: 2;
+            min-height: 0;
+            position: relative;
+            z-index: 1;
+            overflow-y: auto;
+            padding: 0 16px 18px;
+            border-left: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(0, 0, 0, 0.12);
+        }
+
+        @media (max-width: 900px) {
+            #unit-custom-modal-backdrop.active {
+                padding: 0;
+                align-items: stretch;
+            }
+
+            .unit-custom-modal-card.slot-editor-card {
+                width: 100vw !important;
+                max-width: 100vw !important;
+                height: 100vh;
+                max-height: 100vh;
+                border-radius: 0 !important;
+                grid-template-columns: 1fr;
+                grid-template-rows: auto minmax(220px, 40vh) minmax(0, 1fr);
+            }
+
+            .unit-custom-modal-card.slot-editor-card.preview-expanded {
+                grid-template-rows: auto 1fr 0;
+                height: 100vh;
+                max-height: 100vh;
+            }
+
+            .slot-editor-preview-col {
+                grid-column: 1;
+                grid-row: 2;
+                padding: 10px 8px 6px;
+            }
+
+            .slot-editor-controls-col {
+                grid-column: 1;
+                grid-row: 3;
+                border-left: none;
+                border-top: 1px solid rgba(255, 255, 255, 0.08);
+                padding: 0 12px 16px;
+            }
+
+            .slot-preview {
+                min-height: 180px;
+            }
         }
 
         @keyframes modalFadeIn {
@@ -1634,14 +1951,23 @@
 
     <!-- Centered Unit Customization Modal & Backdrop -->
     <div class="custom-modal-backdrop" id="unit-custom-modal-backdrop">
-        <div class="unit-custom-modal-card" id="unit-custom-modal-card">
+        <div class="unit-custom-modal-card slot-editor-card" id="unit-custom-modal-card">
             <!-- Modal Header (solo boton de cierre, sin titulo ni restablecer) -->
             <div class="unit-modal-header">
                 <div class="unit-modal-actions">
+                    <button class="unit-modal-btn-expand" id="btn-expand-slot-preview" type="button" title="Ampliar vista" aria-label="Ampliar vista">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+                    </button>
                     <button class="unit-modal-btn-close" id="btn-close-unit-modal" aria-label="Cerrar">&times;</button>
                 </div>
             </div>
 
+            <div class="slot-editor-preview-col">
+                <div class="slot-preview" id="slot-preview"></div>
+                <p class="slot-preview-hint">Arrastra stickers y fondo aquí. Usa los puntos para ajustar; al salir, cambia el tamaño del slot con los puntos amarillos.</p>
+            </div>
+
+            <div class="slot-editor-controls-col">
             <!-- Top Row: Exactly the 4 Primary Controls (Fondo, Borde, Letra, Tipografía) -->
             <div class="unit-modal-controls-row">
                 <!-- Fondo Swatch -->
@@ -1728,6 +2054,7 @@
                 <div class="stickers-picker-popup" id="stickers-picker-popup">
                     <!-- Dynamic admin sticker catalog rendered here -->
                 </div>
+            </div>
             </div>
         </div>
     </div>

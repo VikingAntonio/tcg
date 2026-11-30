@@ -319,6 +319,8 @@ function populateDefaultGridStructure() {
 }
 
 // 4. Render Grid exactly as in admin.html / public.html
+let slotPreviewSlotId = null;
+
 function renderGrid() {
     const state = window.CustomStoreState;
     const isMobile = state.currentDevice === 'mobile';
@@ -362,10 +364,13 @@ function renderGrid() {
             ? (typeof slotConfig.font_size === 'number' ? `${slotConfig.font_size}px` : slotConfig.font_size)
             : '';
         const hasOutline = Boolean(textBorder) && textBorderWidth > 0;
+        const textStrike = !!slotConfig.text_strike;
+        const textSizeValue = slotConfig.font_size ? Math.round(parseFloat(slotConfig.font_size)) : 17;
         const labelStyles = [
             textCol ? `color: ${textCol} !important;` : '',
             hasOutline ? ` -webkit-text-stroke: ${textBorderWidth}px ${textBorder}; paint-order: stroke fill;` : '',
-            fontSize ? ` font-size: ${fontSize};` : ''
+            fontSize ? ` font-size: ${fontSize};` : '',
+            textStrike ? ' text-decoration: line-through;' : ''
         ].join('');
 
         const isSelected = state.selectedSlotId === slotId;
@@ -397,16 +402,39 @@ function renderGrid() {
                     <button class="slot-bg-handle slot-bg-handle-e" data-dir="e" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button>
                     <button class="slot-bg-handle slot-bg-handle-s" data-dir="s" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button>
                     <button class="slot-bg-handle slot-bg-handle-w" data-dir="w" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button>
-                    <button class="slot-bg-tool slot-bg-reset" type="button" title="Restablecer tamaño del slot y del fondo" aria-label="Restablecer tamaño"><i class="fas fa-rotate-left"></i></button>
-                    <button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-xmark"></i></button>
+                    <button class="slot-bg-tool slot-bg-reset" type="button" title="Restablecer tamaño del slot y del fondo" aria-label="Restablecer tamaño"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4"/><path d="M3 4v5h5"/></svg></button>
+                    <button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
                 ` : ''}
 
-                <div class="slot-text-tools" data-slot-id="${slotId}">
-                    <span class="slot-text-tools-label" title="Texto"><i class="fas fa-font"></i></span>
-                    <input type="color" class="slot-text-color" value="${textCol || state.globalStyles.text_color || '#f5f6fa'}" title="Color del texto">
-                    <input type="color" class="slot-text-border" value="${textBorder || '#000000'}" title="Color del borde">
-                    <input type="range" class="slot-text-border-width" min="0" max="6" step="0.5" value="${textBorderWidth}" title="Grosor del borde">
-                    <span class="slot-text-border-width-val">${textBorderWidth}px</span>
+                <button type="button" class="slot-text-toggle" draggable="false" title="Editar texto" aria-label="Editar texto"><span>Aa</span></button>
+                <div class="slot-text-panel" data-slot-id="${slotId}" draggable="false">
+                    <div class="slot-text-panel-head">
+                        <span class="slot-text-panel-title">Texto</span>
+                        <button type="button" class="slot-text-panel-close" title="Cerrar" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+                    </div>
+                    <div class="slot-text-panel-row slot-text-colors">
+                        <label class="slot-text-swatch" title="Color del texto">
+                            <input type="color" class="slot-text-color" draggable="false" value="${textCol || state.globalStyles.text_color || '#f5f6fa'}">
+                            <span>Color</span>
+                        </label>
+                        <label class="slot-text-swatch" title="Color del borde">
+                            <input type="color" class="slot-text-border" draggable="false" value="${textBorder || '#000000'}">
+                            <span>Borde</span>
+                        </label>
+                    </div>
+                    <div class="slot-text-panel-row">
+                        <span class="slot-text-panel-label">Grosor</span>
+                        <input type="range" class="slot-text-border-width" draggable="false" min="0" max="6" step="0.5" value="${textBorderWidth}">
+                        <span class="slot-text-border-width-val">${textBorderWidth}px</span>
+                    </div>
+                    <div class="slot-text-panel-row">
+                        <span class="slot-text-panel-label">Tamaño</span>
+                        <input type="range" class="slot-text-size" draggable="false" min="9" max="48" step="1" value="${textSizeValue}">
+                        <span class="slot-text-size-val">${textSizeValue}px</span>
+                    </div>
+                    <div class="slot-text-panel-row slot-text-actions">
+                        <button type="button" class="slot-text-style-btn ${textStrike ? 'active' : ''}" data-style="strike" title="Tachar texto" aria-label="Tachar texto"><span class="slot-strike-sample">S</span></button>
+                    </div>
                 </div>
 
                 <!-- Stickers Layer (Behind text, z-index: 10) -->
@@ -440,6 +468,102 @@ function renderGrid() {
 
     bindSlotInteractions();
     scheduleAutoFitMissingSpans();
+
+    if (slotPreviewSlotId && $('#unit-custom-modal-backdrop').hasClass('active')) {
+        renderSlotEditorPreview(slotPreviewSlotId);
+    }
+}
+
+function clearSlotEditorPreview() {
+    slotPreviewSlotId = null;
+    $('#slot-preview').empty();
+}
+
+function renderSlotEditorPreview(slotId) {
+    const state = window.CustomStoreState;
+    const $preview = $('#slot-preview');
+    if (!$preview.length) return;
+    const $source = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    if (!$source.length) {
+        $preview.empty();
+        return;
+    }
+
+    slotPreviewSlotId = slotId;
+
+    const sourceRect = $source[0].getBoundingClientRect();
+    const aspect = sourceRect.width && sourceRect.height ? sourceRect.width / sourceRect.height : 1;
+    const stageW = $preview.width() || (window.innerWidth * 0.6);
+    const stageH = $preview.height() || (window.innerHeight * 0.55);
+    const availW = Math.max(160, stageW - 8);
+    const availH = Math.max(160, stageH - 8);
+    let w = availW;
+    let h = w / aspect;
+    if (h > availH) {
+        h = availH;
+        w = h * aspect;
+    }
+    w = Math.max(120, Math.min(w, availW));
+    h = Math.max(120, Math.min(h, availH));
+
+    const $clone = $source.clone(false, false);
+    $clone.removeClass('is-dragging drag-over');
+    $clone.addClass('slot-selected slot-preview-tile');
+    $clone.attr('draggable', 'false');
+    if ($clone[0].id) $clone[0].removeAttribute('id');
+    $clone.find('[id]').each(function() { this.removeAttribute('id'); });
+    $clone.find('.slot-resize-dot, .btn-floating-customize').remove();
+    $clone.find('.slot-text-panel').removeClass('open');
+    $clone[0].style.removeProperty('grid-column');
+    $clone[0].style.removeProperty('grid-row');
+    $clone.css({ width: `${w}px`, height: `${h}px` });
+    const previewScale = w / Math.max(1, sourceRect.width);
+    $clone.data('previewScale', previewScale);
+
+    $preview.empty().append($clone);
+
+    const sc = state.slotsConfig[slotId] || {};
+
+    const $bgLayer = $clone.find('.slot-bg-layer');
+    if ($bgLayer.length) {
+        $bgLayer.empty();
+        if (sc.background && sc.background.url) {
+            renderSlotBackground($bgLayer, sc.background, slotId, 1400);
+        }
+    }
+
+    const $stkLayer = $clone.find('.slot-stickers-layer');
+    if ($stkLayer.length) {
+        renderSlotStickers($stkLayer, sc.stickers || [], slotId, previewScale);
+    }
+
+    applyTextStylesToTile($clone, sc, state, previewScale);
+    bindInlineTextTools($clone, slotId);
+
+    $clone.find('.slot-bg-remove').off('click.preview').on('click.preview', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (state.slotsConfig[slotId]) delete state.slotsConfig[slotId].background;
+        renderBackgroundsPicker();
+        renderGrid();
+    });
+
+    $clone.find('.slot-bg-reset').off('click.preview').on('click.preview', async function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+        if (!bg) return;
+        bg.zoom = 1;
+        bg.x = 50;
+        bg.y = 50;
+        await autoFitSlotSpanToImage(slotId, bg.url, { force: true });
+        renderGrid();
+    });
+
+    $clone.off('click.preview').on('click.preview', function(e) {
+        if ($(e.target).closest('.slot-text-panel, .slot-text-toggle, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .sticker-item').length) return;
+        state.selectedSlotId = slotId;
+    });
 }
 
 // 4.5 Render the slot background.
@@ -462,22 +586,20 @@ function observeEditorSlotBgLayer($layer, slotId) {
     });
 }
 
-// Aplica color, borde y tamano del texto sin re-renderizar el grid. Asi el
-// usuario ve el cambio en vivo sobre el fondo y el selector de color no se cierra.
-function applySlotTextStylesLive(slotId) {
-    const state = window.CustomStoreState;
-    const sc = state.slotsConfig[slotId] || {};
-    const $tile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
-    if (!$tile.length) return;
+// Aplica color, borde, tamano y tachado a un tile concreto. `scale` permite
+// previsualizar el texto al tamano del editor grande sin cambiar el valor guardado.
+function applyTextStylesToTile($tile, sc, state, scale = 1) {
     const $label = $tile.find('.slot-title-text').first();
     if (!$label.length) return;
 
     const textCol = sc.text_color || state.globalStyles.text_color || '';
     const textBorder = sc.text_border_color || '';
     const width = sc.text_border_width !== undefined ? Number(sc.text_border_width) : 1.5;
-    const fontSize = sc.font_size
-        ? (typeof sc.font_size === 'number' ? `${sc.font_size}px` : sc.font_size)
-        : '';
+    const fontSizeBase = sc.font_size ? parseFloat(sc.font_size) : 0;
+    const fontSize = fontSizeBase
+        ? `${fontSizeBase * scale}px`
+        : (scale !== 1 ? `${17 * scale}px` : '');
+    const strokeWidth = width * scale;
 
     if (textCol) {
         $label[0].style.setProperty('color', textCol, 'important');
@@ -489,7 +611,7 @@ function applySlotTextStylesLive(slotId) {
 
     if (textBorder && width > 0) {
         $label.addClass('has-text-outline');
-        $label[0].style.setProperty('-webkit-text-stroke', `${width}px ${textBorder}`);
+        $label[0].style.setProperty('-webkit-text-stroke', `${strokeWidth}px ${textBorder}`);
         $label[0].style.setProperty('paint-order', 'stroke fill');
     } else {
         $label.removeClass('has-text-outline');
@@ -500,10 +622,40 @@ function applySlotTextStylesLive(slotId) {
     if (fontSize) $label[0].style.setProperty('font-size', fontSize);
     else $label[0].style.removeProperty('font-size');
 
+    $label[0].style.setProperty('text-decoration', sc.text_strike ? 'line-through' : 'none');
+
     $tile.find('.slot-text-color').val(textCol || '#f5f6fa');
     $tile.find('.slot-text-border').val(textBorder || '#000000');
     $tile.find('.slot-text-border-width').val(width);
     $tile.find('.slot-text-border-width-val').text(`${width}px`);
+    $tile.find('.slot-text-size').val(fontSizeBase || 17);
+    $tile.find('.slot-text-size-val').text(`${Math.round(fontSizeBase || 17)}px`);
+    $tile.find('.slot-text-style-btn[data-style="strike"]').toggleClass('active', !!sc.text_strike);
+}
+
+function applySlotTextStylesLive(slotId, $explicitTile) {
+    const state = window.CustomStoreState;
+    const sc = state.slotsConfig[slotId] || {};
+    const tiles = [];
+
+    const $gridTile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    if ($gridTile.length) tiles.push({ $tile: $gridTile, scale: 1 });
+
+    const $preview = $(`#slot-preview .tile[data-slot-id="${slotId}"]`);
+    if ($preview.length && !tiles.some(t => t.$tile[0] === $preview[0])) {
+        tiles.push({ $tile: $preview, scale: Number($preview.data('previewScale')) || 1 });
+    }
+
+    if ($explicitTile && $explicitTile.length && !tiles.some(t => t.$tile[0] === $explicitTile[0])) {
+        tiles.push({ $tile: $explicitTile, scale: Number($explicitTile.data('previewScale')) || 1 });
+    }
+
+    tiles.forEach(({ $tile, scale }) => applyTextStylesToTile($tile, sc, state, scale));
+
+    const textCol = sc.text_color || state.globalStyles.text_color || '';
+    const textBorder = sc.text_border_color || '';
+    const width = sc.text_border_width !== undefined ? Number(sc.text_border_width) : 1.5;
+    const fontSizeBase = sc.font_size ? parseFloat(sc.font_size) : 17;
 
     $('#unit-text-color').val(textCol || '#f5f6fa');
     $('#swatch-unit-text').css('background-color', textCol || '#f5f6fa');
@@ -511,27 +663,102 @@ function applySlotTextStylesLive(slotId) {
     $('#swatch-unit-text-border').css('border-color', textBorder || '#000000');
     $('#unit-text-border-width').val(width);
     $('#unit-text-border-width-val').text(`${width}px`);
+    $('#unit-text-size').val(Math.round(fontSizeBase));
+    $('#unit-text-size-val').text(`${Math.round(fontSizeBase)}px`);
+}
+
+function lockSlotTileWhileEditing($tile) {
+    window.__slotToolActive = true;
+    $tile.attr('draggable', 'false');
+    const unlock = () => {
+        $(document).off('.slotToolUnlock');
+        setTimeout(() => {
+            window.__slotToolActive = false;
+            if ($tile.hasClass('tile')) $tile.attr('draggable', 'true');
+        }, 60);
+    };
+    $(document).off('.slotToolUnlock').on('mouseup.slotToolUnlock touchend.slotToolUnlock pointerup.slotToolUnlock touchcancel.slotToolUnlock', unlock);
+}
+
+function scheduleTextPanelHide($tile) {
+    const panel = $tile.find('.slot-text-panel')[0];
+    if (!panel) return;
+    clearTimeout(panel._hideTimer);
+    panel._hideTimer = setTimeout(() => {
+        panel.classList.remove('open');
+    }, 5000);
+}
+
+function openTextPanel($tile) {
+    const $panel = $tile.find('.slot-text-panel');
+    if (!$panel.length) return;
+    $('.slot-text-panel').not($panel).removeClass('open');
+    $panel.addClass('open').removeClass('flip-down align-right');
+    let rect = $panel[0].getBoundingClientRect();
+    if (rect.right > window.innerWidth - 8) {
+        $panel.addClass('align-right');
+        rect = $panel[0].getBoundingClientRect();
+    }
+    if (rect.left < 8) {
+        $panel.removeClass('align-right').css('left', '8px');
+        rect = $panel[0].getBoundingClientRect();
+    }
+    if (rect.top < 10) $panel.addClass('flip-down');
+    scheduleTextPanelHide($tile);
 }
 
 function bindInlineTextTools($tile, slotId) {
-    const $tools = $tile.find('.slot-text-tools');
-    if (!$tools.length) return;
+    const $toggle = $tile.find('.slot-text-toggle');
+    const $panel = $tile.find('.slot-text-panel');
+    if (!$toggle.length || !$panel.length) return;
 
-    $tools.off('.inlineText').on('mousedown.inlineText click.inlineText pointerdown.inlineText', function(e) {
+    const stopAndLock = function(e) {
         e.stopPropagation();
+        if (e.type === 'dragstart') e.preventDefault();
+        if (e.type === 'mousedown' || e.type === 'touchstart' || e.type === 'pointerdown') {
+            lockSlotTileWhileEditing($tile);
+            scheduleTextPanelHide($tile);
+        }
+    };
+
+    $toggle.off('.inlineText').on('click.inlineText', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        if ($panel.hasClass('open')) {
+            $panel.removeClass('open');
+            return;
+        }
+        openTextPanel($tile);
     });
 
-    $tile.find('.slot-text-color')
+    $panel.off('.inlineText').on('mousedown.inlineText click.inlineText pointerdown.inlineText touchstart.inlineText dragstart.inlineText', stopAndLock);
+
+    $panel.find('input, button')
+        .off('.inlineTextInput')
+        .on('input.inlineTextInput change.inlineTextInput pointermove.inlineTextInput touchmove.inlineTextInput dragstart.inlineTextInput', function(e) {
+            e.stopPropagation();
+            if (e.type === 'dragstart') e.preventDefault();
+            scheduleTextPanelHide($tile);
+        });
+
+    $panel.find('.slot-text-panel-close').off('.inlineTextClose').on('click.inlineTextClose', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        $panel.removeClass('open');
+    });
+
+    $panel.find('.slot-text-color')
         .off('.inlineText')
         .on('input.inlineText change.inlineText', function(e) {
             e.stopPropagation();
             const state = window.CustomStoreState;
             if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
             state.slotsConfig[slotId].text_color = $(this).val();
-            applySlotTextStylesLive(slotId);
+            applySlotTextStylesLive(slotId, $tile);
+            scheduleTextPanelHide($tile);
         });
 
-    $tile.find('.slot-text-border')
+    $panel.find('.slot-text-border')
         .off('.inlineText')
         .on('input.inlineText change.inlineText', function(e) {
             e.stopPropagation();
@@ -540,10 +767,11 @@ function bindInlineTextTools($tile, slotId) {
             const sc = state.slotsConfig[slotId];
             sc.text_border_color = $(this).val();
             if (!(Number(sc.text_border_width) > 0)) sc.text_border_width = 1.5;
-            applySlotTextStylesLive(slotId);
+            applySlotTextStylesLive(slotId, $tile);
+            scheduleTextPanelHide($tile);
         });
 
-    $tile.find('.slot-text-border-width')
+    $panel.find('.slot-text-border-width')
         .off('.inlineText')
         .on('input.inlineText change.inlineText', function(e) {
             e.stopPropagation();
@@ -553,14 +781,40 @@ function bindInlineTextTools($tile, slotId) {
             const width = Math.max(0, Math.min(6, parseFloat($(this).val()) || 0));
             sc.text_border_width = width;
             if (width > 0 && !sc.text_border_color) sc.text_border_color = '#000000';
-            applySlotTextStylesLive(slotId);
+            applySlotTextStylesLive(slotId, $tile);
+            scheduleTextPanelHide($tile);
+        });
+
+    $panel.find('.slot-text-size')
+        .off('.inlineText')
+        .on('input.inlineText change.inlineText', function(e) {
+            e.stopPropagation();
+            const state = window.CustomStoreState;
+            if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+            const size = Math.max(9, Math.min(48, parseFloat($(this).val()) || 17));
+            state.slotsConfig[slotId].font_size = `${size}px`;
+            applySlotTextStylesLive(slotId, $tile);
+            scheduleTextPanelHide($tile);
+        });
+
+    $panel.find('.slot-text-style-btn')
+        .off('.inlineText')
+        .on('click.inlineText', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const state = window.CustomStoreState;
+            if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
+            const sc = state.slotsConfig[slotId];
+            sc.text_strike = !sc.text_strike;
+            applySlotTextStylesLive(slotId, $tile);
+            scheduleTextPanelHide($tile);
         });
 }
 
-function renderSlotBackground($layer, bg, slotId) {
+function renderSlotBackground($layer, bg, slotId, width = 800) {
     if (!$layer || !$layer.length || !bg || !bg.url) return;
 
-    const src = (window.optBg || window.optImg)(bg.url, 800);
+    const src = (window.optBg || window.optImg)(bg.url, width);
     const $blur = $('<img class="slot-bg-blur" alt="" draggable="false" aria-hidden="true">')
         .attr('src', src);
     const $img = $('<img class="slot-bg-img" alt="" draggable="false">')
@@ -688,14 +942,15 @@ function bindBackgroundResizeHandles($tile, slotId) {
 }
 
 // 5. Render Stickers in Slot with In-Slot Handles & Responsive Scaling
-function renderSlotStickers($container, stickers, slotId) {
+function renderSlotStickers($container, stickers, slotId, extraScale = 1) {
     $container.empty();
     if (!stickers || stickers.length === 0) return;
 
     const isSlotSelected = window.CustomStoreState.selectedSlotId === slotId;
     const isMobile = window.CustomStoreState.currentDevice === 'mobile';
-    // In mobile preview, scale sticker dimensions by factor of 0.75 for proportionate harmony
-    const scaleFactor = isMobile ? 0.75 : 1.0;
+    // In mobile preview, scale sticker dimensions by factor of 0.75 for proportionate harmony.
+    // `extraScale` agranda el sticker en el editor grande sin cambiar su tamano guardado.
+    const scaleFactor = (isMobile ? 0.75 : 1.0) * extraScale;
 
     stickers.forEach((stk, idx) => {
         const x = stk.x || 50;
@@ -736,7 +991,8 @@ function bindSlotInteractions() {
     // Real-Time Drag-and-Drop:
     // Slots reorder dynamically in real time without empty spaces or holes, preserving rectangular grid
     $slots.off('dragstart dragend dragover dragleave drop').on('dragstart', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-tools').length > 0) {
+        if (window.__slotToolActive) { e.preventDefault(); return false; }
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-panel, .slot-text-toggle').length > 0) {
             e.preventDefault();
             return false;
         }
@@ -791,7 +1047,7 @@ function bindSlotInteractions() {
 
     // Clicking slot selects it (showing 8 dots + 'Personalizar' button)
     $slots.off('click').on('click', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-tools').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-panel, .slot-text-toggle').length > 0) return;
         // Ignore the synthetic click that mobile browsers fire right after a long-press drag.
         if (window.__suppressSlotClickUntil && Date.now() < window.__suppressSlotClickUntil) return;
 
@@ -889,7 +1145,8 @@ function bindTouchLongPressReorder() {
     }
 
     $slots.on('touchstart.customdrag', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-tools').length > 0) return;
+        if (window.__slotToolActive) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle, .slot-text-panel, .slot-text-toggle').length > 0) return;
         if (e.originalEvent.touches.length !== 1) return;
 
         $dragEl = $(this);
@@ -1090,6 +1347,13 @@ function bind8ResizeDots() {
 }
 
 // 8. Direct In-Slot Sticker Controls (Drag, Scale handle, Rotate handle, Delete)
+function slotPointerPoint(ev) {
+    const oe = ev.originalEvent || ev;
+    const t = (oe.touches && oe.touches[0]) || (oe.changedTouches && oe.changedTouches[0]);
+    if (t) return { x: t.clientX, y: t.clientY };
+    return { x: ev.clientX || 0, y: ev.clientY || 0 };
+}
+
 function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleFactor = 1.0) {
     // Select active sticker on click
     $stkItem.on('click', function(e) {
@@ -1123,16 +1387,13 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
         const centerX = stkRect.left + stkRect.width / 2;
         const centerY = stkRect.top + stkRect.height / 2;
 
-        const startX = e.pageX || (e.originalEvent.touches ? e.originalEvent.touches[0].pageX : centerX);
-        const startY = e.pageY || (e.originalEvent.touches ? e.originalEvent.touches[0].pageY : centerY);
-        const initialDist = Math.hypot(startX - centerX, startY - centerY) || 1;
+        const startPoint = slotPointerPoint(e);
+        const initialDist = Math.hypot(startPoint.x - centerX, startPoint.y - centerY) || 1;
         const currentRenderedSize = parseFloat($stkItem.css('width')) || 40;
 
         function onScaleMove(ev) {
-            const curX = ev.pageX || (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageX : centerX);
-            const curY = ev.pageY || (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageY : centerY);
-
-            const curDist = Math.hypot(curX - centerX, curY - centerY);
+            const p = slotPointerPoint(ev);
+            const curDist = Math.hypot(p.x - centerX, p.y - centerY);
             const distRatio = curDist / initialDist;
             const newRenderedSize = Math.max(16, Math.min(150, Math.round(currentRenderedSize * distRatio)));
             const normalizedBaseSize = Math.max(16, Math.min(150, Math.round(newRenderedSize / scaleFactor)));
@@ -1164,9 +1425,8 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
         const centerY = stkRect.top + stkRect.height / 2;
 
         function onRotateMove(ev) {
-            const curX = ev.pageX || (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageX : centerX);
-            const curY = ev.pageY || (ev.originalEvent.touches ? ev.originalEvent.touches[0].pageY : centerY);
-            const rad = Math.atan2(curY - centerY, curX - centerX);
+            const p = slotPointerPoint(ev);
+            const rad = Math.atan2(p.y - centerY, p.x - centerX);
             let deg = Math.round(rad * (180 / Math.PI)) + 90; // offset top handle
 
             const sc = window.CustomStoreState.slotsConfig[slotId];
@@ -1186,20 +1446,25 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
         $(document).on('mouseup touchend', onRotateEnd);
     });
 
-    // Drag Position inside Slot
+    // Drag Position inside Slot. Se usa clientX/clientY (no pageX/pageY) y se
+    // conserva el punto donde el usuario agarró el sticker para que siga al
+    // puntero sin saltar ni desfasarse.
     $stkItem.on('mousedown touchstart', function(e) {
         if ($(e.target).closest('.stk-handle, .stk-btn-del').length > 0) return;
         e.stopPropagation();
         e.preventDefault();
 
-        const slotRect = $slotEl[0].getBoundingClientRect();
+        const startPoint = slotPointerPoint(e);
+        const stkRect = $stkItem[0].getBoundingClientRect();
+        const grabOffsetX = startPoint.x - (stkRect.left + stkRect.width / 2);
+        const grabOffsetY = startPoint.y - (stkRect.top + stkRect.height / 2);
 
         function onStickerMove(moveEvent) {
-            const pageX = moveEvent.pageX || (moveEvent.originalEvent.touches ? moveEvent.originalEvent.touches[0].pageX : 0);
-            const pageY = moveEvent.pageY || (moveEvent.originalEvent.touches ? moveEvent.originalEvent.touches[0].pageY : 0);
+            const p = slotPointerPoint(moveEvent);
+            const slotRect = $slotEl[0].getBoundingClientRect();
 
-            const relX = ((pageX - slotRect.left) / slotRect.width) * 100;
-            const relY = ((pageY - slotRect.top) / slotRect.height) * 100;
+            const relX = ((p.x - grabOffsetX - slotRect.left) / slotRect.width) * 100;
+            const relY = ((p.y - grabOffsetY - slotRect.top) / slotRect.height) * 100;
 
             $stkItem.css({
                 left: `${Math.round(relX)}%`,
@@ -1268,6 +1533,8 @@ function toggleUnitCustomBar(slotId) {
 
     if ($backdrop.hasClass('active') && state.selectedSlotId === slotId) {
         $backdrop.removeClass('active');
+        clearSlotEditorPreview();
+        renderGrid();
         return;
     }
 
@@ -1313,6 +1580,12 @@ function toggleUnitCustomBar(slotId) {
     renderBackgroundsPicker();
 
     $backdrop.addClass('active');
+    renderSlotEditorPreview(slotId);
+    setTimeout(() => {
+        if (slotPreviewSlotId === slotId && $('#unit-custom-modal-backdrop').hasClass('active')) {
+            renderSlotEditorPreview(slotId);
+        }
+    }, 180);
 }
 
 function updateActiveSlotStyles() {
@@ -2222,19 +2495,42 @@ function bindEvents() {
         const size = Math.max(9, Math.min(48, parseFloat($(this).val()) || 17));
         state.slotsConfig[slotId].font_size = `${size}px`;
         $('#unit-text-size-val').text(`${Math.round(size)}px`);
-        $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-title-text`)
-            .css('font-size', `${size}px`);
+        applySlotTextStylesLive(slotId);
+    });
+
+    $('#btn-expand-slot-preview').on('click', function() {
+        const $card = $('#unit-custom-modal-card');
+        const expanded = $card.toggleClass('preview-expanded').hasClass('preview-expanded');
+        $(this).attr('title', expanded ? 'Mostrar controles' : 'Ampliar vista');
+        if (slotPreviewSlotId) {
+            setTimeout(() => renderSlotEditorPreview(slotPreviewSlotId), 60);
+        }
+    });
+
+    $(document).off('click.slotTextPanels').on('click.slotTextPanels', function(e) {
+        if ($(e.target).closest('.slot-text-panel, .slot-text-toggle').length) return;
+        $('.slot-text-panel').removeClass('open');
+    });
+
+    $(window).off('resize.slotPreview').on('resize.slotPreview', function() {
+        if (!slotPreviewSlotId || !$('#unit-custom-modal-backdrop').hasClass('active')) return;
+        clearTimeout(window.__slotPreviewResizeTimer);
+        window.__slotPreviewResizeTimer = setTimeout(() => renderSlotEditorPreview(slotPreviewSlotId), 150);
     });
 
     $('#btn-unit-reset').on('click', resetActiveSlotToGlobal);
     $('#btn-close-unit-modal').on('click', function() {
         $('#unit-custom-modal-backdrop').removeClass('active');
+        clearSlotEditorPreview();
+        renderGrid();
     });
 
     // Close when clicking outside card
     $('#unit-custom-modal-backdrop').on('click', function(e) {
         if ($(e.target).is('#unit-custom-modal-backdrop')) {
             $(this).removeClass('active');
+            clearSlotEditorPreview();
+            renderGrid();
         }
     });
 
