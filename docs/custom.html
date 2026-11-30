@@ -532,8 +532,8 @@
         }
 
         /* Background image layer: clipped to the slot, behind stickers and text.
-           `object-fit: cover` keeps the image filling the whole slot at any size;
-           the overflow is panned by the user with object-position. */
+           Por defecto la imagen se ve completa (contain). Solo cuando el slot y la
+           imagen tienen orientaciones opuestas se llena el slot y se arrastra. */
         .slot-bg-layer {
             position: absolute;
             inset: 0;
@@ -543,8 +543,23 @@
             border-radius: inherit;
         }
 
-        /* The exact width/height/left/top are computed in JS so the image always
-           covers the slot 1:1 while dragging (see applySlotBgGeometry). */
+        /* Relleno difuminado detras de la imagen para que el slot nunca quede vacio
+           cuando la imagen se muestra completa (contain). */
+        .slot-bg-blur {
+            position: absolute;
+            left: -10%;
+            top: -10%;
+            width: 120%;
+            height: 120%;
+            object-fit: cover;
+            filter: blur(18px) brightness(0.6);
+            transform: scale(1.05);
+            pointer-events: none;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        /* La posicion y el tamano exactos los calcula applySlotBgGeometry. */
         .slot-bg-img {
             position: absolute;
             left: 0;
@@ -555,17 +570,75 @@
             pointer-events: none;
             user-select: none;
             -webkit-user-drag: none;
+            opacity: 0;
+            transition: opacity 0.18s ease;
             will-change: left, top, width, height;
         }
 
-        .custom-viewport-frame .tile.slot-selected.has-slot-bg .slot-bg-layer {
+        /* Solo se puede arrastrar cuando sobra imagen por algun eje. */
+        .custom-viewport-frame .tile.slot-selected.has-slot-bg .slot-bg-layer.slot-bg-draggable {
             pointer-events: auto;
             cursor: grab;
             touch-action: none;
         }
 
-        .custom-viewport-frame .tile.slot-selected.has-slot-bg .slot-bg-layer.dragging {
+        .custom-viewport-frame .tile.slot-selected.has-slot-bg .slot-bg-layer.slot-bg-draggable.dragging {
             cursor: grabbing;
+        }
+
+        /* Herramientas del fondo, sobre el propio slot (solo al seleccionarlo). */
+        .slot-bg-tool {
+            position: absolute;
+            top: 8px;
+            z-index: 35;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            background: rgba(0, 0, 0, 0.55);
+            color: #fff;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 0.72rem;
+            line-height: 1;
+            padding: 0;
+        }
+
+        .custom-viewport-frame .tile.slot-selected .slot-bg-tool {
+            display: flex;
+        }
+
+        .slot-bg-fit-toggle {
+            right: 40px;
+        }
+
+        .slot-bg-remove {
+            right: 8px;
+        }
+
+        .slot-bg-tool:hover {
+            background: #00d2ff;
+            border-color: #00d2ff;
+            color: #1e1e2f;
+        }
+
+        .slot-bg-remove:hover {
+            background: #ff4757;
+            border-color: #ff4757;
+            color: #fff;
+        }
+
+        @media (max-width: 768px) {
+            .slot-bg-tool {
+                width: 30px;
+                height: 30px;
+                font-size: 0.8rem;
+            }
+            .slot-bg-fit-toggle {
+                right: 44px;
+            }
         }
 
         /* Editable slot text + text outline */
@@ -856,140 +929,6 @@
             font-size: 0.7rem;
             color: var(--text-muted, #a4b0be);
             line-height: 1.35;
-        }
-
-        /* Floating editor for the selected slot background (lives over the workspace,
-           never inside the picker popup: the popup only selects, this one edits). */
-        .slot-bg-editor {
-            position: fixed;
-            left: 50%;
-            bottom: 22px;
-            transform: translateX(-50%);
-            z-index: 20000;
-            width: min(420px, calc(100vw - 24px));
-            background: var(--card-bg, #121826);
-            border: 1px solid var(--card-border, rgba(255, 255, 255, 0.18));
-            border-radius: 16px;
-            box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65), 0 0 18px rgba(0, 210, 255, 0.2);
-            padding: 12px 14px 14px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            box-sizing: border-box;
-            animation: bgEditorIn 0.18s ease-out;
-        }
-
-        .slot-bg-editor[hidden] {
-            display: none !important;
-        }
-
-        @keyframes bgEditorIn {
-            from { opacity: 0; transform: translate(-50%, 12px); }
-            to { opacity: 1; transform: translate(-50%, 0); }
-        }
-
-        .slot-bg-editor-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-        }
-
-        .slot-bg-editor-title {
-            font-size: 0.76rem;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: 0.6px;
-            color: var(--primary-color, #00d2ff);
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-        }
-
-        .slot-bg-editor-close {
-            background: none;
-            border: none;
-            color: var(--text-muted, #a4b0be);
-            font-size: 1.3rem;
-            line-height: 1;
-            cursor: pointer;
-            padding: 0 4px;
-        }
-
-        .slot-bg-editor-close:hover {
-            color: #ff4757;
-        }
-
-        .slot-bg-editor-hint {
-            margin: 0;
-            font-size: 0.72rem;
-            color: var(--text-muted, #a4b0be);
-            line-height: 1.35;
-        }
-
-        .slot-bg-editor-row {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-        }
-
-        .slot-bg-editor-zoom {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            width: 100%;
-            font-size: 0.72rem;
-            font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            color: var(--text-muted, #a4b0be);
-        }
-
-        .slot-bg-editor-zoom input[type="range"] {
-            flex: 1;
-            accent-color: #00d2ff;
-        }
-
-        .slot-bg-editor-zoom-val {
-            min-width: 42px;
-            text-align: right;
-            color: var(--text-color, #fff);
-            font-weight: 800;
-        }
-
-        .slot-bg-editor-actions {
-            display: flex;
-            gap: 8px;
-            flex-wrap: wrap;
-        }
-
-        .slot-bg-editor-actions button {
-            flex: 1 1 auto;
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid var(--card-border, rgba(255, 255, 255, 0.15));
-            color: var(--text-color, #fff);
-            padding: 7px 10px;
-            border-radius: 10px;
-            font-size: 0.72rem;
-            font-weight: 700;
-            cursor: pointer;
-            font-family: inherit;
-            white-space: nowrap;
-        }
-
-        .slot-bg-editor-actions button:hover {
-            border-color: var(--primary-color, #00d2ff);
-        }
-
-        .slot-bg-editor-actions button.danger {
-            color: #ff6b78;
-            border-color: rgba(255, 71, 87, 0.4);
-            background: rgba(255, 71, 87, 0.12);
-        }
-
-        .slot-bg-editor-actions button.danger:hover {
-            background: #ff4757;
-            color: #fff;
         }
 
         /* Text size / outline width sliders inside the unit modal */
@@ -1589,7 +1528,7 @@
                 <div class="bg-picker-popup" id="bg-picker-popup">
                     <!-- Dynamic admin background catalog rendered here -->
                 </div>
-                <p class="unit-bg-hint">Elige un fondo. Al aplicarlo podrás moverlo y hacer zoom directamente sobre el slot.</p>
+                <p class="unit-bg-hint">El fondo se ajusta completo al slot. Usa los botones del propio slot para llenarlo, verlo completo o quitarlo; si sobra imagen, arrástrala para encuadrarla.</p>
             </div>
 
             <!-- Bottom Section: Stickers Library (Clean, no titles, no upload button, no description) -->
@@ -1599,26 +1538,6 @@
                     <!-- Dynamic admin sticker catalog rendered here -->
                 </div>
             </div>
-        </div>
-    </div>
-
-    <!-- Floating editor for the selected slot background -->
-    <div class="slot-bg-editor" id="slot-bg-editor" hidden>
-        <div class="slot-bg-editor-head">
-            <span class="slot-bg-editor-title"><i class="fas fa-image"></i> Ajustar fondo</span>
-            <button type="button" class="slot-bg-editor-close" id="btn-close-slot-bg-editor" aria-label="Cerrar">&times;</button>
-        </div>
-        <p class="slot-bg-editor-hint" id="slot-bg-editor-hint">Arrastra el fondo sobre el slot para moverlo y usa el zoom para acercarlo.</p>
-        <div class="slot-bg-editor-row">
-            <label class="slot-bg-editor-zoom">Zoom
-                <input type="range" id="slot-bg-editor-zoom" min="1" max="4" step="0.05" value="1">
-                <span class="slot-bg-editor-zoom-val" id="slot-bg-editor-zoom-val">100%</span>
-            </label>
-        </div>
-        <div class="slot-bg-editor-actions">
-            <button type="button" id="btn-slot-bg-center">Centrar</button>
-            <button type="button" id="btn-slot-bg-fit">Ajustar al slot</button>
-            <button type="button" class="danger" id="btn-slot-bg-remove">Quitar fondo</button>
         </div>
     </div>
 
