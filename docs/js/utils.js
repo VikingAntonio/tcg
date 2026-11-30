@@ -73,9 +73,7 @@ window.computeSlotBgGeometry = function (layerEl, imgEl, bg) {
     const slotHorizontal = slotAspect > 1.1;
     const imgVertical = imgAspect < 0.9;
     const imgHorizontal = imgAspect > 1.1;
-    const autoCross = (slotVertical && imgHorizontal) || (slotHorizontal && imgVertical);
-    // `bg.fill` permite al usuario forzar "llenar" o "ver completa" con un toque.
-    const cross = (bg && typeof bg.fill === 'boolean') ? bg.fill : autoCross;
+    const cross = (slotVertical && imgHorizontal) || (slotHorizontal && imgVertical);
 
     const mode = cross ? 'cover' : 'contain';
     const scale = cross
