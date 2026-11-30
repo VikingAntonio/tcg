@@ -392,7 +392,7 @@ function renderGrid() {
 
                 <!-- Background image layer (behind stickers and text) -->
                 <div class="slot-bg-layer"></div>
-                ${slotBg ? '<button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-times"></i></button>' : ''}
+                ${slotBg ? '<button class="slot-bg-handle slot-bg-handle-n" data-dir="n" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-handle slot-bg-handle-e" data-dir="e" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-handle slot-bg-handle-s" data-dir="s" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-handle slot-bg-handle-w" data-dir="w" type="button" title="Tamaño del fondo" aria-label="Tamaño del fondo"></button><button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-times"></i></button>' : ''}
 
                 <!-- Stickers Layer (Behind text, z-index: 10) -->
                 <div class="slot-stickers-layer" id="stickers-layer-${slotId}"></div>
@@ -467,6 +467,7 @@ function renderSlotBackground($layer, bg, slotId) {
 
     observeEditorSlotBgLayer($layer, slotId);
     bindBackgroundPan($layer, $img, slotId);
+    bindBackgroundResizeHandles($layer.closest('.tile'), slotId);
 }
 
 // Arrastra el fondo dentro del slot seleccionado. Solo se mueve el eje que
@@ -526,6 +527,55 @@ function bindBackgroundPan($layer, $img, slotId) {
     });
 }
 
+// Puntos azules sobre el fondo: agrandan o achican la imagen (zoom uniforme).
+// Los puntos amarillos del borde siguen cambiando el tamaño del slot.
+function bindBackgroundResizeHandles($tile, slotId) {
+    if (!$tile || !$tile.length) return;
+    $tile.find('.slot-bg-handle')
+        .off('.bgresize')
+        .on('mousedown.bgresize touchstart.bgresize', function(e) {
+            const state = window.CustomStoreState;
+            if (state.selectedSlotId !== slotId) return;
+            const sc = state.slotsConfig[slotId];
+            if (!sc || !sc.background) return;
+            if (e.type === 'mousedown' && e.which && e.which !== 1) return;
+
+            e.preventDefault();
+            e.stopPropagation();
+
+            const $layer = $tile.find('.slot-bg-layer');
+            const $img = $tile.find('.slot-bg-img');
+            if (!$layer.length || !$img.length) return;
+
+            const rect = $layer[0].getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            const touch = e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches[0] : null;
+            const start = touch || e;
+            const startDist = Math.max(12, Math.hypot(start.clientX - cx, start.clientY - cy));
+            const startZoom = Math.max(0.2, Math.min(5, Number(sc.background.zoom) || 1));
+
+            $layer.addClass('resizing');
+
+            function onMove(ev) {
+                const point = ev.touches ? (ev.touches[0] || ev.changedTouches[0]) : ev;
+                if (!point) return;
+                const dist = Math.hypot(point.clientX - cx, point.clientY - cy);
+                const zoom = Math.max(0.2, Math.min(5, startZoom * (dist / startDist)));
+                sc.background.zoom = Math.round(zoom * 100) / 100;
+                applyEditorSlotBgGeometry($layer, $img, sc.background);
+            }
+
+            function onUp() {
+                $(document).off('.bgresizemove');
+                $layer.removeClass('resizing');
+            }
+
+            $(document).on('mousemove.bgresizemove touchmove.bgresizemove', onMove);
+            $(document).on('mouseup.bgresizemove touchend.bgresizemove touchcancel.bgresizemove', onUp);
+        });
+}
+
 // 5. Render Stickers in Slot with In-Slot Handles & Responsive Scaling
 function renderSlotStickers($container, stickers, slotId) {
     $container.empty();
@@ -575,7 +625,7 @@ function bindSlotInteractions() {
     // Real-Time Drag-and-Drop:
     // Slots reorder dynamically in real time without empty spaces or holes, preserving rectangular grid
     $slots.off('dragstart dragend dragover dragleave drop').on('dragstart', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool').length > 0) {
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle').length > 0) {
             e.preventDefault();
             return false;
         }
@@ -630,7 +680,7 @@ function bindSlotInteractions() {
 
     // Clicking slot selects it (showing 8 dots + 'Personalizar' button)
     $slots.off('click').on('click', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer, .slot-bg-tool').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle').length > 0) return;
         // Ignore the synthetic click that mobile browsers fire right after a long-press drag.
         if (window.__suppressSlotClickUntil && Date.now() < window.__suppressSlotClickUntil) return;
 
@@ -710,7 +760,7 @@ function bindTouchLongPressReorder() {
     }
 
     $slots.on('touchstart.customdrag', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool, .slot-bg-handle').length > 0) return;
         if (e.originalEvent.touches.length !== 1) return;
 
         $dragEl = $(this);
@@ -1548,7 +1598,8 @@ async function addBackgroundToCurrentSlot(bgTemplate) {
         name: bgTemplate.name,
         url: bgTemplate.url,
         x: 50,
-        y: 50
+        y: 50,
+        zoom: 1
     };
 
     // Primero ajusta el tamano del slot al diseno; luego pinta.

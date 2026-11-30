@@ -626,11 +626,81 @@
             color: #fff;
         }
 
+        /* Puntos azules para agrandar/achicar la imagen de fondo. Van dentro del
+           slot para no confundirse con los puntos amarillos del borde (esos
+           cambian el tamaño del slot). */
+        .slot-bg-handle {
+            position: absolute;
+            z-index: 36;
+            display: none;
+            width: 14px;
+            height: 14px;
+            padding: 0;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            background: #00d2ff;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 6px rgba(0, 0, 0, 0.55);
+            touch-action: none;
+        }
+
+        .custom-viewport-frame .tile.slot-selected .slot-bg-handle {
+            display: block;
+        }
+
+        .slot-bg-handle-n {
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: ns-resize;
+        }
+
+        .slot-bg-handle-s {
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            cursor: ns-resize;
+        }
+
+        .slot-bg-handle-e {
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            cursor: ew-resize;
+        }
+
+        .slot-bg-handle-w {
+            left: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            cursor: ew-resize;
+        }
+
         @media (max-width: 768px) {
             .slot-bg-tool {
                 width: 30px;
                 height: 30px;
                 font-size: 0.8rem;
+            }
+
+            .slot-bg-handle {
+                width: 18px;
+                height: 18px;
+            }
+
+            .slot-bg-handle-n {
+                top: 12px;
+            }
+
+            .slot-bg-handle-s {
+                bottom: 12px;
+            }
+
+            .slot-bg-handle-e {
+                right: 12px;
+            }
+
+            .slot-bg-handle-w {
+                left: 12px;
             }
         }
 
@@ -1521,7 +1591,7 @@
                 <div class="bg-picker-popup" id="bg-picker-popup">
                     <!-- Dynamic admin background catalog rendered here -->
                 </div>
-                <p class="unit-bg-hint">El slot se ajusta al tamaño del fondo automáticamente. Si la imagen y el slot tienen orientaciones opuestas, arrástrala para elegir la parte visible.</p>
+                <p class="unit-bg-hint">El slot se ajusta al fondo al aplicarlo. Arrastra el fondo para moverlo y usa los puntos azules para cambiar su tamaño; los puntos amarillos cambian el tamaño del slot.</p>
             </div>
 
             <!-- Bottom Section: Stickers Library (Clean, no titles, no upload button, no description) -->

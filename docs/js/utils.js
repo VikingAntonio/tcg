@@ -56,10 +56,10 @@ window.storeLogoUrl = function (url, width = 200) {
 
 // Fondos de slots: geometría compartida por el editor (custom.html), el panel
 // (admin.html) y la tienda pública (public.html).
-// Por defecto el diseño completo se ve dentro del slot (contain). Solo cuando
-// el slot y la imagen tienen orientaciones opuestas (slot vertical + imagen
-// horizontal, o al revés) la imagen llena el slot (cover) y se puede arrastrar
-// por el eje que sobra para elegir la parte visible.
+// La imagen siempre llena el slot (cover) y `bg.zoom` la agranda o la achica.
+// Con zoom = 1 el diseño llena el slot; el auto-ajuste del editor elige un slot
+// con una proporción cercana para que el recorte sea mínimo. Si el usuario baja
+// el zoom, la imagen se achica y se centra (se ve completa, con relleno detrás).
 // `bg.x`/`bg.y` son porcentajes 0-100 (0 = borde izquierdo/superior visible).
 window.computeSlotBgGeometry = function (layerEl, imgEl, bg) {
     const sw = Math.max(1, layerEl.clientWidth);
@@ -67,20 +67,10 @@ window.computeSlotBgGeometry = function (layerEl, imgEl, bg) {
     const nw = imgEl.naturalWidth || sw;
     const nh = imgEl.naturalHeight || sh;
 
-    const slotAspect = sw / sh;
-    const imgAspect = nw / nh;
-    const slotVertical = slotAspect < 0.9;
-    const slotHorizontal = slotAspect > 1.1;
-    const imgVertical = imgAspect < 0.9;
-    const imgHorizontal = imgAspect > 1.1;
-    const cross = (slotVertical && imgHorizontal) || (slotHorizontal && imgVertical);
-
-    const mode = cross ? 'cover' : 'contain';
-    const scale = cross
-        ? Math.max(sw / nw, sh / nh)
-        : Math.min(sw / nw, sh / nh);
-    const dw = nw * scale;
-    const dh = nh * scale;
+    const zoom = Math.max(0.2, Math.min(5, Number(bg && bg.zoom) || 1));
+    const cover = Math.max(sw / nw, sh / nh);
+    const dw = nw * cover * zoom;
+    const dh = nh * cover * zoom;
     const ox = Math.max(0, dw - sw);
     const oy = Math.max(0, dh - sh);
 
@@ -91,7 +81,7 @@ window.computeSlotBgGeometry = function (layerEl, imgEl, bg) {
     const left = ox > 0.5 ? -ox * (x / 100) : (sw - dw) / 2;
     const top = oy > 0.5 ? -oy * (y / 100) : (sh - dh) / 2;
 
-    return { mode, sw, sh, dw, dh, ox, oy, left, top, x, y };
+    return { mode: 'cover', sw, sh, dw, dh, ox, oy, left, top, x, y, zoom };
 };
 
 window.applySlotBgGeometry = function (layerEl, imgEl, bg) {
