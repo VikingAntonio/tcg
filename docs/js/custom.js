@@ -392,7 +392,7 @@ function renderGrid() {
 
                 <!-- Background image layer (behind stickers and text) -->
                 <div class="slot-bg-layer"></div>
-                ${slotBg ? '<button class="slot-bg-tool slot-bg-fit-toggle" type="button" title="Llenar el slot"><i class="fas fa-expand"></i></button><button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-times"></i></button>' : ''}
+                ${slotBg ? '<button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-times"></i></button>' : ''}
 
                 <!-- Stickers Layer (Behind text, z-index: 10) -->
                 <div class="slot-stickers-layer" id="stickers-layer-${slotId}"></div>
@@ -423,6 +423,7 @@ function renderGrid() {
     });
 
     bindSlotInteractions();
+    scheduleAutoFitMissingSpans();
 }
 
 // 4.5 Render the slot background.
@@ -445,14 +446,6 @@ function observeEditorSlotBgLayer($layer, slotId) {
     });
 }
 
-function updateSlotBgToggle($tile, mode) {
-    const $btn = $tile.find('.slot-bg-fit-toggle');
-    if (!$btn.length) return;
-    const isCover = mode === 'cover';
-    $btn.attr('title', isCover ? 'Ver la imagen completa' : 'Llenar el slot');
-    $btn.find('i').attr('class', isCover ? 'fas fa-compress' : 'fas fa-expand');
-}
-
 function renderSlotBackground($layer, bg, slotId) {
     if (!$layer || !$layer.length || !bg || !bg.url) return;
 
@@ -464,8 +457,7 @@ function renderSlotBackground($layer, bg, slotId) {
 
     $layer.append($blur).append($img);
 
-    const syncToggle = () => updateSlotBgToggle($layer.closest('.tile'), $layer[0]._bgMode);
-    const apply = () => { applyEditorSlotBgGeometry($layer, $img, bg); syncToggle(); };
+    const apply = () => applyEditorSlotBgGeometry($layer, $img, bg);
     apply();
     if ($img[0].complete) {
         apply();
@@ -675,22 +667,6 @@ function bindSlotInteractions() {
             renderGrid();
         });
 
-    $container.find('.slot-bg-fit-toggle')
-        .off('click')
-        .on('click', function(e) {
-            e.preventDefault();
-            e.stopPropagation();
-            const $tile = $(this).closest('.tile');
-            const slotId = $tile.data('slot-id');
-            const bg = window.CustomStoreState.slotsConfig[slotId]?.background;
-            if (!bg) return;
-            const $layer = $tile.find('.slot-bg-layer');
-            const $img = $tile.find('.slot-bg-img');
-            const current = ($layer[0] && $layer[0]._bgMode) || (bg.fill ? 'cover' : 'contain');
-            bg.fill = current !== 'cover';
-            applyEditorSlotBgGeometry($layer, $img, bg);
-            updateSlotBgToggle($tile, $layer[0] ? $layer[0]._bgMode : bg.fill ? 'cover' : 'contain');
-        });
 
     bindTouchLongPressReorder();
     bind8ResizeDots();
@@ -923,6 +899,8 @@ function bind8ResizeDots() {
 
             gridData.spans[slotId].col = workingCol;
             gridData.spans[slotId].row = workingRow;
+            const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+            if (bg) bg[isMobile ? 'autoSpanMobile' : 'autoSpanPc'] = true;
             $slot.css('box-shadow', '');
             renderGrid();
         }
@@ -1440,7 +1418,123 @@ async function purchaseBackgroundViaStripe(bg) {
     }
 }
 
-function addBackgroundToCurrentSlot(bgTemplate) {
+// Carga las dimensiones reales de una imagen sin insertarla en el DOM.
+function loadImageSize(url) {
+    return new Promise(resolve => {
+        const img = new Image();
+        img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+        img.onerror = () => resolve(null);
+        img.src = url;
+    });
+}
+
+// Ajusta el tamano del slot al de la imagen (misma orientacion). Con esto la
+// imagen llena el slot sin recortarse. En orientaciones opuestas no se toca el
+// slot: ahi si se permite recortar y arrastrar.
+async function autoFitSlotSpanToImage(slotId, url, opts = {}) {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = isMobile ? state.gridMobile[state.currentTargetView] : state.gridPc[state.currentTargetView];
+    if (!gridData) return false;
+
+    const $slot = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    if (!$slot.length) return false;
+
+    const size = await loadImageSize(url);
+    const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+    if (!bg || bg.url !== url) return false;
+    if (!size || !size.w || !size.h) {
+        bg[isMobile ? 'autoSpanMobile' : 'autoSpanPc'] = true;
+        return false;
+    }
+
+    const flag = isMobile ? 'autoSpanMobile' : 'autoSpanPc';
+    if (!opts.force && bg[flag] === true) return false;
+
+    const rect = $slot[0].getBoundingClientRect();
+    if (!rect.width || !rect.height) return false;
+
+    const span = gridData.spans[slotId] || { col: 1, row: 1 };
+    const gridEl = document.getElementById('custom-grid-container');
+    const cs = gridEl ? getComputedStyle(gridEl) : null;
+    const gapX = cs ? (parseFloat(cs.columnGap) || 0) : 0;
+    const gapY = cs ? (parseFloat(cs.rowGap) || 0) : 0;
+    const colW = (rect.width - gapX * ((span.col || 1) - 1)) / (span.col || 1);
+    const rowH = (rect.height - gapY * ((span.row || 1) - 1)) / (span.row || 1);
+    if (!(colW > 0) || !(rowH > 0)) return false;
+
+    const imgAspect = size.w / size.h;
+    const slotAspect = rect.width / rect.height;
+    const imgHorizontal = imgAspect > 1.1;
+    const imgVertical = imgAspect < 0.9;
+    const slotHorizontal = slotAspect > 1.1;
+    const slotVertical = slotAspect < 0.9;
+    const cross = (slotVertical && imgHorizontal) || (slotHorizontal && imgVertical);
+
+    // Al aplicar un fondo nuevo (force) el slot SIEMPRE se ajusta al diseno,
+    // aunque cambie de orientacion. En la migracion suave se respeta un slot
+    // cruzado que el usuario pudo haber elegido a mano.
+    bg[flag] = true;
+    if (cross && !opts.force) return false;
+
+    const maxCols = isMobile ? 2 : 4;
+    const maxRows = 3;
+    const candidates = [];
+    for (let col = 1; col <= maxCols; col++) {
+        for (let row = 1; row <= maxRows; row++) {
+            const w = col * colW + (col - 1) * gapX;
+            const h = row * rowH + (row - 1) * gapY;
+            const aspect = w / h;
+            const diff = Math.abs(Math.log(aspect / imgAspect));
+            candidates.push({ col, row, diff, area: col * row });
+        }
+    }
+    if (!candidates.length) return false;
+    const minDiff = Math.min(...candidates.map(c => c.diff));
+    // Si varias medidas encajan casi igual, usa la mas grande para que el
+    // diseno no quede diminuto dentro de un slot pequeno.
+    const best = candidates
+        .filter(c => c.diff <= minDiff + 0.02)
+        .sort((a, b) => (b.area - a.area) || (a.diff - b.diff))[0];
+
+    const current = gridData.spans[slotId] || { col: 1, row: 1 };
+    if (current.col === best.col && current.row === best.row) return false;
+    gridData.spans[slotId] = { col: best.col, row: best.row };
+    return true;
+}
+
+// Migracion suave: los fondos guardados antes del auto-ajuste se acomodan una
+// vez por dispositivo, sin tocar los que el usuario ya redimensiono a mano.
+let autoFitScheduled = false;
+function scheduleAutoFitMissingSpans() {
+    if (autoFitScheduled) return;
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = isMobile ? state.gridMobile[state.currentTargetView] : state.gridPc[state.currentTargetView];
+    if (!gridData) return;
+    const flag = isMobile ? 'autoSpanMobile' : 'autoSpanPc';
+
+    const pending = Object.keys(state.slotsConfig || {}).filter(slotId => {
+        const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+        return bg && bg.url && bg[flag] !== true;
+    });
+    if (!pending.length) return;
+
+    autoFitScheduled = true;
+    (async () => {
+        let changed = false;
+        for (const slotId of pending) {
+            const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+            if (!bg) continue;
+            const fitted = await autoFitSlotSpanToImage(slotId, bg.url, { force: false });
+            if (fitted) changed = true;
+        }
+        autoFitScheduled = false;
+        if (changed) renderGrid();
+    })();
+}
+
+async function addBackgroundToCurrentSlot(bgTemplate) {
     const state = window.CustomStoreState;
     const slotId = state.selectedSlotId;
     if (!slotId) {
@@ -1457,6 +1551,8 @@ function addBackgroundToCurrentSlot(bgTemplate) {
         y: 50
     };
 
+    // Primero ajusta el tamano del slot al diseno; luego pinta.
+    await autoFitSlotSpanToImage(slotId, bgTemplate.url, { force: true });
     renderGrid();
 
     // Cierra el modal: el fondo ya se ve ajustado y se puede arrastrar en el slot.
