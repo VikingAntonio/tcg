@@ -770,6 +770,28 @@
             margin-top: 8px;
         }
 
+        .slot-text-input {
+            width: 100%;
+            padding: 8px 10px;
+            border-radius: 10px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.05);
+            color: #e8eefc;
+            font-family: inherit;
+            font-size: 12px;
+            outline: none;
+            box-sizing: border-box;
+        }
+
+        .slot-text-input:focus {
+            border-color: #00d2ff;
+            box-shadow: 0 0 0 2px rgba(0, 210, 255, 0.15);
+        }
+
+        .slot-text-input::placeholder {
+            color: #7f8da6;
+        }
+
         .slot-text-panel-label {
             font-size: 10px;
             font-weight: 700;
@@ -1467,6 +1489,92 @@
             text-align: right;
         }
 
+        .unit-modal-size-row {
+            padding: 14px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(0, 0, 0, 0.1);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .unit-slot-size-field {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .unit-slot-size-controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .unit-slot-size-axis {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 11px;
+            color: #c7d4ea;
+            font-weight: 700;
+        }
+
+        .unit-slot-size-axis > span:first-child {
+            min-width: 38px;
+            color: #93a4c0;
+        }
+
+        .unit-size-btn {
+            width: 24px;
+            height: 24px;
+            border-radius: 7px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(255, 255, 255, 0.06);
+            color: #e8eefc;
+            font-size: 14px;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .unit-size-btn:hover {
+            border-color: #00d2ff;
+            color: #8beeff;
+        }
+
+        .unit-size-val {
+            min-width: 16px;
+            text-align: center;
+            font-size: 12px;
+            color: #8beeff;
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* Scroll sin barra visible en el editor y los selectores */
+        .slot-editor-controls-col,
+        .bg-picker-popup,
+        .stickers-picker-popup,
+        .slot-text-panel {
+            scrollbar-width: none !important;
+            -ms-overflow-style: none !important;
+        }
+
+        .slot-editor-controls-col::-webkit-scrollbar,
+        .bg-picker-popup::-webkit-scrollbar,
+        .stickers-picker-popup::-webkit-scrollbar,
+        .slot-text-panel::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+            display: none;
+        }
+
         .bg-picker-popup {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
@@ -1964,75 +2072,33 @@
 
             <div class="slot-editor-preview-col">
                 <div class="slot-preview" id="slot-preview"></div>
-                <p class="slot-preview-hint">Arrastra stickers y fondo aquí. Usa los puntos para ajustar; al salir, cambia el tamaño del slot con los puntos amarillos.</p>
+                <p class="slot-preview-hint">Arrastra stickers y fondo aquí. Ajusta el tamaño del slot con los controles de la derecha.</p>
             </div>
 
             <div class="slot-editor-controls-col">
-            <!-- Top Row: Exactly the 4 Primary Controls (Fondo, Borde, Letra, Tipografía) -->
-            <div class="unit-modal-controls-row">
-                <!-- Fondo Swatch -->
-                <div class="unit-bar-group">
-                    <span class="unit-bar-label">Fondo</span>
-                    <div class="swatch-btn swatch-fill" id="swatch-unit-bg">
-                        <input type="color" id="unit-bg-color" value="#1e272e">
-                    </div>
-                </div>
-
-                <!-- Borde Swatch -->
-                <div class="unit-bar-group">
-                    <span class="unit-bar-label">Borde</span>
-                    <div class="swatch-btn swatch-outline" id="swatch-unit-border">
-                        <input type="color" id="unit-border-color" value="#00d2ff">
-                    </div>
-                </div>
-
-                <!-- Letra Swatch -->
-                <div class="unit-bar-group">
-                    <span class="unit-bar-label">Letra</span>
-                    <div class="swatch-btn swatch-fill" id="swatch-unit-text" style="background-color: #f5f6fa;">
-                        <input type="color" id="unit-text-color" value="#f5f6fa">
-                    </div>
-                </div>
-
-                <!-- Tipografía Dropdown -->
-                <div class="unit-bar-group">
-                    <span class="unit-bar-label">Tipografía</span>
-                    <select id="unit-font-family" class="unit-bar-select">
-                        <option value="inherit">Heredar</option>
-                        <option value="'Montserrat', sans-serif">Montserrat</option>
-                        <option value="'Inter', sans-serif">Inter</option>
-                        <option value="'Roboto', sans-serif">Roboto</option>
-                        <option value="'Poppins', sans-serif">Poppins</option>
-                        <option value="'Orbitron', sans-serif">Orbitron</option>
-                        <option value="'Cinzel', serif">Cinzel</option>
-                    </select>
-                </div>
-            </div>
-
-            <!-- Editable slot text + outline color/size + background picker -->
-            <div class="unit-modal-text-row">
-                <div class="unit-text-field">
-                    <span class="unit-bar-label">Texto del Slot</span>
-                    <input type="text" id="unit-slot-text" class="unit-text-input" maxlength="48" placeholder="Escribe el texto del slot...">
-                </div>
-                <div class="unit-bar-group">
-                    <span class="unit-bar-label">Borde Letra</span>
-                    <div class="swatch-btn swatch-outline" id="swatch-unit-text-border">
-                        <input type="color" id="unit-text-border-color" value="#000000">
-                    </div>
-                </div>
+            <div class="unit-modal-size-row">
                 <div class="unit-range-field">
-                    <span class="unit-bar-label">Grosor</span>
-                    <div class="unit-range-wrap">
-                        <input type="range" id="unit-text-border-width" min="0" max="6" step="0.5" value="1.5">
-                        <span class="unit-range-val" id="unit-text-border-width-val">1.5px</span>
-                    </div>
-                </div>
-                <div class="unit-range-field">
-                    <span class="unit-bar-label">Tamaño</span>
+                    <span class="unit-bar-label">Tamaño del texto</span>
                     <div class="unit-range-wrap">
                         <input type="range" id="unit-text-size" min="9" max="48" step="1" value="17">
                         <span class="unit-range-val" id="unit-text-size-val">17px</span>
+                    </div>
+                </div>
+                <div class="unit-slot-size-field">
+                    <span class="unit-bar-label">Tamaño del slot</span>
+                    <div class="unit-slot-size-controls" id="unit-slot-size-controls">
+                        <div class="unit-slot-size-axis">
+                            <span>Ancho</span>
+                            <button type="button" class="unit-size-btn" data-size-axis="col" data-delta="-1" aria-label="Menos ancho">−</button>
+                            <span class="unit-size-val" id="unit-slot-col-val">1</span>
+                            <button type="button" class="unit-size-btn" data-size-axis="col" data-delta="1" aria-label="Más ancho">+</button>
+                        </div>
+                        <div class="unit-slot-size-axis">
+                            <span>Alto</span>
+                            <button type="button" class="unit-size-btn" data-size-axis="row" data-delta="-1" aria-label="Menos alto">−</button>
+                            <span class="unit-size-val" id="unit-slot-row-val">1</span>
+                            <button type="button" class="unit-size-btn" data-size-axis="row" data-delta="1" aria-label="Más alto">+</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2045,7 +2111,6 @@
                 <div class="bg-picker-popup" id="bg-picker-popup">
                     <!-- Dynamic admin background catalog rendered here -->
                 </div>
-                <p class="unit-bg-hint">El slot se ajusta al fondo al aplicarlo. Arrastra el fondo y usa los puntos azules para su tamaño; los amarillos cambian el slot. El icono ↺ restablece el tamaño y los controles de texto se ven en el propio slot.</p>
             </div>
 
             <!-- Bottom Section: Stickers Library (Clean, no titles, no upload button, no description) -->
