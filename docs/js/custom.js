@@ -320,8 +320,10 @@ function populateDefaultGridStructure() {
 
 // 4. Render Grid exactly as in admin.html / public.html
 let slotPreviewSlotId = null;
+let activeTextPanel = null;
 
 function renderGrid() {
+    closeTextPanel(true);
     const state = window.CustomStoreState;
     const isMobile = state.currentDevice === 'mobile';
     const target = state.currentTargetView;
@@ -478,11 +480,13 @@ function renderGrid() {
 }
 
 function clearSlotEditorPreview() {
+    closeTextPanel(true);
     slotPreviewSlotId = null;
     $('#slot-preview').empty();
 }
 
 function renderSlotEditorPreview(slotId) {
+    closeTextPanel(true);
     const state = window.CustomStoreState;
     const $preview = $('#slot-preview');
     if (!$preview.length) return;
@@ -667,13 +671,6 @@ function applySlotTextStylesLive(slotId, $explicitTile) {
 
     tiles.forEach(({ $tile, scale }) => applyTextStylesToTile($tile, sc, state, scale));
 
-    const textCol = sc.text_color || state.globalStyles.text_color || '';
-    const textBorder = sc.text_border_color || '';
-    const width = sc.text_border_width !== undefined ? Number(sc.text_border_width) : 1.5;
-    const fontSizeBase = sc.font_size ? parseFloat(sc.font_size) : 17;
-
-    $('#unit-text-size').val(Math.round(fontSizeBase));
-    $('#unit-text-size-val').text(`${Math.round(fontSizeBase)}px`);
 }
 
 function lockSlotTileWhileEditing($tile) {
@@ -689,31 +686,66 @@ function lockSlotTileWhileEditing($tile) {
     $(document).off('.slotToolUnlock').on('mouseup.slotToolUnlock touchend.slotToolUnlock pointerup.slotToolUnlock touchcancel.slotToolUnlock', unlock);
 }
 
-function scheduleTextPanelHide($tile) {
-    const panel = $tile.find('.slot-text-panel')[0];
-    if (!panel) return;
+function closeTextPanel(discard = false) {
+    if (!activeTextPanel) return;
+    const panel = activeTextPanel;
+    const $panel = $(panel);
     clearTimeout(panel._hideTimer);
-    panel._hideTimer = setTimeout(() => {
-        panel.classList.remove('open');
-    }, 5000);
+    $panel.removeClass('open');
+    const owner = $panel.data('ownerTile');
+    if (!discard && owner && document.body.contains(owner)) {
+        $(owner).append($panel);
+    } else {
+        $panel.remove();
+    }
+    activeTextPanel = null;
+}
+
+function positionTextPanel($panel, $tile) {
+    const panel = $panel[0];
+    const tile = $tile[0].getBoundingClientRect();
+    const pw = panel.offsetWidth;
+    const ph = panel.offsetHeight;
+    const margin = 12;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const fits = (left, top) => left >= margin && top >= margin && left + pw <= vw - margin && top + ph <= vh - margin;
+    const noOverlap = (left, top) => left + pw <= tile.left || left >= tile.right || top + ph <= tile.top || top >= tile.bottom;
+    const candidates = [
+        { left: tile.right + margin, top: tile.top },
+        { left: tile.left - pw - margin, top: tile.top },
+        { left: tile.left, top: tile.bottom + margin },
+        { left: tile.left, top: tile.top - ph - margin }
+    ];
+    let pos = candidates.find(c => fits(c.left, c.top) && noOverlap(c.left, c.top));
+    if (!pos) {
+        const below = { left: Math.max(margin, Math.min(tile.left, vw - pw - margin)), top: tile.bottom + margin };
+        const above = { left: Math.max(margin, Math.min(tile.left, vw - pw - margin)), top: tile.top - ph - margin };
+        if (fits(below.left, below.top)) pos = below;
+        else if (fits(above.left, above.top)) pos = above;
+        else pos = { left: margin, top: Math.max(margin, vh - ph - margin) };
+    }
+    $panel.css({ left: `${Math.round(pos.left)}px`, top: `${Math.round(pos.top)}px` });
+}
+
+function scheduleTextPanelHide() {
+    if (!activeTextPanel) return;
+    const panel = activeTextPanel;
+    clearTimeout(panel._hideTimer);
+    panel._hideTimer = setTimeout(() => closeTextPanel(), 5000);
 }
 
 function openTextPanel($tile) {
-    const $panel = $tile.find('.slot-text-panel');
-    if (!$panel.length) return;
-    $('.slot-text-panel').not($panel).removeClass('open');
-    $panel.addClass('open').removeClass('flip-down align-right');
-    let rect = $panel[0].getBoundingClientRect();
-    if (rect.right > window.innerWidth - 8) {
-        $panel.addClass('align-right');
-        rect = $panel[0].getBoundingClientRect();
-    }
-    if (rect.left < 8) {
-        $panel.removeClass('align-right').css('left', '8px');
-        rect = $panel[0].getBoundingClientRect();
-    }
-    if (rect.top < 10) $panel.addClass('flip-down');
-    scheduleTextPanelHide($tile);
+    const panel = $tile.find('.slot-text-panel')[0];
+    if (!panel) return;
+    if (activeTextPanel && activeTextPanel !== panel) closeTextPanel();
+    const $panel = $(panel);
+    $panel.data('ownerTile', $tile[0]);
+    if (panel.parentElement !== document.body) $('body').append($panel);
+    $panel.addClass('open');
+    activeTextPanel = panel;
+    positionTextPanel($panel, $tile);
+    scheduleTextPanelHide();
 }
 
 function bindInlineTextTools($tile, slotId) {
@@ -726,15 +758,15 @@ function bindInlineTextTools($tile, slotId) {
         if (e.type === 'dragstart') e.preventDefault();
         if (e.type === 'mousedown' || e.type === 'touchstart' || e.type === 'pointerdown') {
             lockSlotTileWhileEditing($tile);
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         }
     };
 
     $toggle.off('.inlineText').on('click.inlineText', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        if ($panel.hasClass('open')) {
-            $panel.removeClass('open');
+        if (activeTextPanel === $panel[0]) {
+            closeTextPanel();
             return;
         }
         openTextPanel($tile);
@@ -747,13 +779,13 @@ function bindInlineTextTools($tile, slotId) {
         .on('input.inlineTextInput change.inlineTextInput pointermove.inlineTextInput touchmove.inlineTextInput dragstart.inlineTextInput', function(e) {
             e.stopPropagation();
             if (e.type === 'dragstart') e.preventDefault();
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         });
 
     $panel.find('.slot-text-panel-close').off('.inlineTextClose').on('click.inlineTextClose', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        $panel.removeClass('open');
+        closeTextPanel();
     });
 
     $panel.find('.slot-text-input')
@@ -766,7 +798,7 @@ function bindInlineTextTools($tile, slotId) {
             if (value.trim()) state.slotsConfig[slotId].custom_title = value;
             else delete state.slotsConfig[slotId].custom_title;
             applySlotTitleText(slotId, value);
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         });
 
     $panel.find('.slot-text-color')
@@ -777,7 +809,7 @@ function bindInlineTextTools($tile, slotId) {
             if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
             state.slotsConfig[slotId].text_color = $(this).val();
             applySlotTextStylesLive(slotId, $tile);
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         });
 
     $panel.find('.slot-text-border')
@@ -790,7 +822,7 @@ function bindInlineTextTools($tile, slotId) {
             sc.text_border_color = $(this).val();
             if (!(Number(sc.text_border_width) > 0)) sc.text_border_width = 1.5;
             applySlotTextStylesLive(slotId, $tile);
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         });
 
     $panel.find('.slot-text-border-width')
@@ -804,7 +836,7 @@ function bindInlineTextTools($tile, slotId) {
             sc.text_border_width = width;
             if (width > 0 && !sc.text_border_color) sc.text_border_color = '#000000';
             applySlotTextStylesLive(slotId, $tile);
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         });
 
     $panel.find('.slot-text-size')
@@ -816,7 +848,7 @@ function bindInlineTextTools($tile, slotId) {
             const size = Math.max(9, Math.min(48, parseFloat($(this).val()) || 17));
             state.slotsConfig[slotId].font_size = `${size}px`;
             applySlotTextStylesLive(slotId, $tile);
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         });
 
     $panel.find('.slot-text-style-btn')
@@ -829,7 +861,7 @@ function bindInlineTextTools($tile, slotId) {
             const sc = state.slotsConfig[slotId];
             sc.text_strike = !sc.text_strike;
             applySlotTextStylesLive(slotId, $tile);
-            scheduleTextPanelHide($tile);
+            scheduleTextPanelHide();
         });
 }
 
@@ -1548,18 +1580,6 @@ function updateGlobalStylesFromInputs() {
     renderGrid();
 }
 
-function updateSlotSizeControls() {
-    const state = window.CustomStoreState;
-    const slotId = state.selectedSlotId;
-    if (!slotId) return;
-    const isMobile = state.currentDevice === 'mobile';
-    const target = state.currentTargetView;
-    const gridData = isMobile ? state.gridMobile[target] : state.gridPc[target];
-    const span = (gridData.spans && gridData.spans[slotId]) || { col: 1, row: 1 };
-    $('#unit-slot-col-val').text(span.col || 1);
-    $('#unit-slot-row-val').text(span.row || 1);
-}
-
 // 10. Centered Unit Customization Modal
 function toggleUnitCustomBar(slotId) {
     const state = window.CustomStoreState;
@@ -1576,13 +1596,6 @@ function toggleUnitCustomBar(slotId) {
     $('.custom-viewport-frame .tile').removeClass('slot-selected');
     $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`).addClass('slot-selected');
 
-    const slotConfig = state.slotsConfig[slotId] || {};
-    const $tileLabel = $(`#custom-grid-container .tile[data-slot-id="${slotId}"] .slot-title-text`);
-    const computedSize = $tileLabel.length ? parseFloat(window.getComputedStyle($tileLabel[0]).fontSize) : 17;
-    const fontSize = slotConfig.font_size ? parseFloat(slotConfig.font_size) : (Number.isFinite(computedSize) ? computedSize : 17);
-    $('#unit-text-size').val(Math.round(fontSize));
-    $('#unit-text-size-val').text(`${Math.round(fontSize)}px`);
-    updateSlotSizeControls();
 
     // The picker only selects; pan/fit happens directly on the slot.
     renderBackgroundsPicker();
@@ -2369,41 +2382,6 @@ function bindEvents() {
     $('#global-text-color').on('input change', updateGlobalStylesFromInputs);
     $('#global-font-family').on('change', updateGlobalStylesFromInputs);
 
-    // Slot size (inside the editor; outside it is done with the yellow dots)
-    $('#unit-slot-size-controls').on('click', 'button[data-size-axis]', function() {
-        const state = window.CustomStoreState;
-        const slotId = state.selectedSlotId;
-        if (!slotId) return;
-        const isMobile = state.currentDevice === 'mobile';
-        const target = state.currentTargetView;
-        const gridData = isMobile ? state.gridMobile[target] : state.gridPc[target];
-        if (!gridData.spans) gridData.spans = {};
-        if (!gridData.spans[slotId]) gridData.spans[slotId] = { col: 1, row: 1 };
-        const axis = $(this).data('size-axis');
-        const delta = Number($(this).data('delta')) || 0;
-        const max = axis === 'col' ? (isMobile ? 2 : 4) : 3;
-        const current = Number(gridData.spans[slotId][axis]) || 1;
-        const next = Math.max(1, Math.min(max, current + delta));
-        if (next === current) return;
-        gridData.spans[slotId][axis] = next;
-        const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
-        if (bg) bg[isMobile ? 'autoSpanMobile' : 'autoSpanPc'] = true;
-        updateSlotSizeControls();
-        renderGrid();
-    });
-
-    // Text size (live, no full re-render)
-    $('#unit-text-size').on('input change', function() {
-        const state = window.CustomStoreState;
-        const slotId = state.selectedSlotId;
-        if (!slotId) return;
-        if (!state.slotsConfig[slotId]) state.slotsConfig[slotId] = {};
-        const size = Math.max(9, Math.min(48, parseFloat($(this).val()) || 17));
-        state.slotsConfig[slotId].font_size = `${size}px`;
-        $('#unit-text-size-val').text(`${Math.round(size)}px`);
-        applySlotTextStylesLive(slotId);
-    });
-
     $('#btn-expand-slot-preview').on('click', function() {
         const $card = $('#unit-custom-modal-card');
         const expanded = $card.toggleClass('preview-expanded').hasClass('preview-expanded');
@@ -2415,10 +2393,22 @@ function bindEvents() {
 
     $(document).off('click.slotTextPanels').on('click.slotTextPanels', function(e) {
         if ($(e.target).closest('.slot-text-panel, .slot-text-toggle').length) return;
-        $('.slot-text-panel').removeClass('open');
+        closeTextPanel();
+    });
+
+    $(window).off('scroll.slotTextPanel').on('scroll.slotTextPanel', function() {
+        if (!activeTextPanel) return;
+        const owner = $(activeTextPanel).data('ownerTile');
+        if (owner && document.body.contains(owner)) positionTextPanel($(activeTextPanel), $(owner));
+        else closeTextPanel(true);
     });
 
     $(window).off('resize.slotPreview').on('resize.slotPreview', function() {
+        if (activeTextPanel) {
+            const owner = $(activeTextPanel).data('ownerTile');
+            if (owner && document.body.contains(owner)) positionTextPanel($(activeTextPanel), $(owner));
+            else closeTextPanel(true);
+        }
         if (!slotPreviewSlotId || !$('#unit-custom-modal-backdrop').hasClass('active')) return;
         clearTimeout(window.__slotPreviewResizeTimer);
         window.__slotPreviewResizeTimer = setTimeout(() => renderSlotEditorPreview(slotPreviewSlotId), 150);
