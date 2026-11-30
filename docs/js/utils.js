@@ -46,6 +46,17 @@ window.optBg = function(url, width = 800) {
     return url.slice(0, idx + marker.length) + `f_auto,q_auto:eco,w_${width},c_limit/` + rest;
 };
 
+// Ancho de descarga de un fondo según lo ancho que se ve el slot. Es un
+// escalón fijo (no el ancho real en px) para que Cloudinary genere una sola
+// variante por tamaño de slot en vez de una por cada pixel que se arrastra el
+// asa. Un slot de 1 columna se ve a ~275 px en PC y ~165 px en móvil: 480 px
+// cubre bien ambas pantallas y pesa la mitad que 800 px.
+window.slotBgWidth = function (colSpan, opts) {
+    if (opts && opts.preview) return 1200;
+    const col = Math.max(1, Math.min(4, parseInt(colSpan, 10) || 1));
+    return [480, 720, 960, 1200][col - 1];
+};
+
 // Logo de la tienda: se muestra a ~50 px en el menú del avatar y en la ficha
 // de la tienda, así que no tiene sentido descargar el original. Solo transforma
 // URLs de Cloudinary (`/image/upload/`); las demás se devuelven tal cual.

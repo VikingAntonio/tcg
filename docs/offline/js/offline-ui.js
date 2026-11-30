@@ -547,16 +547,18 @@
     // desde el menú.
     const GAME_BOARD = /(duel|duelmobile|magic|magicMobile)\.html$/.test(location.pathname);
 
-    // La copia offline no escribe en el servidor. Sin conexión, los avisos de
-    // "no se pudo guardar" al abrir una carta son ruido: se silencian.
+    // La copia offline no escribe en el servidor. Cualquier aviso de "no se
+    // pudo guardar" es ruido: el dato y la imagen ya se ven bien en local.
+    // Se silencia siempre en modo offline (no solo sin red), porque el cliente
+    // local también devuelve error de escritura con internet disponible.
     function silenceWriteErrors() {
         if (!window.Swal || window.__offlineSwalPatched) return;
         window.__offlineSwalPatched = true;
         const original = window.Swal.fire.bind(window.Swal);
         window.Swal.fire = function (...args) {
             const opts = args[0];
-            const silenciar = !navigator.onLine && opts && typeof opts === 'object' &&
-                opts.toast && opts.icon === 'error';
+            const silenciar = (window.OFFLINE_MODE || !navigator.onLine) &&
+                opts && typeof opts === 'object' && opts.toast && opts.icon === 'error';
             if (silenciar) return Promise.resolve({ isDismissed: true, isConfirmed: false, dismiss: 'esc' });
             return original(...args);
         };

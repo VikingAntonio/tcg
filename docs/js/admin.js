@@ -5821,10 +5821,15 @@ function renderStoreCustomizationsOnAdmin(data) {
 
         const bgImage = slotConfig.background;
         if (bgImage && bgImage.url) {
+            const bgWidth = window.slotBgWidth ? window.slotBgWidth(span ? (span.col || span.colSpan || 1) : 1) : 800;
+            const bgSrc = (window.optBg || window.optImg)(bgImage.url, bgWidth);
+            const bgBlur = (Number(bgImage.zoom) || 1) < 1
+                ? `<img class="tile-bg-blur" src="${bgSrc}" alt="" loading="lazy" decoding="async" aria-hidden="true" style="position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;filter:blur(18px) brightness(0.6);transform:scale(1.05);pointer-events:none;">`
+                : '';
             $(this).prepend(`
                 <div class="tile-bg-layer" style="position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none;">
-                    <img class="tile-bg-blur" src="${(window.optBg||window.optImg)(bgImage.url, 800)}" alt="" loading="lazy" decoding="async" aria-hidden="true" style="position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;filter:blur(18px) brightness(0.6);transform:scale(1.05);pointer-events:none;">
-                    <img class="tile-bg-img" src="${(window.optBg||window.optImg)(bgImage.url, 800)}" alt="" loading="lazy" decoding="async" style="position:absolute;left:0;top:0;max-width:none;max-height:none;opacity:0;transition:opacity .18s ease;pointer-events:none;">
+                    ${bgBlur}
+                    <img class="tile-bg-img" src="${bgSrc}" alt="" loading="lazy" decoding="async" style="position:absolute;left:0;top:0;max-width:none;max-height:none;opacity:0;transition:opacity .18s ease;pointer-events:none;">
                 </div>
             `);
             const layerEl = $(this).find('.tile-bg-layer')[0];

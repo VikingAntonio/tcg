@@ -484,7 +484,10 @@ function renderGrid() {
             </div>
         `);
 
-        if (slotBg) renderSlotBackground($slot.find('.slot-bg-layer'), slotBg, slotId);
+        if (slotBg) {
+            const bgWidth = window.slotBgWidth ? window.slotBgWidth(safeColSpan) : 800;
+            renderSlotBackground($slot.find('.slot-bg-layer'), slotBg, slotId, bgWidth);
+        }
         renderSlotStickers($slot.find('.slot-stickers-layer'), slotConfig.stickers || [], slotId);
         bindInlineTextTools($slot, slotId);
         $grid.append($slot);
@@ -561,7 +564,7 @@ function renderSlotEditorPreview(slotId) {
     if ($bgLayer.length) {
         $bgLayer.empty();
         if (sc.background && sc.background.url) {
-            renderSlotBackground($bgLayer, sc.background, slotId, 1400);
+            renderSlotBackground($bgLayer, sc.background, slotId, window.slotBgWidth ? window.slotBgWidth(0, { preview: true }) : 1200);
         }
     }
 
@@ -609,6 +612,7 @@ function clampPct(value) {
 function applyEditorSlotBgGeometry($layer, $img, bg) {
     if (!$layer || !$layer.length || !$img || !$img.length) return;
     window.applySlotBgGeometry($layer[0], $img[0], bg);
+    ensureSlotBgBlur($layer, $img, bg);
 }
 
 function observeEditorSlotBgLayer($layer, slotId) {
@@ -857,7 +861,7 @@ function updateSlotSpanLive(slotId, axis, value) {
         if ($bgLayer.length) {
             $bgLayer.empty();
             if (sc.background && sc.background.url) {
-                renderSlotBackground($bgLayer, sc.background, slotId, Math.max(600, Math.round(fit.w * 2)));
+                renderSlotBackground($bgLayer, sc.background, slotId, window.slotBgWidth ? window.slotBgWidth(0, { preview: true }) : 1200);
             }
         }
         const $stkLayer = $previewTile.find('.slot-stickers-layer');
@@ -1041,12 +1045,19 @@ function renderSlotBackground($layer, bg, slotId, width = 800) {
     if (!$layer || !$layer.length || !bg || !bg.url) return;
 
     const src = (window.optBg || window.optImg)(bg.url, width);
-    const $blur = $('<img class="slot-bg-blur" alt="" draggable="false" aria-hidden="true">')
-        .attr('src', src);
-    const $img = $('<img class="slot-bg-img" alt="" draggable="false">')
+    // El relleno difuminado solo se ve cuando el zoom deja huecos alrededor de
+    // la imagen. Con zoom >= 1 la imagen cubre el slot y ese relleno queda
+    // oculto: no se crea para no duplicar la decodificacion de cada fondo.
+    const needsBlur = (Number(bg.zoom) || 1) < 1;
+    if (needsBlur) {
+        $layer.append(
+            $('<img class="slot-bg-blur" alt="" draggable="false" aria-hidden="true" loading="lazy" decoding="async">').attr('src', src)
+        );
+    }
+    const $img = $('<img class="slot-bg-img" alt="" draggable="false" loading="lazy" decoding="async">')
         .attr('src', src);
 
-    $layer.append($blur).append($img);
+    $layer.append($img);
 
     const apply = () => applyEditorSlotBgGeometry($layer, $img, bg);
     apply();
@@ -1059,6 +1070,19 @@ function renderSlotBackground($layer, bg, slotId, width = 800) {
     observeEditorSlotBgLayer($layer, slotId);
     bindBackgroundPan($layer, $img, slotId);
     bindBackgroundResizeHandles($layer.closest('.tile'), slotId);
+}
+
+// Crea el relleno difuminado solo si el usuario baja el zoom por debajo de 1.
+// Se reutiliza el mismo `src` que la imagen principal, asi que no hay una
+// segunda descarga.
+function ensureSlotBgBlur($layer, $img, bg) {
+    if (!bg || (Number(bg.zoom) || 1) >= 1) return;
+    if ($layer.children('.slot-bg-blur').length) return;
+    const src = $img.attr('src');
+    if (!src) return;
+    $img.before(
+        $('<img class="slot-bg-blur" alt="" draggable="false" aria-hidden="true" loading="lazy" decoding="async">').attr('src', src)
+    );
 }
 
 // Arrastra el fondo dentro del slot seleccionado. Solo se mueve el eje que
@@ -2024,7 +2048,10 @@ function loadImageSize(url) {
         const img = new Image();
         img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
         img.onerror = () => resolve(null);
-        img.src = url;
+        // Solo se necesitan las proporciones: pedir una miniatura de 64 px
+        // evita descargar el fondo original (que puede pesar varios MB) cada
+        // vez que se aplica o se reajusta un slot.
+        img.src = (window.optBg || window.optImg)(url, 64);
     });
 }
 

@@ -1061,6 +1061,11 @@ async function openCardModal($slot) {
 
         // Setup real-time listeners for owner
         $('.wishlist-edit-input, #owner-card-obtained, #owner-card-3d').off('change').on('change', async function() {
+            // La copia sin conexión es de solo lectura: el cliente local
+            // responde OFFLINE_READONLY y saldría un toast de error cada vez
+            // que se abre una carta (el `val()` del mask dispara change).
+            if (window.OFFLINE_MODE) return;
+
             const updName = $('#owner-card-name').val();
             const updRarity = $('#owner-card-rarity').val();
             const updQty = parseInt($('#owner-card-quantity').val()) || 1;
@@ -5980,10 +5985,15 @@ function renderStoreCustomizationsOnPublic(data) {
 
         const bgImage = slotConfig.background;
         if (bgImage && bgImage.url) {
+            const bgWidth = window.slotBgWidth ? window.slotBgWidth(span ? (span.col || span.colSpan || 1) : 1) : 800;
+            const bgSrc = (window.optBg || window.optImg)(bgImage.url, bgWidth);
+            const bgBlur = (Number(bgImage.zoom) || 1) < 1
+                ? `<img class="slot-bg-blur-public" src="${bgSrc}" alt="" loading="lazy" decoding="async" aria-hidden="true" style="position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;filter:blur(18px) brightness(0.6);transform:scale(1.05);pointer-events:none;">`
+                : '';
             $(this).prepend(`
                 <div class="slot-bg-layer-public" style="position:absolute;inset:0;overflow:hidden;z-index:0;pointer-events:none;">
-                    <img class="slot-bg-blur-public" src="${(window.optBg||window.optImg)(bgImage.url, 800)}" alt="" loading="lazy" decoding="async" aria-hidden="true" style="position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;filter:blur(18px) brightness(0.6);transform:scale(1.05);pointer-events:none;">
-                    <img class="slot-bg-img-public" src="${(window.optBg||window.optImg)(bgImage.url, 800)}" alt="" loading="lazy" decoding="async" style="position:absolute;left:0;top:0;max-width:none;max-height:none;opacity:0;transition:opacity .18s ease;pointer-events:none;">
+                    ${bgBlur}
+                    <img class="slot-bg-img-public" src="${bgSrc}" alt="" loading="lazy" decoding="async" style="position:absolute;left:0;top:0;max-width:none;max-height:none;opacity:0;transition:opacity .18s ease;pointer-events:none;">
                 </div>
             `);
             const layerEl = $(this).find('.slot-bg-layer-public')[0];
