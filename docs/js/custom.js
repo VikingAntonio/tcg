@@ -392,6 +392,7 @@ function renderGrid() {
 
                 <!-- Background image layer (behind stickers and text) -->
                 <div class="slot-bg-layer"></div>
+                ${slotBg ? '<button class="slot-bg-tool slot-bg-fit-toggle" type="button" title="Llenar el slot"><i class="fas fa-expand"></i></button><button class="slot-bg-tool slot-bg-remove" type="button" title="Quitar fondo" aria-label="Quitar fondo"><i class="fas fa-times"></i></button>' : ''}
 
                 <!-- Stickers Layer (Behind text, z-index: 10) -->
                 <div class="slot-stickers-layer" id="stickers-layer-${slotId}"></div>
@@ -422,18 +423,13 @@ function renderGrid() {
     });
 
     bindSlotInteractions();
-    refreshSlotBgEditor();
 }
 
-// 4.5 Render the slot background (image always covers the slot; the owner pans/zooms it)
-let bgEditorDismissed = false;
-
+// 4.5 Render the slot background.
+// Por defecto se ve el diseno completo (contain). Si el slot y la imagen tienen
+// orientaciones opuestas, la imagen llena el slot y se arrastra para encuadrar.
 function clampPct(value) {
     return Math.max(0, Math.min(100, Math.round(value)));
-}
-
-function editorSlotBgGeometry(layerEl, imgEl, zoom) {
-    return window.computeSlotBgGeometry(layerEl, imgEl, zoom);
 }
 
 function applyEditorSlotBgGeometry($layer, $img, bg) {
@@ -449,15 +445,27 @@ function observeEditorSlotBgLayer($layer, slotId) {
     });
 }
 
+function updateSlotBgToggle($tile, mode) {
+    const $btn = $tile.find('.slot-bg-fit-toggle');
+    if (!$btn.length) return;
+    const isCover = mode === 'cover';
+    $btn.attr('title', isCover ? 'Ver la imagen completa' : 'Llenar el slot');
+    $btn.find('i').attr('class', isCover ? 'fas fa-compress' : 'fas fa-expand');
+}
+
 function renderSlotBackground($layer, bg, slotId) {
     if (!$layer || !$layer.length || !bg || !bg.url) return;
 
+    const src = (window.optBg || window.optImg)(bg.url, 800);
+    const $blur = $('<img class="slot-bg-blur" alt="" draggable="false" aria-hidden="true">')
+        .attr('src', src);
     const $img = $('<img class="slot-bg-img" alt="" draggable="false">')
-        .attr('src', (window.optBg||window.optImg)(bg.url, 800));
+        .attr('src', src);
 
-    $layer.append($img);
+    $layer.append($blur).append($img);
 
-    const apply = () => applyEditorSlotBgGeometry($layer, $img, bg);
+    const syncToggle = () => updateSlotBgToggle($layer.closest('.tile'), $layer[0]._bgMode);
+    const apply = () => { applyEditorSlotBgGeometry($layer, $img, bg); syncToggle(); };
     apply();
     if ($img[0].complete) {
         apply();
@@ -469,7 +477,8 @@ function renderSlotBackground($layer, bg, slotId) {
     bindBackgroundPan($layer, $img, slotId);
 }
 
-// Drag the background inside the selected slot to choose which part is visible.
+// Arrastra el fondo dentro del slot seleccionado. Solo se mueve el eje que
+// sobra (slot vertical + imagen horizontal, o al reves).
 function bindBackgroundPan($layer, $img, slotId) {
     $layer.off('.bgpan');
 
@@ -480,23 +489,20 @@ function bindBackgroundPan($layer, $img, slotId) {
         if (!sc || !sc.background) return;
         if (e.type === 'mousedown' && e.which && e.which !== 1) return;
 
-        e.preventDefault();
-        e.stopPropagation();
-
         const layerEl = $layer[0];
         const touch = e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches[0] : null;
         if (e.type === 'touchstart' && !touch) return;
 
+        const g = window.computeSlotBgGeometry(layerEl, $img[0], sc.background);
+        if (g.ox <= 0.5 && g.oy <= 0.5) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
         const startClientX = touch ? touch.clientX : e.clientX;
         const startClientY = touch ? touch.clientY : e.clientY;
-        const startX = clampPct(Number.isFinite(Number(sc.background.x)) ? Number(sc.background.x) : 50);
-        const startY = clampPct(Number.isFinite(Number(sc.background.y)) ? Number(sc.background.y) : 50);
-
-        const g = editorSlotBgGeometry(layerEl, $img[0], sc.background.zoom);
-        const overflowX = Math.max(0, g.dw - g.sw);
-        const overflowY = Math.max(0, g.dh - g.sh);
-        const startLeft = -overflowX * (startX / 100);
-        const startTop = -overflowY * (startY / 100);
+        const startLeft = g.left;
+        const startTop = g.top;
 
         $layer.addClass('dragging');
 
@@ -506,14 +512,13 @@ function bindBackgroundPan($layer, $img, slotId) {
             const dx = point.clientX - startClientX;
             const dy = point.clientY - startClientY;
 
-            // Drag the image itself: moving right reveals the left part of the picture.
-            if (overflowX > 0) {
-                const left = Math.max(-overflowX, Math.min(0, startLeft + dx));
-                sc.background.x = clampPct((-left / overflowX) * 100);
+            if (g.ox > 0.5) {
+                const left = Math.max(-g.ox, Math.min(0, startLeft + dx));
+                sc.background.x = clampPct((-left / g.ox) * 100);
             }
-            if (overflowY > 0) {
-                const top = Math.max(-overflowY, Math.min(0, startTop + dy));
-                sc.background.y = clampPct((-top / overflowY) * 100);
+            if (g.oy > 0.5) {
+                const top = Math.max(-g.oy, Math.min(0, startTop + dy));
+                sc.background.y = clampPct((-top / g.oy) * 100);
             }
 
             applyEditorSlotBgGeometry($layer, $img, sc.background);
@@ -527,100 +532,6 @@ function bindBackgroundPan($layer, $img, slotId) {
         $(document).on('mousemove.bgpanmove touchmove.bgpanmove', onMove);
         $(document).on('mouseup.bgpanmove touchend.bgpanmove touchcancel.bgpanmove', onUp);
     });
-}
-
-// 4.6 Floating editor for the selected slot background.
-// The picker popup only chooses the image; moving/zooming happens here, over the slot.
-function getSelectedSlotBg() {
-    const state = window.CustomStoreState;
-    const slotId = state.selectedSlotId;
-    if (!slotId) return null;
-    const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
-    return (bg && bg.url) ? { slotId, bg } : null;
-}
-
-function selectedSlotBgEls(slotId) {
-    const $tile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
-    return { $layer: $tile.find('.slot-bg-layer'), $img: $tile.find('.slot-bg-img') };
-}
-
-function refreshSlotBgEditor() {
-    const $editor = $('#slot-bg-editor');
-    const found = getSelectedSlotBg();
-    const modalOpen = $('#unit-custom-modal-backdrop').hasClass('active');
-
-    if (!found || modalOpen || bgEditorDismissed) {
-        $editor.attr('hidden', true);
-        return;
-    }
-
-    const zoom = Math.max(1, Number(found.bg.zoom) || 1);
-    $('#slot-bg-editor-zoom').val(zoom);
-    $('#slot-bg-editor-zoom-val').text(`${Math.round(zoom * 100)}%`);
-    $('#slot-bg-editor-hint').text(found.bg.name
-        ? `Arrastra "${found.bg.name}" sobre el slot para encuadrarlo y usa el zoom para acercarlo.`
-        : 'Arrastra el fondo sobre el slot para encuadrarlo y usa el zoom para acercarlo.');
-    $editor.removeAttr('hidden');
-}
-
-function applySelectedBgChange() {
-    const found = getSelectedSlotBg();
-    if (!found) return;
-    const { $layer, $img } = selectedSlotBgEls(found.slotId);
-    if ($layer.length && $img.length) applyEditorSlotBgGeometry($layer, $img, found.bg);
-}
-
-function initSlotBgEditor() {
-    const $editor = $('#slot-bg-editor');
-    if (!$editor.length) return;
-
-    $('#slot-bg-editor-zoom').on('input change', function() {
-        const found = getSelectedSlotBg();
-        if (!found) return;
-        found.bg.zoom = Math.max(1, parseFloat($(this).val()) || 1);
-        $('#slot-bg-editor-zoom-val').text(`${Math.round(found.bg.zoom * 100)}%`);
-        applySelectedBgChange();
-    });
-
-    $('#btn-slot-bg-center').on('click', function() {
-        const found = getSelectedSlotBg();
-        if (!found) return;
-        found.bg.x = 50;
-        found.bg.y = 50;
-        applySelectedBgChange();
-    });
-
-    $('#btn-slot-bg-fit').on('click', function() {
-        const found = getSelectedSlotBg();
-        if (!found) return;
-        found.bg.zoom = 1;
-        found.bg.x = 50;
-        found.bg.y = 50;
-        $('#slot-bg-editor-zoom').val(1);
-        $('#slot-bg-editor-zoom-val').text('100%');
-        applySelectedBgChange();
-    });
-
-    $('#btn-slot-bg-remove').on('click', function() {
-        const found = getSelectedSlotBg();
-        if (!found) return;
-        delete window.CustomStoreState.slotsConfig[found.slotId].background;
-        bgEditorDismissed = true;
-        renderBackgroundsPicker();
-        renderGrid();
-    });
-
-    $('#btn-close-slot-bg-editor').on('click', function() {
-        bgEditorDismissed = true;
-        $editor.attr('hidden', true);
-    });
-
-    // Keep the editor in sync when the unit modal opens/closes from any path.
-    const backdrop = document.getElementById('unit-custom-modal-backdrop');
-    if (backdrop && typeof MutationObserver !== 'undefined') {
-        new MutationObserver(() => refreshSlotBgEditor())
-            .observe(backdrop, { attributes: true, attributeFilter: ['class'] });
-    }
 }
 
 // 5. Render Stickers in Slot with In-Slot Handles & Responsive Scaling
@@ -672,7 +583,7 @@ function bindSlotInteractions() {
     // Real-Time Drag-and-Drop:
     // Slots reorder dynamically in real time without empty spaces or holes, preserving rectangular grid
     $slots.off('dragstart dragend dragover dragleave drop').on('dragstart', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer').length > 0) {
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool').length > 0) {
             e.preventDefault();
             return false;
         }
@@ -727,7 +638,7 @@ function bindSlotInteractions() {
 
     // Clicking slot selects it (showing 8 dots + 'Personalizar' button)
     $slots.off('click').on('click', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .slot-bg-layer, .slot-bg-tool').length > 0) return;
         // Ignore the synthetic click that mobile browsers fire right after a long-press drag.
         if (window.__suppressSlotClickUntil && Date.now() < window.__suppressSlotClickUntil) return;
 
@@ -741,11 +652,45 @@ function bindSlotInteractions() {
 
         window.CustomStoreState.selectedSlotId = slotId;
         window.CustomStoreState.activeStickerIdx = null;
-        bgEditorDismissed = false;
         $('.custom-viewport-frame .tile').removeClass('slot-selected');
         $(this).addClass('slot-selected');
-        refreshSlotBgEditor();
     });
+
+    // Herramientas del fondo, sobre el propio slot (solo visibles al seleccionarlo)
+    $container.find('.slot-bg-tool')
+        .off('mousedown touchstart pointerdown')
+        .on('mousedown touchstart pointerdown', function(e) {
+            e.stopPropagation();
+        });
+
+    $container.find('.slot-bg-remove')
+        .off('click')
+        .on('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const slotId = $(this).closest('.tile').data('slot-id');
+            const state = window.CustomStoreState;
+            if (state.slotsConfig[slotId]) delete state.slotsConfig[slotId].background;
+            renderBackgroundsPicker();
+            renderGrid();
+        });
+
+    $container.find('.slot-bg-fit-toggle')
+        .off('click')
+        .on('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            const $tile = $(this).closest('.tile');
+            const slotId = $tile.data('slot-id');
+            const bg = window.CustomStoreState.slotsConfig[slotId]?.background;
+            if (!bg) return;
+            const $layer = $tile.find('.slot-bg-layer');
+            const $img = $tile.find('.slot-bg-img');
+            const current = ($layer[0] && $layer[0]._bgMode) || (bg.fill ? 'cover' : 'contain');
+            bg.fill = current !== 'cover';
+            applyEditorSlotBgGeometry($layer, $img, bg);
+            updateSlotBgToggle($tile, $layer[0] ? $layer[0]._bgMode : bg.fill ? 'cover' : 'contain');
+        });
 
     bindTouchLongPressReorder();
     bind8ResizeDots();
@@ -789,7 +734,7 @@ function bindTouchLongPressReorder() {
     }
 
     $slots.on('touchstart.customdrag', function(e) {
-        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer').length > 0) return;
+        if ($(e.target).closest('.slot-resize-dot, .sticker-item, .btn-floating-customize, .slot-bg-layer, .slot-bg-tool').length > 0) return;
         if (e.originalEvent.touches.length !== 1) return;
 
         $dragEl = $(this);
@@ -1170,7 +1115,6 @@ function toggleUnitCustomBar(slotId) {
     }
 
     state.selectedSlotId = slotId;
-    bgEditorDismissed = false;
     $('.custom-viewport-frame .tile').removeClass('slot-selected');
     $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`).addClass('slot-selected');
 
@@ -1208,9 +1152,8 @@ function toggleUnitCustomBar(slotId) {
     $('#unit-text-border-width').val(borderWidth);
     $('#unit-text-border-width-val').text(`${borderWidth}px`);
 
-    // The picker only selects; the floating editor handles pan/zoom over the slot.
+    // The picker only selects; pan/fit happens directly on the slot.
     renderBackgroundsPicker();
-    $('#slot-bg-editor').attr('hidden', true);
 
     $backdrop.addClass('active');
 }
@@ -1511,14 +1454,12 @@ function addBackgroundToCurrentSlot(bgTemplate) {
         name: bgTemplate.name,
         url: bgTemplate.url,
         x: 50,
-        y: 50,
-        zoom: 1
+        y: 50
     };
 
     renderGrid();
 
-    // Close the modal so the user can drag/zoom the background directly on the slot.
-    bgEditorDismissed = false;
+    // Cierra el modal: el fondo ya se ve ajustado y se puede arrastrar en el slot.
     $('#unit-custom-modal-backdrop').removeClass('active');
 }
 
@@ -2026,5 +1967,4 @@ function bindEvents() {
     $('#btn-save-all').on('click', saveCustomizationsToSupabase);
     $('#btn-reset-all').on('click', resetAllCustomizations);
 
-    initSlotBgEditor();
 }

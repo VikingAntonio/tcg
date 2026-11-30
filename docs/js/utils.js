@@ -54,35 +54,62 @@ window.storeLogoUrl = function (url, width = 200) {
     return window.optImg ? window.optImg(url, width) : url;
 };
 
-// Fondos de slots: geometría "cover" en píxeles, compartida por el editor
-// (custom.html), el panel (admin.html) y la tienda pública (public.html).
-// Garantiza que la imagen SIEMPRE llene el slot completo y permite arrastrarla
-// 1:1 con el puntero. `bg.x`/`bg.y` son porcentajes 0-100 (0 = borde izquierdo
-// /superior visible, 100 = borde derecho/inferior) y `bg.zoom` >= 1.
-window.computeSlotBgGeometry = function (layerEl, imgEl, zoom) {
+// Fondos de slots: geometría compartida por el editor (custom.html), el panel
+// (admin.html) y la tienda pública (public.html).
+// Por defecto el diseño completo se ve dentro del slot (contain). Solo cuando
+// el slot y la imagen tienen orientaciones opuestas (slot vertical + imagen
+// horizontal, o al revés) la imagen llena el slot (cover) y se puede arrastrar
+// por el eje que sobra para elegir la parte visible.
+// `bg.x`/`bg.y` son porcentajes 0-100 (0 = borde izquierdo/superior visible).
+window.computeSlotBgGeometry = function (layerEl, imgEl, bg) {
     const sw = Math.max(1, layerEl.clientWidth);
     const sh = Math.max(1, layerEl.clientHeight);
     const nw = imgEl.naturalWidth || sw;
     const nh = imgEl.naturalHeight || sh;
-    const z = Math.max(1, Number(zoom) || 1);
-    const cover = Math.max(sw / nw, sh / nh);
-    return { sw, sh, dw: nw * cover * z, dh: nh * cover * z };
+
+    const slotAspect = sw / sh;
+    const imgAspect = nw / nh;
+    const slotVertical = slotAspect < 0.9;
+    const slotHorizontal = slotAspect > 1.1;
+    const imgVertical = imgAspect < 0.9;
+    const imgHorizontal = imgAspect > 1.1;
+    const autoCross = (slotVertical && imgHorizontal) || (slotHorizontal && imgVertical);
+    // `bg.fill` permite al usuario forzar "llenar" o "ver completa" con un toque.
+    const cross = (bg && typeof bg.fill === 'boolean') ? bg.fill : autoCross;
+
+    const mode = cross ? 'cover' : 'contain';
+    const scale = cross
+        ? Math.max(sw / nw, sh / nh)
+        : Math.min(sw / nw, sh / nh);
+    const dw = nw * scale;
+    const dh = nh * scale;
+    const ox = Math.max(0, dw - sw);
+    const oy = Math.max(0, dh - sh);
+
+    const clampPct = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+    const x = clampPct(bg && bg.x !== undefined ? bg.x : 50);
+    const y = clampPct(bg && bg.y !== undefined ? bg.y : 50);
+
+    const left = ox > 0.5 ? -ox * (x / 100) : (sw - dw) / 2;
+    const top = oy > 0.5 ? -oy * (y / 100) : (sh - dh) / 2;
+
+    return { mode, sw, sh, dw, dh, ox, oy, left, top, x, y };
 };
 
 window.applySlotBgGeometry = function (layerEl, imgEl, bg) {
     if (!layerEl || !imgEl || !bg) return;
-    const g = window.computeSlotBgGeometry(layerEl, imgEl, bg.zoom);
-    const clampPct = v => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
-    const x = clampPct(Number.isFinite(Number(bg.x)) ? Number(bg.x) : 50);
-    const y = clampPct(Number.isFinite(Number(bg.y)) ? Number(bg.y) : 50);
-    const ox = Math.max(0, g.dw - g.sw);
-    const oy = Math.max(0, g.dh - g.sh);
+    const g = window.computeSlotBgGeometry(layerEl, imgEl, bg);
     imgEl.style.width = `${g.dw}px`;
     imgEl.style.height = `${g.dh}px`;
-    imgEl.style.left = `${-ox * (x / 100)}px`;
-    imgEl.style.top = `${-oy * (y / 100)}px`;
-    layerEl._bgOverflowX = ox;
-    layerEl._bgOverflowY = oy;
+    imgEl.style.left = `${g.left}px`;
+    imgEl.style.top = `${g.top}px`;
+    imgEl.style.opacity = imgEl.naturalWidth ? '1' : '0';
+    layerEl._bgOverflowX = g.ox;
+    layerEl._bgOverflowY = g.oy;
+    layerEl._bgMode = g.mode;
+    layerEl.classList.toggle('slot-bg-cover', g.mode === 'cover');
+    layerEl.classList.toggle('slot-bg-contain', g.mode === 'contain');
+    layerEl.classList.toggle('slot-bg-draggable', g.ox > 0.5 || g.oy > 0.5);
 };
 
 // Re-aplica la geometría cuando cambia el tamaño del slot (resize de ventana,
