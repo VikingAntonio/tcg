@@ -595,6 +595,12 @@
             '/offline/img/cosmoV2.png',
             '/offline/img/duelTerminal.png',
             '/offline/img/mascaraPB.png',
+            // El CSS del duelo pide estos dorsos con ruta de raíz
+            // (`../img/...` desde /css/duel.css), así que la copia sin
+            // conexión también debe tenerlos en /img/.
+            '/img/bocabajo.jpg',
+            '/img/pokeBocaAbajo.jpg',
+            '/img/tablero_poke.jpg',
             '/offline/images/guiaPoke.png',
             '/offline/images/guiaYugi.png',
             '/offline/images/CardPokemonMask.png',
@@ -746,21 +752,13 @@
         tables.investment_categories = categories;
         tables.investment_cards = investmentCards;
 
-        // Álbumes (carpetas): portada, páginas y las cartas de cada slot.
-        let albums = [];
-        let albumPages = [];
-        let albumSlots = [];
-        try {
-            onProgress({ phase: 'data', message: 'Descargando álbumes…' });
-            albums = await fetchAll('albums', `select=*&user_id=eq.${ownerId}&order=position.asc,id.asc`);
-            albumPages = await fetchByIn('pages', 'album_id', albums.map(a => a.id));
-            albumSlots = await fetchByIn('card_slots', 'page_id', albumPages.map(p => p.id));
-        } catch (e) {
-            console.warn('Álbumes no disponibles para la copia:', e && e.message);
-        }
-        tables.albums = albums;
-        tables.pages = albumPages;
-        tables.card_slots = albumSlots;
+        // Álbumes (carpetas): el inicio sin conexión ya no muestra ese acceso,
+        // así que no se descargan (ahorra espacio y ancho de banda).
+        const albums = [];
+        const albumSlots = [];
+        tables.albums = [];
+        tables.pages = [];
+        tables.card_slots = [];
 
         // Wanted (lista de deseos), todas las listas del dueño.
         let wishlist = [];

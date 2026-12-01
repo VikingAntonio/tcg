@@ -3165,6 +3165,19 @@ function renderAccessoriesGrid(accessories) {
         `);
         $grid.append($noneItem);
 
+        $noneItem.on('click', function() {
+            if (key === 'sleeves') window.selectedSleeves = null;
+            else if (key === 'deckbox') window.selectedDeckbox = null;
+            else if (key === 'coin') window.selectedCoin = null;
+            else if (key === 'dice') window.selectedDice = null;
+            else if (key === 'mats') window.selectedMats = null;
+            else if (key === 'counters') window.selectedCounters = [];
+            $grid.find('.accessory-item').removeClass('selected');
+            $noneItem.addClass('selected');
+            $(nameId).text('Ninguno');
+            $previewBox.html('<span class="acc-preview-none">Ninguno</span>');
+        });
+
         // Render DB options with paid / unlocked / plan states
         filtered.forEach(acc => {
             const isSelected = (key === 'counters')
@@ -3304,18 +3317,21 @@ function renderAccessoriesGrid(accessories) {
                 }
 
                 let previewCounterVal = val;
+                let previewName = acc.name || 'Ninguno';
                 if (key === 'counters') {
                     previewCounterVal = (Array.isArray(window.selectedCounters) && window.selectedCounters.length > 0)
                         ? window.selectedCounters[0] : null;
+                    const primary = previewCounterVal ? filtered.find(a => a.image_url === previewCounterVal) : null;
                     const cCount = (Array.isArray(window.selectedCounters) ? window.selectedCounters.length : 0);
-                    $(nameId).text(previewCounterVal ? (acc.name + (cCount > 1 ? ` (+${cCount - 1})` : '')) : 'Ninguno');
+                    previewName = previewCounterVal ? ((primary && primary.name) || acc.name || 'Contador') : 'Ninguno';
+                    $(nameId).text(previewCounterVal ? (previewName + (cCount > 1 ? ` (+${cCount - 1})` : '')) : 'Ninguno');
                 } else {
                     $(nameId).text(acc.name || 'Ninguno');
                 }
 
                 if (previewCounterVal) {
                     const disp = getAccessoryDisplayUrl(previewCounterVal);
-                    $previewBox.html(`<img src="${disp}" alt="${acc.name}" onerror="this.src='https://via.placeholder.com/150?text=Error'">`);
+                    $previewBox.html(`<img src="${disp}" alt="${previewName}" onerror="this.src='https://via.placeholder.com/150?text=Error'">`);
                 } else {
                     $previewBox.html(`<span class="acc-preview-none">Ninguno</span>`);
                 }
@@ -3345,88 +3361,6 @@ $(document).on('click', '.accessory-zoom-btn', function(e) {
             image: 'custom-swal-zoom-image'
         }
     });
-});
-
-// Add the click handler on accessory items
-$(document).on('click', '.accessory-item', function() {
-    const $item = $(this);
-    const val = $item.attr('data-value') || null;
-    const isSleeves = $item.hasClass('type-sleeves');
-    const isDeckbox = $item.hasClass('type-deckbox');
-    const isCoin = $item.hasClass('type-coin');
-    const isDice = $item.hasClass('type-dice');
-    const isCounters = $item.hasClass('type-counters');
-    const isMats = $item.hasClass('type-mats');
-
-    if (isSleeves) {
-        window.selectedSleeves = val;
-    } else if (isDeckbox) {
-        window.selectedDeckbox = val;
-    } else if (isCoin) {
-        window.selectedCoin = val;
-    } else if (isDice) {
-        window.selectedDice = val;
-    } else if (isCounters) {
-        if (!val) {
-            window.selectedCounters = [];
-            $item.siblings().removeClass('selected');
-            $item.addClass('selected');
-        } else {
-            if (!Array.isArray(window.selectedCounters)) window.selectedCounters = [];
-            $item.siblings('.none-option').removeClass('selected');
-            const exIdx = window.selectedCounters.indexOf(val);
-            if (exIdx > -1) {
-                window.selectedCounters.splice(exIdx, 1);
-                $item.removeClass('selected');
-            } else {
-                if (window.selectedCounters.length >= 3) {
-                    const removed = window.selectedCounters.shift();
-                    $(`.accessory-item.type-counters[data-value="${CSS.escape(removed)}"]`).removeClass('selected');
-                }
-                window.selectedCounters.push(val);
-                $item.addClass('selected');
-            }
-            if (window.selectedCounters.length === 0) {
-                $item.siblings('.none-option').addClass('selected');
-            }
-        }
-    } else if (isMats) {
-        window.selectedMats = val;
-    }
-
-    if (!isCounters) {
-        // Toggle active state in the grid
-        $item.siblings().removeClass('selected');
-        $item.addClass('selected');
-    }
-
-    // Update name label & preview box
-    let headerName = $item.attr('title') || 'Ninguno';
-    let key = '';
-    if (isSleeves) key = 'sleeves';
-    else if (isDeckbox) key = 'deckbox';
-    else if (isCoin) key = 'coin';
-    else if (isDice) key = 'dice';
-    else if (isCounters) {
-        key = 'counters';
-        const cCount = (Array.isArray(window.selectedCounters) ? window.selectedCounters.length : 0);
-        if (cCount > 1) {
-            headerName += ` (+${cCount - 1})`;
-        }
-    }
-    else if (isMats) key = 'mats';
-
-    $(`#selected-${key}-name`).text(headerName);
-    const $previewBox = $(`#preview-box-${key}`);
-    const previewVal = isCounters
-        ? (Array.isArray(window.selectedCounters) && window.selectedCounters.length > 0 ? window.selectedCounters[0] : null)
-        : val;
-    if (previewVal) {
-        const disp = getAccessoryDisplayUrl(previewVal);
-        $previewBox.html(`<img src="${disp}" alt="${headerName}" onerror="this.src='https://via.placeholder.com/150?text=Error'">`);
-    } else {
-        $previewBox.html(`<span class="acc-preview-none">Ninguno</span>`);
-    }
 });
 
 async function deleteDeck(id) {
@@ -5807,10 +5741,12 @@ function renderStoreCustomizationsOnAdmin(data) {
 
         // Spans (supporting both col/row and colSpan/rowSpan)
         const span = adminGrid.spans && adminGrid.spans[tileId];
+        let bgColSpan = 1;
         if (span) {
             const maxCols = isMobile ? 2 : 4;
             const col = Math.min(span.col || span.colSpan || 1, maxCols);
             const row = span.row || span.rowSpan || 1;
+            bgColSpan = col;
             this.style.setProperty('grid-column', `span ${col}`, 'important');
             this.style.setProperty('grid-row', `span ${row}`, 'important');
         }
@@ -5821,7 +5757,7 @@ function renderStoreCustomizationsOnAdmin(data) {
 
         const bgImage = slotConfig.background;
         if (bgImage && bgImage.url) {
-            const bgWidth = window.slotBgWidth ? window.slotBgWidth(span ? (span.col || span.colSpan || 1) : 1) : 800;
+            const bgWidth = window.slotBgWidth ? window.slotBgWidth(bgColSpan) : 800;
             const bgSrc = (window.optBg || window.optImg)(bgImage.url, bgWidth);
             const bgBlur = (Number(bgImage.zoom) || 1) < 1
                 ? `<img class="tile-bg-blur" src="${bgSrc}" alt="" loading="lazy" decoding="async" aria-hidden="true" style="position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;filter:blur(18px) brightness(0.6);transform:scale(1.05);pointer-events:none;">`
@@ -5859,7 +5795,7 @@ function renderStoreCustomizationsOnAdmin(data) {
                 if (imgUrl) {
                     $layer.append(`
                         <div style="position: absolute; left: ${x}%; top: ${y}%; width: ${size}px; height: ${size}px; transform: translate(-50%, -50%) rotate(${rot}deg); pointer-events: none;">
-                            <img src="${imgUrl}" alt="${stk.name || 'Sticker'}" style="width: 100%; height: 100%; object-fit: contain;">
+                            <img src="${window.optImg(imgUrl, 120)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
                         </div>
                     `);
                 }

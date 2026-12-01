@@ -627,4 +627,27 @@ Regla: el fondo se descarga SOLO al tamaño que se ve, en escalones fijos, para 
 - El cobro se arma con `price_data` a partir de `price_mxn` de la BD: productos (`spirits`, `accessories`, `sealed_products`, `investment_cards`, `viking_data`, packs, carrito) y la suscripción Premium (`package_configs.premium.price_mxn`). **No hace falta crear `price_...` ni configurar `STRIPE_PRICE_ID`** mientras haya `price_mxn > 0`.
 - `STRIPE_PRICE_ID` solo es un respaldo para la suscripción cuando `package_configs.premium` no tiene precio; si existe, se ignora. No es un requisito.
 - Para pasar a Live (cuando el usuario lo decida): activar la cuenta, `STRIPE_SECRET_KEY` de Live, `STRIPE_WEBHOOK_SECRET` del endpoint Live, redesplegar las 3 functions y `stripe-webhook --no-verify-jwt`. **Ahora mismo no se cambió código ni configuración de Stripe**: el modo prueba queda intacto.
-- Versiones: `STATIC_CACHE` v289, `OFFLINE_SHELL_VERSION` v39.
+- Versiones: `STATIC_CACHE` v290, `OFFLINE_SHELL_VERSION` v40.
+
+## Accesorios de deck — selección de contadores/dados/monedas
+Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hacía nada y quedaba en "Ninguno".
+- **Causa:** había **dos** handlers sobre `.accessory-item`: uno directo en `renderAccessoriesGrid()` y otro delegado global `$(document).on('click', '.accessory-item', ...)`. El directo seleccionaba y el delegado volvía a ejecutar la misma lógica; en `counters` (array) el segundo click deshacía la selección → se quedaba vacío. En `coin`/`dice` el segundo click re-asignaba el mismo valor y por eso "sí funcionaba".
+- **Arreglo:** se eliminó el handler delegado (queda solo el directo, que además actualiza preview y nombre) en `js/admin.js` y `js/deckbuilding.js`. El nombre del contador primario ahora se recalcula desde el array real (`filtered.find(...)`), no desde el último item clicado.
+- La opción **Ninguno** también se enlaza directamente (`$noneItem.on('click')`): limpia la selección del tipo, marca Ninguno y deja el preview/etiqueta en "Ninguno". Antes eso lo hacía el handler delegado, así que al quitarlo hubo que re-añadirlo explícito.
+- Verificado con Playwright: contadores 1 → 2 → toggle off, Ninguno, moneda y dado en `constrcutorDecks.html` y `deckbuilding.html`.
+
+## Accesorios del deck en el duelo (online y offline)
+- `duel.html`/`duelmobile.html` aplican `sleeves`, `coin`, `dice`, `counters`, `mats` del deck: dorso = manga (`--custom-sleeve`), moneda/dado en `.coin-action-btn`/`.dice-action-btn`, contadores en `#ygo-counters-container-*`.
+- **Offline ya funciona** porque `offline-sync.js` guarda la fila `decks` y `collectImageEntries()` recoge las URLs de `sleeves/coin/dice/counters/mats` (incluye JSON con `heads/tails` y arrays). No se añadió nada extra: las imágenes son pequeñas y se reusan entre cartas.
+- Verificado con Playwright offline (IndexedDB sembrado): `duel.html` y `duelmobile.html` cargan moneda, dado, contador y manga del deck.
+
+## Modo offline — inicio sin Álbumes y dorsos de carta
+- El inicio sin conexión debe tener solo: **Binders, Decks, Wanted, Inversiones, Jugar, Libre**. Se quitó el tile de Álbumes de `offline/js/offline-ui.js` y también se dejó de descargar `albums/pages/card_slots` en `offline-sync.js` (ahorra espacio y ancho de banda; el acceso ya no existe).
+- **Dorsos negros en offline:** `duel.html`/`duelmobile.html` cargan `/css/duel.css` y `/css/duelmobile.css`, donde el dorso por defecto es `url('../img/bocabajo.jpg')` → se resuelve a **`/img/bocabajo.jpg`** (ruta de raíz), no a `/offline/img/...`. El shell solo cacheaba `/offline/img/`. Arreglo: añadir `/img/bocabajo.jpg`, `/img/pokeBocaAbajo.jpg` y `/img/tablero_poke.jpg` a `shellAssets()` (~207 KB). Verificado offline: ambos dorsos devuelven 200 desde el shell.
+- `js/duel.js` sigue inyectando `--card-back-url` con `img/bocabajo.jpg` (relativo → `/offline/img/...`), así que se conservan **ambas** copias.
+- Verificado: en `offline/duel.html?layout=yugioh` y `?layout=pokemon` el `background-image` del dorso es `bocabajo.jpg`/`pokeBocaAbajo.jpg` con `status 200`.
+
+## Fondos y stickers — ancho de banda en admin/público
+- Stickers del render de admin ahora usan `window.optImg(url, 120)` (antes servían el original, hasta ~1 MB por sticker).
+- El ancho del fondo en admin/público usa el **colspan ya limitado** por dispositivo (`maxCols` 4 PC / 2 móvil). Antes usaba el colspan crudo: un slot 3x1 en móvil pedía `w_960` aunque se pintara a 2 columnas; ahora pide `w_720`.
+- Verificado con Playwright (peticiones reales a Cloudinary): fondos a `q_auto:eco,w_480/720/960,c_limit`, sticker a `w_120`; **cero** peticiones a la URL original; blur solo si `zoom < 1`.
