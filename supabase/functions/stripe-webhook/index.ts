@@ -456,6 +456,21 @@ serve(async (req) => {
 
     const event = JSON.parse(bodyText);
 
+    // Una compra de prueba entregada en producción desbloquearía artículos
+    // gratis, así que se descarta cualquier evento del modo contrario al de la
+    // clave configurada (y se responde 200 para que Stripe no lo reintente).
+    const stripeSecretKey = (Deno.env.get("STRIPE_SECRET_KEY") || "").trim();
+    if (stripeSecretKey && typeof event.livemode === "boolean") {
+      const expectedLivemode = stripeSecretKey.startsWith("sk_live_");
+      if (event.livemode !== expectedLivemode) {
+        console.warn(`Evento ${event.type} (${event.id}) en livemode=${event.livemode}: no coincide con la clave configurada; se ignora.`);
+        return new Response(JSON.stringify({ received: true, ignored: "livemode_mismatch" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+    }
+
     switch (event.type) {
       case "checkout.session.completed": {
         const session = event.data.object;
