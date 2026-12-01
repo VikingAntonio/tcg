@@ -220,60 +220,6 @@ $(document).ready(async function() {
         $(`#pane-${tab}`).addClass('active');
     });
 
-    // Accessory selection
-    $(document).on('click', '.accessory-item', function() {
-        const $item = $(this);
-        const val = $item.data('value') || null;
-        const key = $item.data('type');
-
-        if (key === 'sleeves') selectedSleeves = val;
-        else if (key === 'deckbox') selectedDeckbox = val;
-        else if (key === 'coin') selectedCoin = val;
-        else if (key === 'dice') selectedDice = val;
-        else if (key === 'counters') {
-            if (!val) {
-                selectedCounters = [];
-                $item.siblings().removeClass('selected');
-                $item.addClass('selected');
-            } else {
-                $item.siblings('.none-option').removeClass('selected');
-                const existingIdx = selectedCounters.indexOf(val);
-                if (existingIdx > -1) {
-                    selectedCounters.splice(existingIdx, 1);
-                    $item.removeClass('selected');
-                } else {
-                    if (selectedCounters.length >= 3) {
-                        const removed = selectedCounters.shift();
-                        $(`.accessory-item[data-type="counters"][data-value="${CSS.escape(removed)}"]`).removeClass('selected');
-                    }
-                    selectedCounters.push(val);
-                    $item.addClass('selected');
-                }
-                if (selectedCounters.length === 0) {
-                    $item.siblings('.none-option').addClass('selected');
-                }
-            }
-        }
-        else if (key === 'calculator') selectedCalculator = val;
-        else if (key === 'token') selectedToken = val;
-        else if (key === 'mats') selectedMats = val;
-
-        if (key !== 'counters') {
-            $item.siblings().removeClass('selected');
-            $item.addClass('selected');
-        }
-
-        // Update preview thumbnail inside modal
-        const $previewBox = $(`#preview-box-${key}`);
-        const previewVal = (key === 'counters') ? (selectedCounters[0] || null) : val;
-        if (previewVal) {
-            const displayVal = getAccessoryDisplayUrl(previewVal);
-            $previewBox.html(`<img src="${displayVal}" style="width:100%;height:100%;object-fit:cover;">`);
-        } else {
-            $previewBox.html(`<span class="acc-preview-none">Ninguno</span>`);
-        }
-    });
-
     // Testear button
     $('#btn-test-deck').click(function() {
         if (!currentDeckId) {
@@ -1018,6 +964,20 @@ async function loadAndRenderAccessories() {
                 </div>
             `);
             $grid.append($noneItem);
+
+            $noneItem.on('click', function() {
+                if (key === 'sleeves') selectedSleeves = null;
+                else if (key === 'deckbox') selectedDeckbox = null;
+                else if (key === 'coin') selectedCoin = null;
+                else if (key === 'dice') selectedDice = null;
+                else if (key === 'counters') selectedCounters = [];
+                else if (key === 'calculator') selectedCalculator = null;
+                else if (key === 'token') selectedToken = null;
+                else if (key === 'mats') selectedMats = null;
+                $grid.find('.accessory-item').removeClass('selected');
+                $noneItem.addClass('selected');
+                $previewBox.html('<span class="acc-preview-none">Ninguno</span>');
+            });
 
             filtered.forEach(acc => {
                 const isSelected = (key === 'counters')

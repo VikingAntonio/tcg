@@ -1218,7 +1218,7 @@ function renderSlotStickers($container, stickers, slotId, extraScale = 1) {
                 height: ${renderedSize}px;
                 transform: translate(-50%, -50%) rotate(${rot}deg);
             ">
-                <img src="${window.optImg(stk.url, 300)}" alt="${stk.name || 'Sticker'}">
+                <img src="${window.optImg(stk.url, 300)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async">
                 <div class="stk-btn-del" title="Eliminar">&times;</div>
                 <div class="stk-handle stk-scale-handle" title="Cambiar tamaño"></div>
                 <div class="stk-handle stk-rotate-handle" title="Girar"></div>

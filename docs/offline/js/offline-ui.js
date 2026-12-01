@@ -266,23 +266,6 @@
             if (!allowed.includes(item.dataset.view)) item.remove();
         });
 
-        if (!qs('#offline-albums-tile')) {
-            const albums = document.createElement('div');
-            albums.className = 'home-menu-item tile-yellow tile-wide';
-            albums.id = 'offline-albums-tile';
-            albums.innerHTML = '<span>Álbumes</span>';
-            albums.addEventListener('click', async () => {
-                if (!window.currentStoreId) {
-                    try {
-                        const user = await resolveUser(getStoreIdentifier());
-                        if (user) window.currentStoreId = user.id;
-                    } catch (e) { /* sin datos locales */ }
-                }
-                switchView('albums');
-            });
-            grid.insertBefore(albums, qs('#offline-duel-tile') || null);
-        }
-
         if (!qs('#offline-duel-tile')) {
             const duel = document.createElement('div');
             duel.className = 'home-menu-item tile-cyan';

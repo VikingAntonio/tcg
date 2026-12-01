@@ -5971,10 +5971,12 @@ function renderStoreCustomizationsOnPublic(data) {
 
         // Spans (GRID - supporting both col/row and colSpan/rowSpan)
         const span = publicGrid.spans && publicGrid.spans[slotId];
+        let bgColSpan = 1;
         if (span) {
             const maxCols = isMobile ? 2 : 4;
             const col = Math.min(span.col || span.colSpan || 1, maxCols);
             const row = span.row || span.rowSpan || 1;
+            bgColSpan = col;
             this.style.setProperty('grid-column', `span ${col}`, 'important');
             this.style.setProperty('grid-row', `span ${row}`, 'important');
         }
@@ -5985,7 +5987,7 @@ function renderStoreCustomizationsOnPublic(data) {
 
         const bgImage = slotConfig.background;
         if (bgImage && bgImage.url) {
-            const bgWidth = window.slotBgWidth ? window.slotBgWidth(span ? (span.col || span.colSpan || 1) : 1) : 800;
+            const bgWidth = window.slotBgWidth ? window.slotBgWidth(bgColSpan) : 800;
             const bgSrc = (window.optBg || window.optImg)(bgImage.url, bgWidth);
             const bgBlur = (Number(bgImage.zoom) || 1) < 1
                 ? `<img class="slot-bg-blur-public" src="${bgSrc}" alt="" loading="lazy" decoding="async" aria-hidden="true" style="position:absolute;left:-10%;top:-10%;width:120%;height:120%;object-fit:cover;filter:blur(18px) brightness(0.6);transform:scale(1.05);pointer-events:none;">`
@@ -6023,7 +6025,7 @@ function renderStoreCustomizationsOnPublic(data) {
                 if (imgUrl) {
                     $layer.append(`
                         <div style="position: absolute; left: ${x}%; top: ${y}%; width: ${size}px; height: ${size}px; transform: translate(-50%, -50%) rotate(${rot}deg); pointer-events: none;">
-                            <img src="${window.optImg(imgUrl, 120)}" alt="${stk.name || 'Sticker'}" style="width: 100%; height: 100%; object-fit: contain;">
+                            <img src="${window.optImg(imgUrl, 120)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
                         </div>
                     `);
                 }
