@@ -6023,9 +6023,10 @@ function renderStoreCustomizationsOnPublic(data) {
                 const rot = stk.rotation || 0;
                 const imgUrl = stk.url || stk.src || '';
                 if (imgUrl) {
+                    const imgWidth = window.stickerImgWidth ? window.stickerImgWidth(size) : 120;
                     $layer.append(`
                         <div style="position: absolute; left: ${x}%; top: ${y}%; width: ${size}px; height: ${size}px; transform: translate(-50%, -50%) rotate(${rot}deg); pointer-events: none;">
-                            <img src="${window.optImg(imgUrl, 120)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
+                            <img src="${window.optImg(imgUrl, imgWidth)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
                         </div>
                     `);
                 }

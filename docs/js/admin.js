@@ -32,13 +32,11 @@ function getAccessoryFaces(rawUrl) {
     return [{ label: '', url: rawUrl }];
 }
 
-function getAccessoryDisplayUrl(rawUrl) {
+function getAccessoryDisplayUrl(rawUrl, width = 400) {
     if (!rawUrl) return '';
     const faces = getAccessoryFaces(rawUrl);
-    if (faces && faces.length > 0 && faces[0].url) {
-        return faces[0].url;
-    }
-    return rawUrl;
+    const url = (faces && faces.length > 0 && faces[0].url) ? faces[0].url : rawUrl;
+    return window.optImg ? window.optImg(url, width) : url;
 }
 
 function generateDeckAccessoriesBundleHtml(deck) {
@@ -52,30 +50,30 @@ function generateDeckAccessoriesBundleHtml(deck) {
     const sleeves = deck.sleeves || defaultSleeves;
     const coin = deck.coin || defaultCoin;
 
-    const renderItemMedia = (url, cls) => {
+    const renderItemMedia = (url, cls, width) => {
         if (!url) return '';
-        const displayUrl = getAccessoryDisplayUrl(url);
-        return `<img src="${displayUrl}" alt="Accesorio" class="${cls}" onerror="this.style.display='none'">`;
+        const displayUrl = getAccessoryDisplayUrl(url, width);
+        return `<img src="${displayUrl}" alt="Accesorio" class="${cls}" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
     };
 
     const rawCounters = deck.counters || null;
-    const countersList = window.normalizeDeckCounters ? window.normalizeDeckCounters(rawCounters) : (rawCounters ? [rawCounters] : []);
+    const countersList = window.optimizeDeckCounters ? window.optimizeDeckCounters(rawCounters, 200) : (window.normalizeDeckCounters ? window.normalizeDeckCounters(rawCounters) : (rawCounters ? [rawCounters] : []));
 
     let countersHtml = '';
     if (countersList.length > 0) {
         const items = countersList.map((cUrl, idx) => {
-            const dUrl = getAccessoryDisplayUrl(cUrl);
-            return `<img src="${dUrl}" alt="Contador ${idx+1}" class="deck-bundle-counter-img" onerror="this.style.display='none'">`;
+            const dUrl = getAccessoryDisplayUrl(cUrl, 200);
+            return `<img src="${dUrl}" alt="Contador ${idx+1}" class="deck-bundle-counter-img" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
         }).join('');
         countersHtml = `<div class="deck-bundle-counters-container">${items}</div>`;
     }
 
     return `
         <div class="deck-accessories-bundle-preview" title="Accesorios del Deck: ${escapeHtml(deck.name || '')}">
-            ${renderItemMedia(mat, 'deck-bundle-mat')}
-            ${renderItemMedia(sleeves, 'deck-bundle-sleeves')}
-            ${renderItemMedia(box, 'deck-bundle-box')}
-            ${renderItemMedia(coin, 'deck-bundle-coin')}
+            ${renderItemMedia(mat, 'deck-bundle-mat', 480)}
+            ${renderItemMedia(sleeves, 'deck-bundle-sleeves', 200)}
+            ${renderItemMedia(box, 'deck-bundle-box', 200)}
+            ${renderItemMedia(coin, 'deck-bundle-coin', 200)}
             ${countersHtml}
         </div>
     `;
@@ -3129,8 +3127,8 @@ function renderAccessoriesGrid(accessories) {
         // Update preview box image (strictly 1 primary counter in slot)
         const $previewBox = $(previewBoxId);
         if (primaryVal) {
-            const displayVal = getAccessoryDisplayUrl(primaryVal);
-            $previewBox.html(`<img src="${displayVal}" alt="Preview" onerror="this.src='https://via.placeholder.com/150?text=Error'">`);
+            const displayVal = getAccessoryDisplayUrl(primaryVal, 300);
+            $previewBox.html(`<img src="${displayVal}" alt="Preview" loading="lazy" decoding="async" onerror="this.src='https://via.placeholder.com/150?text=Error'">`);
         } else {
             $previewBox.html(`<span class="acc-preview-none">Ninguno</span>`);
         }
@@ -3192,14 +3190,14 @@ function renderAccessoriesGrid(accessories) {
             const price = Math.max(5, Number(acc.price_mxn) || 25);
 
             const faces = getAccessoryFaces(acc.image_url);
-            const displayUrl = window.optImg(getAccessoryDisplayUrl(acc.image_url), 300);
+            const displayUrl = getAccessoryDisplayUrl(acc.image_url, 240);
             const isMulti = faces.length > 1;
 
             let mediaHtml = '';
             if (isMulti) {
                 mediaHtml = `
                     <div class="acc-multiface-slot" style="position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">
-                        <img src="${window.optImg(faces[0].url, 300)}" alt="${escapeHtml(acc.name)}" class="acc-slot-active-img" style="width: 100%; height: 100%; object-fit: contain;">
+                        <img src="${window.optImg(faces[0].url, 240)}" alt="${escapeHtml(acc.name)}" class="acc-slot-active-img" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
                         <div class="acc-slot-nav" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 2px; pointer-events: none; z-index: 5;">
                             <button type="button" class="btn-acc-slot-prev" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0,210,255,0.3); color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; cursor: pointer; opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-left"></i></button>
                             <button type="button" class="btn-acc-slot-next" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0,210,255,0.3); color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; cursor: pointer; opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-right"></i></button>
@@ -3207,7 +3205,7 @@ function renderAccessoriesGrid(accessories) {
                     </div>
                 `;
             } else {
-                mediaHtml = `<img src="${displayUrl}" alt="${escapeHtml(acc.name)}" onerror="this.src='https://via.placeholder.com/150?text=Error'">`;
+                mediaHtml = `<img src="${displayUrl}" alt="${escapeHtml(acc.name)}" loading="lazy" decoding="async" onerror="this.src='https://via.placeholder.com/150?text=Error'">`;
             }
 
             const $item = $(`
@@ -3230,20 +3228,20 @@ function renderAccessoriesGrid(accessories) {
                 $item.find('.btn-acc-slot-prev').on('click', function(e) {
                     e.stopPropagation();
                     currentIdx = (currentIdx - 1 + faces.length) % faces.length;
-                    $activeImg.attr('src', faces[currentIdx].url);
+                    $activeImg.attr('src', window.optImg(faces[currentIdx].url, 240));
                 });
 
                 $item.find('.btn-acc-slot-next').on('click', function(e) {
                     e.stopPropagation();
                     currentIdx = (currentIdx + 1) % faces.length;
-                    $activeImg.attr('src', faces[currentIdx].url);
+                    $activeImg.attr('src', window.optImg(faces[currentIdx].url, 240));
                 });
             }
 
             // Zoom handler
             $item.find('.accessory-zoom-btn').on('click', function(e) {
                 e.stopPropagation();
-                const activeZoomImg = $item.find('.acc-slot-active-img').attr('src') || getAccessoryDisplayUrl(acc.image_url);
+                const activeZoomImg = $item.find('.acc-slot-active-img').attr('src') || getAccessoryDisplayUrl(acc.image_url, 600);
                 Swal.fire({
                     title: acc.name,
                     imageUrl: activeZoomImg,
@@ -3264,7 +3262,7 @@ function renderAccessoriesGrid(accessories) {
                         await window.TCGPurchase.purchaseItemViaStripe('accessory', acc, {
                             onSuccess: () => {
                                 window.TCGPurchase.playAcquisitionAnimation({
-                                    imageUrl: getAccessoryDisplayUrl(acc.image_url),
+                                    imageUrl: getAccessoryDisplayUrl(acc.image_url, 300),
                                     name: acc.name,
                                     category: key,
                                     targetElement: previewBoxId,
@@ -3330,8 +3328,8 @@ function renderAccessoriesGrid(accessories) {
                 }
 
                 if (previewCounterVal) {
-                    const disp = getAccessoryDisplayUrl(previewCounterVal);
-                    $previewBox.html(`<img src="${disp}" alt="${previewName}" onerror="this.src='https://via.placeholder.com/150?text=Error'">`);
+                    const disp = getAccessoryDisplayUrl(previewCounterVal, 300);
+                    $previewBox.html(`<img src="${disp}" alt="${previewName}" loading="lazy" decoding="async" onerror="this.src='https://via.placeholder.com/150?text=Error'">`);
                 } else {
                     $previewBox.html(`<span class="acc-preview-none">Ninguno</span>`);
                 }
@@ -3350,7 +3348,7 @@ $(document).on('click', '.accessory-zoom-btn', function(e) {
     const name = $(this).closest('.accessory-item').attr('title') || 'Accesorio';
     Swal.fire({
         title: name,
-        imageUrl: getAccessoryDisplayUrl(url),
+        imageUrl: getAccessoryDisplayUrl(url, 600),
         imageAlt: name,
         showConfirmButton: false,
         showCloseButton: true,
@@ -5793,9 +5791,10 @@ function renderStoreCustomizationsOnAdmin(data) {
                 const rot = stk.rotation || 0;
                 const imgUrl = stk.url || stk.src || '';
                 if (imgUrl) {
+                    const imgWidth = window.stickerImgWidth ? window.stickerImgWidth(size) : 120;
                     $layer.append(`
                         <div style="position: absolute; left: ${x}%; top: ${y}%; width: ${size}px; height: ${size}px; transform: translate(-50%, -50%) rotate(${rot}deg); pointer-events: none;">
-                            <img src="${window.optImg(imgUrl, 120)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
+                            <img src="${window.optImg(imgUrl, imgWidth)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
                         </div>
                     `);
                 }

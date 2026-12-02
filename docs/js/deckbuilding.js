@@ -42,13 +42,11 @@ function getAccessoryFaces(rawUrl) {
     return [{ label: '', url: rawUrl }];
 }
 
-function getAccessoryDisplayUrl(rawUrl) {
+function getAccessoryDisplayUrl(rawUrl, width = 400) {
     if (!rawUrl) return '';
     const faces = getAccessoryFaces(rawUrl);
-    if (faces && faces.length > 0 && faces[0].url) {
-        return faces[0].url;
-    }
-    return rawUrl;
+    const url = (faces && faces.length > 0 && faces[0].url) ? faces[0].url : rawUrl;
+    return window.optImg ? window.optImg(url, width) : url;
 }
 
 function generateDeckAccessoriesBundleHtml(deck) {
@@ -62,30 +60,30 @@ function generateDeckAccessoriesBundleHtml(deck) {
     const sleeves = deck.sleeves || defaultSleeves;
     const coin = deck.coin || defaultCoin;
 
-    const renderItemMedia = (url, cls) => {
+    const renderItemMedia = (url, cls, width) => {
         if (!url) return '';
-        const displayUrl = getAccessoryDisplayUrl(url);
-        return `<img src="${displayUrl}" alt="Accesorio" class="${cls}" onerror="this.style.display='none'">`;
+        const displayUrl = getAccessoryDisplayUrl(url, width);
+        return `<img src="${displayUrl}" alt="Accesorio" class="${cls}" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
     };
 
     const rawCounters = deck.counters || null;
-    const countersList = window.normalizeDeckCounters ? window.normalizeDeckCounters(rawCounters) : (rawCounters ? [rawCounters] : []);
+    const countersList = window.optimizeDeckCounters ? window.optimizeDeckCounters(rawCounters, 200) : (window.normalizeDeckCounters ? window.normalizeDeckCounters(rawCounters) : (rawCounters ? [rawCounters] : []));
 
     let countersHtml = '';
     if (countersList.length > 0) {
         const items = countersList.map((cUrl, idx) => {
-            const dUrl = getAccessoryDisplayUrl(cUrl);
-            return `<img src="${dUrl}" alt="Contador ${idx+1}" class="deck-bundle-counter-img" onerror="this.style.display='none'">`;
+            const dUrl = getAccessoryDisplayUrl(cUrl, 200);
+            return `<img src="${dUrl}" alt="Contador ${idx+1}" class="deck-bundle-counter-img" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
         }).join('');
         countersHtml = `<div class="deck-bundle-counters-container">${items}</div>`;
     }
 
     return `
         <div class="deck-accessories-bundle-preview" title="Accesorios del Deck: ${escapeHtml(deck.name || '')}">
-            ${renderItemMedia(mat, 'deck-bundle-mat')}
-            ${renderItemMedia(sleeves, 'deck-bundle-sleeves')}
-            ${renderItemMedia(box, 'deck-bundle-box')}
-            ${renderItemMedia(coin, 'deck-bundle-coin')}
+            ${renderItemMedia(mat, 'deck-bundle-mat', 480)}
+            ${renderItemMedia(sleeves, 'deck-bundle-sleeves', 200)}
+            ${renderItemMedia(box, 'deck-bundle-box', 200)}
+            ${renderItemMedia(coin, 'deck-bundle-coin', 200)}
             ${countersHtml}
         </div>
     `;
@@ -950,8 +948,8 @@ async function loadAndRenderAccessories() {
 
             const $previewBox = $(`#preview-box-${key}`);
             if (activeVal) {
-                const displayVal = getAccessoryDisplayUrl(activeVal);
-                $previewBox.html(`<img src="${displayVal}" style="width:100%;height:100%;object-fit:cover;">`);
+                const displayVal = getAccessoryDisplayUrl(activeVal, 300);
+                $previewBox.html(`<img src="${displayVal}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;">`);
             } else {
                 $previewBox.html(`<span class="acc-preview-none">Ninguno</span>`);
             }
@@ -992,14 +990,14 @@ async function loadAndRenderAccessories() {
                 const price = Math.max(5, Number(acc.price_mxn) || 25);
 
                 const faces = getAccessoryFaces(acc.image_url);
-                const displayUrl = getAccessoryDisplayUrl(acc.image_url);
+                const displayUrl = getAccessoryDisplayUrl(acc.image_url, 240);
                 const isMulti = faces.length > 1;
 
                 let mediaHtml = '';
                 if (isMulti) {
                     mediaHtml = `
                         <div class="acc-multiface-slot" style="position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">
-                            <img src="${faces[0].url}" alt="${escapeHtml(acc.name)}" class="acc-slot-active-img" style="width: 100%; height: 100%; object-fit: contain;">
+                            <img src="${window.optImg(faces[0].url, 240)}" alt="${escapeHtml(acc.name)}" class="acc-slot-active-img" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain;">
                             <div class="acc-slot-nav" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 2px; pointer-events: none; z-index: 5;">
                                 <button type="button" class="btn-acc-slot-prev" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0,210,255,0.3); color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; cursor: pointer; opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-left"></i></button>
                                 <button type="button" class="btn-acc-slot-next" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0,210,255,0.3); color: #fff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; cursor: pointer; opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-right"></i></button>
@@ -1007,7 +1005,7 @@ async function loadAndRenderAccessories() {
                         </div>
                     `;
                 } else {
-                    mediaHtml = `<img src="${displayUrl}" onerror="this.src='https://via.placeholder.com/150?text=Error'">`;
+                    mediaHtml = `<img src="${displayUrl}" loading="lazy" decoding="async" onerror="this.src='https://via.placeholder.com/150?text=Error'">`;
                 }
 
                 const $item = $(`
@@ -1029,13 +1027,13 @@ async function loadAndRenderAccessories() {
                     $item.find('.btn-acc-slot-prev').on('click', function(e) {
                         e.stopPropagation();
                         currentIdx = (currentIdx - 1 + faces.length) % faces.length;
-                        $activeImg.attr('src', faces[currentIdx].url);
+                        $activeImg.attr('src', window.optImg(faces[currentIdx].url, 240));
                     });
 
                     $item.find('.btn-acc-slot-next').on('click', function(e) {
                         e.stopPropagation();
                         currentIdx = (currentIdx + 1) % faces.length;
-                        $activeImg.attr('src', faces[currentIdx].url);
+                        $activeImg.attr('src', window.optImg(faces[currentIdx].url, 240));
                     });
                 }
 
@@ -1046,7 +1044,7 @@ async function loadAndRenderAccessories() {
                             await window.TCGPurchase.purchaseItemViaStripe('accessory', acc, {
                                 onSuccess: () => {
                                     window.TCGPurchase.playAcquisitionAnimation({
-                                        imageUrl: acc.image_url,
+                                        imageUrl: getAccessoryDisplayUrl(acc.image_url, 300),
                                         name: acc.name,
                                         category: key,
                                         targetElement: $previewBox,
@@ -1100,8 +1098,8 @@ async function loadAndRenderAccessories() {
 
                     const currPreviewVal = (key === 'counters') ? (selectedCounters[0] || null) : val;
                     if (currPreviewVal) {
-                        const displayVal = getAccessoryDisplayUrl(currPreviewVal);
-                        $previewBox.html(`<img src="${displayVal}" style="width:100%;height:100%;object-fit:cover;">`);
+                        const displayVal = getAccessoryDisplayUrl(currPreviewVal, 300);
+                        $previewBox.html(`<img src="${displayVal}" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:cover;">`);
                     } else {
                         $previewBox.html(`<span class="acc-preview-none">Ninguno</span>`);
                     }

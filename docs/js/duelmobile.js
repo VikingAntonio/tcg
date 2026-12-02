@@ -769,18 +769,19 @@ async function fetchDeckCards(deckId, playerKey) {
                 .eq('id', deckId)
                 .single();
             if (!deckErr && deckMeta) {
-                state.deckSleeves[playerKey] = deckMeta.sleeves || null;
-                state.deckMats[playerKey] = deckMeta.mats || null;
-                state.deckCoins[playerKey] = deckMeta.coin || null;
-                state.deckDice[playerKey] = deckMeta.dice || null;
+                const optAcc = window.optAccessoryValue || ((u) => u);
+                state.deckSleeves[playerKey] = deckMeta.sleeves ? optAcc(deckMeta.sleeves, 400) : null;
+                state.deckMats[playerKey] = deckMeta.mats ? optAcc(deckMeta.mats, 1200) : null;
+                state.deckCoins[playerKey] = deckMeta.coin ? optAcc(deckMeta.coin, 300) : null;
+                state.deckDice[playerKey] = deckMeta.dice ? optAcc(deckMeta.dice, 300) : null;
                 state.deckCounters[playerKey] = deckMeta.counters || null;
                 state.deckCalculators[playerKey] = deckMeta.calculator || null;
                 state.deckTokens[playerKey] = deckMeta.token || null;
 
                 // Apply player1's custom mat to the playmat background
-                if (playerKey === 'player1' && deckMeta.mats) {
+                if (playerKey === 'player1' && state.deckMats[playerKey]) {
                     $("#playmat").css({
-                        "background-image": `url('${deckMeta.mats}')`,
+                        "background-image": `url('${state.deckMats[playerKey]}')`,
                         "background-size": "cover",
                         "background-position": "center"
                     });
@@ -5625,7 +5626,7 @@ window.setupPokemonPrizes = setupPokemonPrizes;
 
             // Actualizar diseño del contador en el panel de herramientas móviles (100% 2D)
             window.updateMobileCounterPanelDesign = function(counterVal) {
-                const list = window.normalizeDeckCounters ? window.normalizeDeckCounters(counterVal) : (counterVal ? [counterVal] : []);
+                const list = window.optimizeDeckCounters ? window.optimizeDeckCounters(counterVal) : (counterVal ? [counterVal] : []);
                 const $container = $("#ygo-counters-container-mobile");
                 if (!$container.length) return;
 
@@ -6044,7 +6045,7 @@ window.setupPokemonPrizes = setupPokemonPrizes;
                         let customImg = $(this).attr("data-design") || null;
                         if (!customImg) {
                             const raw = (state.deckCounters && state.deckCounters[pKey]) ? state.deckCounters[pKey] : null;
-                            const parsed = window.normalizeDeckCounters ? window.normalizeDeckCounters(raw) : (raw ? [raw] : []);
+                            const parsed = window.optimizeDeckCounters ? window.optimizeDeckCounters(raw) : (raw ? [raw] : []);
                             customImg = parsed.length > 0 ? parsed[0] : null;
                         }
                         activeCounterDragVal = { type: "YGO", player: pKey, design: customImg };
@@ -6196,7 +6197,7 @@ window.setupPokemonPrizes = setupPokemonPrizes;
                         let customImg = activeTouchDragSource.attr("data-design") || null;
                         if (!customImg) {
                             const raw = (state.deckCounters && state.deckCounters[pKey]) ? state.deckCounters[pKey] : null;
-                            const parsed = window.normalizeDeckCounters ? window.normalizeDeckCounters(raw) : (raw ? [raw] : []);
+                            const parsed = window.optimizeDeckCounters ? window.optimizeDeckCounters(raw) : (raw ? [raw] : []);
                             customImg = parsed.length > 0 ? parsed[0] : null;
                         }
                         activeCounterDragVal = { type: "YGO", player: pKey, design: customImg };

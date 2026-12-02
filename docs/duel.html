@@ -3836,7 +3836,7 @@
 
             // Actualizar diseño del contador en el panel de herramientas PC (100% 2D)
             window.updatePCCounterPanelDesign = function(counterVal) {
-                const list = window.normalizeDeckCounters ? window.normalizeDeckCounters(counterVal) : (counterVal ? [counterVal] : []);
+                const list = window.optimizeDeckCounters ? window.optimizeDeckCounters(counterVal) : (counterVal ? [counterVal] : []);
                 const $container = $("#ygo-counters-container-pc");
                 if (!$container.length) return;
 
@@ -4464,7 +4464,7 @@
                         let customImg = $(this).attr("data-design") || null;
                         if (!customImg) {
                             const raw = (state.deckCounters && state.deckCounters[pKey]) ? state.deckCounters[pKey] : null;
-                            const parsed = window.normalizeDeckCounters ? window.normalizeDeckCounters(raw) : (raw ? [raw] : []);
+                            const parsed = window.optimizeDeckCounters ? window.optimizeDeckCounters(raw) : (raw ? [raw] : []);
                             customImg = parsed.length > 0 ? parsed[0] : null;
                         }
                         activeCounterDragVal = { type: "YGO", player: pKey, design: customImg };
@@ -4582,7 +4582,7 @@
                         let customImg = activeTouchDragSource.attr("data-design") || null;
                         if (!customImg) {
                             const raw = (state.deckCounters && state.deckCounters[pKey]) ? state.deckCounters[pKey] : null;
-                            const parsed = window.normalizeDeckCounters ? window.normalizeDeckCounters(raw) : (raw ? [raw] : []);
+                            const parsed = window.optimizeDeckCounters ? window.optimizeDeckCounters(raw) : (raw ? [raw] : []);
                             customImg = parsed.length > 0 ? parsed[0] : null;
                         }
                         activeCounterDragVal = { type: "YGO", player: pKey, design: customImg };
