@@ -659,3 +659,10 @@ Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hací
 - **Rendimiento:** las imágenes de accesorios/stickers llevan `loading="lazy"` y `decoding="async"`; el picker de stickers y el panel de accesorios piden miniaturas más pequeñas (160/240) en vez de 300.
 - `STATIC_CACHE` → `viking-static-v291`; `OFFLINE_SHELL_VERSION` → `v41`.
 - Verificado con Playwright: duel/duelmobile (mat 1200, sleeve 400, moneda/dado 300, contadores 200 en el panel), constructores (bundle 480/200, grid 240), stickers de 515 px → `w_600` y de 900 px → `w_900`, público con `w_400`, sin overflow ni errores.
+
+## Modo sin conexión — stickers y fondos en los slots del inicio
+- `offline-ui.js` aplica `store_customizations` desde IndexedDB si `loadStoreData()` no lo hizo (la app instalada puede abrir `/offline/` sin `?store=`).
+- No hace peticiones nuevas ni crea caché adicional: usa la tabla y las imágenes que ya descarga `offline-sync.js`.
+- Solo se personalizan los slots que existen en la copia: **binders, decks, wishlist e investments**. `Jugar` y `Libre` se inyectan sin `data-view`, así que no tienen configuración de slot.
+- Si se agregan stickers/fondos después de la última copia, hay que pulsar **Actualizar** una vez; después se ven sin conexión.
+- `OFFLINE_SHELL_VERSION` → `v42`.
