@@ -653,11 +653,11 @@ Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hací
 - Verificado con Playwright (peticiones reales a Cloudinary): fondos a `q_auto:eco,w_480/720/960,c_limit`, sticker a `w_120`; **cero** peticiones a la URL original; blur solo si `zoom < 1`.
 
 ## Accesorios y stickers — optimización de ancho de banda (nov. 2026)
-- **Accesorios de deck** (`sleeves`, `mats`, `coin`, `dice`, `counters`): `window.optAccessoryValue(raw, width)` (js/utils.js) conserva la forma original (URL, JSON de caras o array) y aplica `optImg` a cada URL. En `duel.html`/`duelmobile.html` se guardan ya optimizados en `state.deckSleeves/Mats/Coins/Dice` (sleeve 400, mat 1200, moneda/dado 300). En los constructores (`admin.js`, `deckbuilding.js`) `getAccessoryDisplayUrl(raw, width)` usa `optImg`; grid 240, preview 300, zoom 600, bundle mat 480 / resto 200.
+- **Accesorios de deck** (`sleeves`, `mats`, `coin`, `dice`, `counters`): `window.optAccessoryValue(raw, width, { eco })` (js/utils.js) conserva la forma original (URL, JSON de caras o array) y aplica `optImg` a cada URL. Los **playmats** usan `eco: true` (`optBg`, `q_auto:eco`) a 1200 px en duelo y 480 px en el bundle del constructor; el resto va a sleeve 400, moneda/dado 300 y contadores 200. En los constructores (`admin.js`, `deckbuilding.js`) `getAccessoryDisplayUrl(raw, width, eco)` usa `optImg`/`optBg`; grid 240, preview 300, zoom 600.
 - **Contadores:** `normalizeDeckCounters` devuelve las URLs **crudas** (sirve para editar y volver a guardar sin incrustar transformaciones). Para pintar usar `optimizeDeckCounters(raw, 200)`; los sitios de render de duelo/móvil y el bundle de los constructores ya lo usan.
 - **Stickers:** el tamaño máximo ya no es 150 px; `stickerMaxSize(slotId)` devuelve el lado mayor del slot (tope 900 px) para que un sticker pueda llenar el ancho o el alto. `stickerImgWidth(size)` pide a Cloudinary escalones `120/240/400/600/900`, así el slider no genera una variante por píxel. Se aplica en `custom.js`, `admin.js`, `app.js` y en el picker (160 px) y modal de compra (200 px).
 - **Rendimiento:** las imágenes de accesorios/stickers llevan `loading="lazy"` y `decoding="async"`; el picker de stickers y el panel de accesorios piden miniaturas más pequeñas (160/240) en vez de 300.
-- `STATIC_CACHE` → `viking-static-v291`; `OFFLINE_SHELL_VERSION` → `v41`.
+- `STATIC_CACHE` → `viking-static-v293`; `OFFLINE_SHELL_VERSION` → `v43`.
 - Verificado con Playwright: duel/duelmobile (mat 1200, sleeve 400, moneda/dado 300, contadores 200 en el panel), constructores (bundle 480/200, grid 240), stickers de 515 px → `w_600` y de 900 px → `w_900`, público con `w_400`, sin overflow ni errores.
 
 ## Stickers y fondos por dispositivo (PC / móvil)
@@ -667,7 +667,7 @@ Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hací
 - `custom.js` escribe en la base cuando el dispositivo activo es PC y en el override cuando es móvil (`setStickerLayoutForView`, `setBackgroundFieldForView`).
 - Quitar un fondo en móvil solo lo oculta ahí (`backgroundMobile.hidden = true`); en PC borra el fondo y el override. Aplicar un fondo nuevo resetea el override móvil.
 - Eliminar un sticker borra también su override móvil.
-- `STATIC_CACHE` → `viking-static-v292`; `OFFLINE_SHELL_VERSION` → `v43`.
+- `STATIC_CACHE` → `viking-static-v293`; `OFFLINE_SHELL_VERSION` → `v43`.
 
 ## Modo sin conexión — stickers y fondos en los slots del inicio
 - `offline-ui.js` aplica `store_customizations` desde IndexedDB si `loadStoreData()` no lo hizo (la app instalada puede abrir `/offline/` sin `?store=`).

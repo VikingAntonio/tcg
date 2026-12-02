@@ -344,7 +344,7 @@ async function fetchDeckCards(deckId, playerKey) {
                 // ven pequeños. Así no se baja el original.
                 const optAcc = window.optAccessoryValue || ((u) => u);
                 state.deckSleeves[playerKey] = deckMeta.sleeves ? optAcc(deckMeta.sleeves, 400) : null;
-                state.deckMats[playerKey] = deckMeta.mats ? optAcc(deckMeta.mats, 1200) : null;
+                state.deckMats[playerKey] = deckMeta.mats ? optAcc(deckMeta.mats, 1200, { eco: true }) : null;
                 state.deckCoins[playerKey] = deckMeta.coin ? optAcc(deckMeta.coin, 300) : null;
                 state.deckDice[playerKey] = deckMeta.dice ? optAcc(deckMeta.dice, 300) : null;
                 state.deckCounters[playerKey] = deckMeta.counters || null;

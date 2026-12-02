@@ -852,8 +852,25 @@ function stickerMaxSize(slotId) {
     const isMobile = state.currentDevice === 'mobile';
     const gridScale = isMobile ? 0.75 : 1;
     const $tile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
-    const w = $tile.outerWidth() || 0;
-    const h = $tile.outerHeight() || 0;
+    let w = $tile.outerWidth() || 0;
+    let h = $tile.outerHeight() || 0;
+
+    // Durante renderGrid el tile todavía no está en el DOM. Se calcula con el
+    // ancho del grid y el span guardado para no encoger el sticker a 150 px.
+    if (!w || !h) {
+        const target = state.currentTargetView;
+        const gridData = isMobile ? state.gridMobile[target] : state.gridPc[target];
+        const span = (gridData && gridData.spans && gridData.spans[slotId]) || { col: 1, row: 1 };
+        const cols = isMobile ? 2 : 4;
+        const gap = isMobile ? 12 : 20;
+        const pad = isMobile ? 10 : 20;
+        const contentW = Math.max(0, ($('#custom-grid-container')[0]?.clientWidth || 0) - pad * 2);
+        const cellW = contentW > 0 ? (contentW - gap * (cols - 1)) / cols : 0;
+        const rowH = isMobile ? 120 : 140;
+        w = cellW > 0 ? cellW * span.col + gap * (span.col - 1) : 0;
+        h = rowH * span.row + gap * (span.row - 1);
+    }
+
     if (!w && !h) return 150;
     return Math.max(150, Math.min(900, Math.round(Math.max(w, h) / gridScale)));
 }
@@ -1300,11 +1317,12 @@ function renderSlotStickers($container, stickers, slotId, extraScale = 1) {
     // In mobile preview, scale sticker dimensions by factor of 0.75 for proportionate harmony.
     // `extraScale` agranda el sticker en el editor grande sin cambiar su tamano guardado.
     const scaleFactor = (isMobile ? 0.75 : 1.0) * extraScale;
+    const maxBaseSize = stickerMaxSize(slotId);
 
     stickers.forEach((stk, idx) => {
         const x = stk.x || 50;
         const y = stk.y || 50;
-        const baseSize = stk.size || 40;
+        const baseSize = Math.min(Number(stk.size) || 40, maxBaseSize);
         const renderedSize = Math.round(baseSize * scaleFactor);
         const rot = stk.rotation || 0;
         const isActiveStk = isSlotSelected && window.CustomStoreState.activeStickerIdx === idx;

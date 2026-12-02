@@ -42,11 +42,12 @@ function getAccessoryFaces(rawUrl) {
     return [{ label: '', url: rawUrl }];
 }
 
-function getAccessoryDisplayUrl(rawUrl, width = 400) {
+function getAccessoryDisplayUrl(rawUrl, width = 400, eco = false) {
     if (!rawUrl) return '';
     const faces = getAccessoryFaces(rawUrl);
     const url = (faces && faces.length > 0 && faces[0].url) ? faces[0].url : rawUrl;
-    return window.optImg ? window.optImg(url, width) : url;
+    const opt = eco ? (window.optBg || window.optImg) : window.optImg;
+    return opt ? opt(url, width) : url;
 }
 
 function generateDeckAccessoriesBundleHtml(deck) {
@@ -60,9 +61,9 @@ function generateDeckAccessoriesBundleHtml(deck) {
     const sleeves = deck.sleeves || defaultSleeves;
     const coin = deck.coin || defaultCoin;
 
-    const renderItemMedia = (url, cls, width) => {
+    const renderItemMedia = (url, cls, width, eco = false) => {
         if (!url) return '';
-        const displayUrl = getAccessoryDisplayUrl(url, width);
+        const displayUrl = getAccessoryDisplayUrl(url, width, eco);
         return `<img src="${displayUrl}" alt="Accesorio" class="${cls}" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
     };
 
@@ -80,7 +81,7 @@ function generateDeckAccessoriesBundleHtml(deck) {
 
     return `
         <div class="deck-accessories-bundle-preview" title="Accesorios del Deck: ${escapeHtml(deck.name || '')}">
-            ${renderItemMedia(mat, 'deck-bundle-mat', 480)}
+            ${renderItemMedia(mat, 'deck-bundle-mat', 480, true)}
             ${renderItemMedia(sleeves, 'deck-bundle-sleeves', 200)}
             ${renderItemMedia(box, 'deck-bundle-box', 200)}
             ${renderItemMedia(coin, 'deck-bundle-coin', 200)}
