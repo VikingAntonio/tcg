@@ -79,6 +79,64 @@ window.CustomStoreState = {
     }
 };
 
+function customIsMobile() {
+    return window.CustomStoreState.currentDevice === 'mobile';
+}
+
+function getSlotBackgroundForView(slotConfig) {
+    return window.slotBackgroundForDevice
+        ? window.slotBackgroundForDevice(slotConfig, customIsMobile())
+        : (slotConfig && slotConfig.background) || null;
+}
+
+function getSlotStickersForView(slotConfig) {
+    return window.slotStickersForDevice
+        ? window.slotStickersForDevice(slotConfig, customIsMobile())
+        : ((slotConfig && slotConfig.stickers) || []);
+}
+
+function setStickerLayoutForView(slotConfig, idx, patch) {
+    if (!slotConfig || !slotConfig.stickers || !slotConfig.stickers[idx]) return;
+    const stk = slotConfig.stickers[idx];
+    if (customIsMobile()) {
+        const id = window.ensureStickerId ? window.ensureStickerId(stk, idx) : (stk.id || String(idx));
+        slotConfig.stickerLayoutsMobile = slotConfig.stickerLayoutsMobile || {};
+        slotConfig.stickerLayoutsMobile[id] = Object.assign({}, slotConfig.stickerLayoutsMobile[id] || {}, patch);
+    } else {
+        Object.assign(stk, patch);
+    }
+}
+
+function setBackgroundFieldForView(slotConfig, key, value) {
+    if (!slotConfig || !slotConfig.background) return;
+    if (customIsMobile()) {
+        slotConfig.backgroundMobile = Object.assign({}, slotConfig.backgroundMobile || {}, { [key]: value });
+    } else {
+        slotConfig.background[key] = value;
+    }
+}
+
+function removeBackgroundForView(slotConfig) {
+    if (!slotConfig) return;
+    if (customIsMobile()) {
+        slotConfig.backgroundMobile = Object.assign({}, slotConfig.backgroundMobile || {}, { hidden: true });
+    } else {
+        delete slotConfig.background;
+        delete slotConfig.backgroundMobile;
+    }
+}
+
+function resetBackgroundLayoutForView(slotConfig) {
+    if (!slotConfig || !slotConfig.background) return;
+    if (customIsMobile()) {
+        slotConfig.backgroundMobile = Object.assign({}, slotConfig.backgroundMobile || {}, { hidden: false, zoom: 1, x: 50, y: 50 });
+    } else {
+        slotConfig.background.zoom = 1;
+        slotConfig.background.x = 50;
+        slotConfig.background.y = 50;
+    }
+}
+
 $(document).ready(async function() {
     // Auto-detect mobile devices
     if (window.innerWidth <= 768) {
@@ -357,7 +415,7 @@ function renderGrid() {
             ? slotConfig.font_family
             : (state.globalStyles.font_family || "'Montserrat', sans-serif");
 
-        const slotBg = (slotConfig.background && slotConfig.background.url) ? slotConfig.background : null;
+        const slotBg = getSlotBackgroundForView(slotConfig);
         const customTitle = String(slotConfig.custom_title || '').trim();
         const slotTitle = customTitle || slotMeta.title;
         const textBorder = slotConfig.text_border_color || '';
@@ -488,7 +546,7 @@ function renderGrid() {
             const bgWidth = window.slotBgWidth ? window.slotBgWidth(safeColSpan) : 800;
             renderSlotBackground($slot.find('.slot-bg-layer'), slotBg, slotId, bgWidth);
         }
-        renderSlotStickers($slot.find('.slot-stickers-layer'), slotConfig.stickers || [], slotId);
+        renderSlotStickers($slot.find('.slot-stickers-layer'), getSlotStickersForView(slotConfig), slotId);
         bindInlineTextTools($slot, slotId);
         $grid.append($slot);
     });
@@ -563,14 +621,15 @@ function renderSlotEditorPreview(slotId) {
     const $bgLayer = $clone.find('.slot-bg-layer');
     if ($bgLayer.length) {
         $bgLayer.empty();
-        if (sc.background && sc.background.url) {
-            renderSlotBackground($bgLayer, sc.background, slotId, window.slotBgWidth ? window.slotBgWidth(0, { preview: true }) : 1200);
+        const previewBg = getSlotBackgroundForView(sc);
+        if (previewBg && previewBg.url) {
+            renderSlotBackground($bgLayer, previewBg, slotId, window.slotBgWidth ? window.slotBgWidth(0, { preview: true }) : 1200);
         }
     }
 
     const $stkLayer = $clone.find('.slot-stickers-layer');
     if ($stkLayer.length) {
-        renderSlotStickers($stkLayer, sc.stickers || [], slotId, previewScale);
+        renderSlotStickers($stkLayer, getSlotStickersForView(sc), slotId, previewScale);
     }
 
     applyTextStylesToTile($clone, sc, state, previewScale);
@@ -579,7 +638,7 @@ function renderSlotEditorPreview(slotId) {
     $clone.find('.slot-bg-remove').off('click.preview').on('click.preview', function(e) {
         e.preventDefault();
         e.stopPropagation();
-        if (state.slotsConfig[slotId]) delete state.slotsConfig[slotId].background;
+        removeBackgroundForView(state.slotsConfig[slotId]);
         renderBackgroundsPicker();
         renderGrid();
     });
@@ -587,11 +646,10 @@ function renderSlotEditorPreview(slotId) {
     $clone.find('.slot-bg-reset').off('click.preview').on('click.preview', async function(e) {
         e.preventDefault();
         e.stopPropagation();
-        const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+        const sc = state.slotsConfig[slotId];
+        const bg = sc && sc.background;
         if (!bg) return;
-        bg.zoom = 1;
-        bg.x = 50;
-        bg.y = 50;
+        resetBackgroundLayoutForView(sc);
         await autoFitSlotSpanToImage(slotId, bg.url, { force: true });
         renderGrid();
     });
@@ -618,8 +676,8 @@ function applyEditorSlotBgGeometry($layer, $img, bg) {
 function observeEditorSlotBgLayer($layer, slotId) {
     if (!$layer || !$layer.length) return;
     window.observeSlotBgLayer($layer[0], () => {
-        const bg = window.CustomStoreState.slotsConfig[slotId]?.background;
-        return bg || null;
+        const sc = window.CustomStoreState.slotsConfig[slotId];
+        return getSlotBackgroundForView(sc) || null;
     });
 }
 
@@ -804,7 +862,8 @@ function syncStickerSizeControl(slotId) {
     const state = window.CustomStoreState;
     const sc = state.slotsConfig[slotId] || {};
     const idx = state.activeStickerIdx;
-    const stk = (sc.stickers && idx !== null && idx !== undefined) ? sc.stickers[idx] : null;
+    const stickers = getSlotStickersForView(sc);
+    const stk = (idx !== null && idx !== undefined) ? stickers[idx] : null;
     const $panel = $('body > .slot-text-panel');
     if (!$panel.length) return;
     const $row = $panel.find('.slot-panel-sticker-row');
@@ -815,7 +874,7 @@ function syncStickerSizeControl(slotId) {
     $row.css('display', 'flex');
     const maxSize = stickerMaxSize(slotId);
     const size = Math.max(16, Math.min(maxSize, Number(stk.size) || 40));
-    if (Number(stk.size) > maxSize) stk.size = size;
+    if (Number(stk.size) > maxSize) setStickerLayoutForView(sc, idx, { size });
     $panel.find('.slot-sticker-size').attr('max', maxSize).val(size);
     $panel.find('.slot-sticker-size-val').text(`${size}px`);
 }
@@ -826,7 +885,7 @@ function applyStickerSizeLive(slotId, idx, baseSize) {
     if (!sc || !sc.stickers || !sc.stickers[idx]) return;
     const maxSize = stickerMaxSize(slotId);
     const size = Math.max(16, Math.min(maxSize, Math.round(Number(baseSize) || 40)));
-    sc.stickers[idx].size = size;
+    setStickerLayoutForView(sc, idx, { size });
     const isMobile = state.currentDevice === 'mobile';
     const gridScale = isMobile ? 0.75 : 1;
     const stickerUrl = sc.stickers[idx].url || '';
@@ -888,12 +947,13 @@ function updateSlotSpanLive(slotId, axis, value) {
         const $bgLayer = $previewTile.find('.slot-bg-layer');
         if ($bgLayer.length) {
             $bgLayer.empty();
-            if (sc.background && sc.background.url) {
-                renderSlotBackground($bgLayer, sc.background, slotId, window.slotBgWidth ? window.slotBgWidth(0, { preview: true }) : 1200);
+            const previewBg = getSlotBackgroundForView(sc);
+            if (previewBg && previewBg.url) {
+                renderSlotBackground($bgLayer, previewBg, slotId, window.slotBgWidth ? window.slotBgWidth(0, { preview: true }) : 1200);
             }
         }
         const $stkLayer = $previewTile.find('.slot-stickers-layer');
-        if ($stkLayer.length) renderSlotStickers($stkLayer, sc.stickers || [], slotId, fit.previewScale);
+        if ($stkLayer.length) renderSlotStickers($stkLayer, getSlotStickersForView(sc), slotId, fit.previewScale);
         applyTextStylesToTile($previewTile, sc, state, fit.previewScale);
     }
 
@@ -1129,7 +1189,9 @@ function bindBackgroundPan($layer, $img, slotId) {
         const touch = e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches[0] : null;
         if (e.type === 'touchstart' && !touch) return;
 
-        const g = window.computeSlotBgGeometry(layerEl, $img[0], sc.background);
+        const bg = getSlotBackgroundForView(sc);
+        if (!bg) return;
+        const g = window.computeSlotBgGeometry(layerEl, $img[0], bg);
         if (g.ox <= 0.5 && g.oy <= 0.5) return;
 
         e.preventDefault();
@@ -1150,14 +1212,18 @@ function bindBackgroundPan($layer, $img, slotId) {
 
             if (g.ox > 0.5) {
                 const left = Math.max(-g.ox, Math.min(0, startLeft + dx));
-                sc.background.x = clampPct((-left / g.ox) * 100);
+                const value = clampPct((-left / g.ox) * 100);
+                setBackgroundFieldForView(sc, 'x', value);
+                bg.x = value;
             }
             if (g.oy > 0.5) {
                 const top = Math.max(-g.oy, Math.min(0, startTop + dy));
-                sc.background.y = clampPct((-top / g.oy) * 100);
+                const value = clampPct((-top / g.oy) * 100);
+                setBackgroundFieldForView(sc, 'y', value);
+                bg.y = value;
             }
 
-            applyEditorSlotBgGeometry($layer, $img, sc.background);
+            applyEditorSlotBgGeometry($layer, $img, bg);
         }
 
         function onUp() {
@@ -1190,13 +1256,16 @@ function bindBackgroundResizeHandles($tile, slotId) {
             const $img = $tile.find('.slot-bg-img');
             if (!$layer.length || !$img.length) return;
 
+            const bg = getSlotBackgroundForView(sc);
+            if (!bg) return;
+
             const rect = $layer[0].getBoundingClientRect();
             const cx = rect.left + rect.width / 2;
             const cy = rect.top + rect.height / 2;
             const touch = e.originalEvent && e.originalEvent.touches ? e.originalEvent.touches[0] : null;
             const start = touch || e;
             const startDist = Math.max(12, Math.hypot(start.clientX - cx, start.clientY - cy));
-            const startZoom = Math.max(0.2, Math.min(5, Number(sc.background.zoom) || 1));
+            const startZoom = Math.max(0.2, Math.min(5, Number(bg.zoom) || 1));
 
             $layer.addClass('resizing');
 
@@ -1205,8 +1274,10 @@ function bindBackgroundResizeHandles($tile, slotId) {
                 if (!point) return;
                 const dist = Math.hypot(point.clientX - cx, point.clientY - cy);
                 const zoom = Math.max(0.2, Math.min(5, startZoom * (dist / startDist)));
-                sc.background.zoom = Math.round(zoom * 100) / 100;
-                applyEditorSlotBgGeometry($layer, $img, sc.background);
+                const value = Math.round(zoom * 100) / 100;
+                setBackgroundFieldForView(sc, 'zoom', value);
+                bg.zoom = value;
+                applyEditorSlotBgGeometry($layer, $img, bg);
             }
 
             function onUp() {
@@ -1357,7 +1428,7 @@ function bindSlotInteractions() {
             e.stopPropagation();
             const slotId = $(this).closest('.tile').data('slot-id');
             const state = window.CustomStoreState;
-            if (state.slotsConfig[slotId]) delete state.slotsConfig[slotId].background;
+            removeBackgroundForView(state.slotsConfig[slotId]);
             renderBackgroundsPicker();
             renderGrid();
         });
@@ -1371,11 +1442,10 @@ function bindSlotInteractions() {
             e.stopPropagation();
             const slotId = $(this).closest('.tile').data('slot-id');
             const state = window.CustomStoreState;
-            const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
+            const sc = state.slotsConfig[slotId];
+            const bg = sc && sc.background;
             if (!bg) return;
-            bg.zoom = 1;
-            bg.x = 50;
-            bg.y = 50;
+            resetBackgroundLayoutForView(sc);
             await autoFitSlotSpanToImage(slotId, bg.url, { force: true });
             renderGrid();
         });
@@ -1660,6 +1730,8 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
         const state = window.CustomStoreState;
         const sc = state.slotsConfig[slotId];
         if (sc && sc.stickers) {
+            const removed = sc.stickers[stickerIdx];
+            if (removed && removed.id && sc.stickerLayoutsMobile) delete sc.stickerLayoutsMobile[removed.id];
             sc.stickers.splice(stickerIdx, 1);
             window.CustomStoreState.activeStickerIdx = null;
             renderGrid();
@@ -1699,9 +1771,9 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
             $stkItem.css({ width: `${newRenderedSize}px`, height: `${newRenderedSize}px` });
 
             const sc = window.CustomStoreState.slotsConfig[slotId];
-            const stk = (sc && sc.stickers) ? sc.stickers[stickerIdx] : null;
+            const stk = (sc && sc.stickers) ? getSlotStickersForView(sc)[stickerIdx] : null;
             if (stk) {
-                stk.size = normalizedBaseSize;
+                setStickerLayoutForView(sc, stickerIdx, { size: normalizedBaseSize });
                 const nextSrc = stk.url ? window.optImg(stk.url, window.stickerImgWidth ? window.stickerImgWidth(newRenderedSize) : 300) : null;
                 const $img = $stkItem.find('img');
                 if (nextSrc && $img.attr('src') !== nextSrc) $img.attr('src', nextSrc);
@@ -1737,7 +1809,7 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
 
             const sc = window.CustomStoreState.slotsConfig[slotId];
             if (sc && sc.stickers && sc.stickers[stickerIdx]) {
-                sc.stickers[stickerIdx].rotation = deg;
+                setStickerLayoutForView(sc, stickerIdx, { rotation: deg });
             }
 
             $stkItem.css('transform', `translate(-50%, -50%) rotate(${deg}deg)`);
@@ -1787,8 +1859,10 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
 
             const slotConfig = window.CustomStoreState.slotsConfig[slotId];
             if (slotConfig && slotConfig.stickers && slotConfig.stickers[stickerIdx]) {
-                slotConfig.stickers[stickerIdx].x = Math.round(finalLeft);
-                slotConfig.stickers[stickerIdx].y = Math.round(finalTop);
+                setStickerLayoutForView(slotConfig, stickerIdx, {
+                    x: Math.round(finalLeft),
+                    y: Math.round(finalTop)
+                });
             }
         }
 
@@ -2176,8 +2250,11 @@ function scheduleAutoFitMissingSpans() {
     const flag = isMobile ? 'autoSpanMobile' : 'autoSpanPc';
 
     const pending = Object.keys(state.slotsConfig || {}).filter(slotId => {
-        const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
-        return bg && bg.url && bg[flag] !== true;
+        const cfg = state.slotsConfig[slotId] || {};
+        const bg = cfg.background;
+        if (!bg || !bg.url || bg[flag] === true) return false;
+        if (isMobile && cfg.backgroundMobile && cfg.backgroundMobile.hidden) return false;
+        return true;
     });
     if (!pending.length) return;
 
@@ -2212,6 +2289,8 @@ async function addBackgroundToCurrentSlot(bgTemplate) {
         y: 50,
         zoom: 1
     };
+    // Un fondo nuevo empieza con la misma colocación en los dos dispositivos.
+    delete state.slotsConfig[slotId].backgroundMobile;
 
     // Primero ajusta el tamano del slot al diseno; luego pinta.
     await autoFitSlotSpanToImage(slotId, bgTemplate.url, { force: true });

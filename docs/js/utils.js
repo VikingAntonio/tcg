@@ -93,6 +93,44 @@ window.stickerImgWidth = function (size) {
     return 900;
 };
 
+// Los stickers y los fondos son los mismos en PC y móvil, pero cada dispositivo
+// guarda su propia colocación: `stickers`/`background` son la base de PC y
+// `stickerLayoutsMobile`/`backgroundMobile` solo sobrescriben posición, tamaño,
+// giro y zoom en móvil. Así mover un sticker en móvil no mueve el de PC.
+window.ensureStickerId = function (stk, idx) {
+    if (!stk) return '';
+    if (!stk.id) stk.id = `stk_${Date.now()}_${idx || 0}_${Math.random().toString(36).slice(2, 6)}`;
+    return stk.id;
+};
+
+window.slotStickerForDevice = function (stk, slotConfig, isMobile) {
+    if (!stk) return stk;
+    const out = Object.assign({}, stk);
+    if (isMobile && slotConfig && slotConfig.stickerLayoutsMobile && stk.id) {
+        const override = slotConfig.stickerLayoutsMobile[stk.id];
+        if (override) Object.assign(out, override);
+    }
+    return out;
+};
+
+window.slotStickersForDevice = function (slotConfig, isMobile) {
+    const list = (slotConfig && Array.isArray(slotConfig.stickers)) ? slotConfig.stickers : [];
+    return list.map((stk, idx) => {
+        window.ensureStickerId(stk, idx);
+        return window.slotStickerForDevice(stk, slotConfig, isMobile);
+    });
+};
+
+window.slotBackgroundForDevice = function (slotConfig, isMobile) {
+    if (!slotConfig || !slotConfig.background || !slotConfig.background.url) return null;
+    if (isMobile) {
+        const override = slotConfig.backgroundMobile;
+        if (override && override.hidden) return null;
+        return Object.assign({}, slotConfig.background, override || {});
+    }
+    return slotConfig.background;
+};
+
 // Logo de la tienda: se muestra a ~50 px en el menú del avatar y en la ficha
 // de la tienda, así que no tiene sentido descargar el original. Solo transforma
 // URLs de Cloudinary (`/image/upload/`); las demás se devuelven tal cual.

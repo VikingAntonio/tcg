@@ -5753,7 +5753,9 @@ function renderStoreCustomizationsOnAdmin(data) {
         $(this).css({ position: 'relative', overflow: 'hidden' });
         $(this).find('.tile-bg-layer').remove();
 
-        const bgImage = slotConfig.background;
+        const bgImage = window.slotBackgroundForDevice
+            ? window.slotBackgroundForDevice(slotConfig, isMobile)
+            : slotConfig.background;
         if (bgImage && bgImage.url) {
             const bgWidth = window.slotBgWidth ? window.slotBgWidth(bgColSpan) : 800;
             const bgSrc = (window.optBg || window.optImg)(bgImage.url, bgWidth);
@@ -5781,7 +5783,9 @@ function renderStoreCustomizationsOnAdmin(data) {
         // Stickers (rendered with overflow: hidden clipping on tile)
         $(this).find('.tile-stickers-layer, .slot-custom-sticker').remove();
 
-        const stickers = slotConfig.stickers || [];
+        const stickers = window.slotStickersForDevice
+            ? window.slotStickersForDevice(slotConfig, isMobile)
+            : (slotConfig.stickers || []);
         if (stickers.length > 0) {
             const $layer = $('<div class="tile-stickers-layer" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5;"></div>');
             stickers.forEach(stk => {
