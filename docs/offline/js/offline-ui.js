@@ -290,6 +290,24 @@
         }
     }
 
+    // La copia sin conexión ya trae `store_customizations` y sus imágenes.
+    // Si la app instalada abre sin `?store=` (o `loadStoreData` no llegó a
+    // aplicarlas), se pintan desde IndexedDB: cero peticiones y cero caché nueva.
+    async function applyOfflineCustomizations() {
+        try {
+            const grid = qs('#home-view .home-menu-grid');
+            if (!grid) return;
+            if (grid.querySelector('.slot-bg-img-public, .slot-stickers-layer-public')) return;
+            if (typeof window.applyStoreCustomizationsToPublic !== 'function') return;
+            const users = await OfflineDB.getTable('usuarios');
+            const store = (users || [])[0];
+            if (!store || !store.id) return;
+            await window.applyStoreCustomizationsToPublic(store.id);
+        } catch (e) {
+            console.warn('No se pudieron aplicar las personalizaciones sin conexión:', e && e.message);
+        }
+    }
+
     // ------------------------------------------------------- instalación
     // Algunos navegadores abren el acceso directo como pestaña (sin
     // display-mode), así que también se marcan otras pistas.
@@ -558,6 +576,7 @@
         buildPanel();
         updateInstallChip();
         tweakHomeMenu();
+        void applyOfflineCustomizations();
         updateConnectionBadge();
         registerServiceWorker();
         renderStatus();
