@@ -5,7 +5,6 @@
 //   - el "caparazón" de la app (HTML, CSS, JS, fuentes) desde Cache Storage;
 //   - las imágenes de las cartas, guardadas por la sincronización.
 importScripts('/offline/js/offline-version.js');
-const SHELL_VERSION = self.OFFLINE_SHELL_VERSION;
 const META_CACHE = 'viking-offline-meta';
 const SHELL_CACHE = 'viking-offline-shell-v1';
 const IMAGE_CACHE = 'viking-offline-images-v1';
@@ -223,15 +222,10 @@ self.addEventListener('activate', event => {
             .filter(name => name.startsWith(CACHE_PREFIX) && name !== SHELL_CACHE && name !== IMAGE_CACHE && name !== META_CACHE)
             .map(name => caches.delete(name)));
 
-        const meta = await caches.open(META_CACHE);
-        const stored = await meta.match('/shell-version');
-        const storedVersion = stored ? await stored.text() : '';
-        if (storedVersion !== SHELL_VERSION) {
-            // Archivos nuevos de la app: se rellenan en la próxima sincronización.
-            await caches.delete(SHELL_CACHE);
-            await meta.put('/shell-version', new Response(SHELL_VERSION));
-        }
-
+        // No se borra el caparazón al cambiar de versión: si el usuario abre
+        // la app sin internet antes de que termine la actualización, la copia
+        // anterior sigue sirviendo. `precacheShell()` sobrescribe los archivos
+        // y solo entonces registra la versión nueva.
         await self.clients.claim();
     })());
 });
@@ -243,12 +237,10 @@ self.addEventListener('message', event => {
         return;
     }
     if (event.data.type === 'PURGE_SHELL') {
-        // La página detecta una versión nueva aunque este SW tenga en memoria
-        // una copia vieja de offline-version.js.
+        // Se conserva el caparazón anterior. Las descargas de precacheShell()
+        // usan cache:'reload', así que no necesitan que se borre la caché.
         const port = event.ports && event.ports[0];
-        caches.delete(SHELL_CACHE).then(() => {
-            if (port) port.postMessage('ok');
-        });
+        if (port) port.postMessage('ok');
     }
 });
 

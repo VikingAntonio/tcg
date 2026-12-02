@@ -577,6 +577,7 @@
             '/offline/vendor/fa/webfonts/fa-solid-900.woff2',
             '/offline/vendor/fa/webfonts/fa-regular-400.woff2',
             '/offline/vendor/fa/webfonts/fa-brands-400.woff2',
+            '/offline/vendor/fa/webfonts/fa-v4compatibility.woff2',
             // Visor 3D del asistente (mismo three.js que usa la web online).
             // Se cachea una vez y no se vuelve a pedir.
             '/offline/vendor/three/three.module.min.js',

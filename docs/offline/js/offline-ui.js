@@ -233,6 +233,11 @@
                 signal: state.abort.signal
             });
 
+            // Los datos ya están frescos en IndexedDB: repintar el inicio
+            // para que los stickers/fondos recién configurados se vean sin
+            // tener que cerrar y abrir la app.
+            await applyOfflineCustomizations();
+
             setProgress(100, 'Listo');
             setTimeout(() => closePanel(), minVisible());
         } catch (err) {
@@ -291,18 +296,28 @@
     }
 
     // La copia sin conexión ya trae `store_customizations` y sus imágenes.
-    // Si la app instalada abre sin `?store=` (o `loadStoreData` no llegó a
-    // aplicarlas), se pintan desde IndexedDB: cero peticiones y cero caché nueva.
+    // Se lee siempre de IndexedDB (la copia más reciente) y se repinta, incluso
+    // si ya había capas: así una actualización se ve al instante y un
+    // `localStorage` viejo no tapa los stickers/fondos nuevos.
     async function applyOfflineCustomizations() {
         try {
             const grid = qs('#home-view .home-menu-grid');
-            if (!grid) return;
-            if (grid.querySelector('.slot-bg-img-public, .slot-stickers-layer-public')) return;
-            if (typeof window.applyStoreCustomizationsToPublic !== 'function') return;
+            if (!grid || typeof window.renderStoreCustomizationsOnPublic !== 'function') return;
             const users = await OfflineDB.getTable('usuarios');
             const store = (users || [])[0];
             if (!store || !store.id) return;
-            await window.applyStoreCustomizationsToPublic(store.id);
+
+            let data = null;
+            const rows = await OfflineDB.getTable('store_customizations');
+            data = (rows || []).find(row => String(row.user_id) === String(store.id)) || null;
+            if (!data) {
+                try {
+                    const cached = localStorage.getItem(`tcg_customization_${store.id}`);
+                    if (cached) data = JSON.parse(cached);
+                } catch (e) { /* caché ilegible */ }
+            }
+            if (!data) return;
+            window.renderStoreCustomizationsOnPublic(data);
         } catch (e) {
             console.warn('No se pudieron aplicar las personalizaciones sin conexión:', e && e.message);
         }
@@ -496,43 +511,15 @@
         }
     }
 
-    // Si el Service Worker borró el caparazón (versión nueva), se vuelve a
-    // llenar en segundo plano sin volver a bajar imágenes.
-    function purgeShellCache() {
-        return new Promise(resolve => {
-            const controller = navigator.serviceWorker && navigator.serviceWorker.controller;
-            if (!controller) { resolve(); return; }
-            try {
-                const channel = new MessageChannel();
-                channel.port1.onmessage = () => resolve();
-                controller.postMessage({ type: 'PURGE_SHELL' }, [channel.port2]);
-                setTimeout(resolve, 2000);
-            } catch (e) { resolve(); }
-        });
-    }
-
-    // El propio Service Worker puede contestar con archivos viejos si aún
-    // corre una versión anterior; en ese caso hay que vaciar la caché.
-    async function shellServingStaleFiles() {
-        try {
-            const res = await fetch('/offline/js/offline-version.js', { cache: 'reload' });
-            const text = await res.text();
-            const match = text.match(/OFFLINE_SHELL_VERSION\s*=\s*['"]([^'"]+)/);
-            return !!match && match[1] !== self.OFFLINE_SHELL_VERSION;
-        } catch (e) {
-            return false;
-        }
-    }
-
+    // Se vuelve a llenar el caparazón en segundo plano sin borrar el anterior:
+    // si la actualización se corta, la copia vieja sigue funcionando sin
+    // conexión. precacheShell() pide los archivos con cache:'reload'.
     async function ensureShell() {
         if (!navigator.onLine || state.repairingShell) return;
         try {
             const status = await OfflineSync.getStatus();
             if (status.shell && status.shell.version === status.shellVersion) return;
             state.repairingShell = true;
-            // Sin purga: precacheShell sobrescribe cada archivo, así que una
-            // sincronización interrumpida deja la copia anterior intacta.
-            if (await shellServingStaleFiles()) await purgeShellCache();
             // Solo archivos de la app: los datos se descargan cuando el usuario
             // pulsa «Descargar».
             await OfflineSync.precacheShell(() => {});
@@ -565,6 +552,35 @@
         };
     }
 
+    // El asistente 3D solo se mantiene en el inicio. Al abrir binders, decks o
+    // inversiones se libera su contexto WebGL (es el recurso más frágil en
+    // móvil) y se reconstruye al volver, sin descargar nada: el modelo sale
+    // de IndexedDB.
+    function bindAssistantToHomeView() {
+        if (window.__offlineAssistantViewBound || typeof window.switchView !== 'function') return;
+        window.__offlineAssistantViewBound = true;
+        const originalSwitchView = window.switchView;
+        let releasedForView = false;
+        window.switchView = function (view, skipPush) {
+            if (view && view !== 'home') {
+                try {
+                    if (window.MichatbotMobile3D) window.MichatbotMobile3D.release();
+                } catch (e) { /* ignore */ }
+                releasedForView = true;
+            }
+            const result = originalSwitchView.apply(this, arguments);
+            if (view === 'home' && releasedForView) {
+                releasedForView = false;
+                setTimeout(() => {
+                    try {
+                        if (typeof window.initMichatbot === 'function') window.initMichatbot(true);
+                    } catch (e) { /* ignore */ }
+                }, 120);
+            }
+            return result;
+        };
+    }
+
     function init() {
         document.body.classList.add('offline-app');
         silenceWriteErrors();
@@ -581,10 +597,12 @@
         registerServiceWorker();
         renderStatus();
 
-        window.addEventListener('online', () => { updateConnectionBadge(); updateInstallChip(); });
+        window.addEventListener('online', () => { updateConnectionBadge(); updateInstallChip(); ensureShell(); });
         window.addEventListener('offline', () => { updateConnectionBadge(); updateInstallChip(); });
+        window.addEventListener('pageshow', () => { void applyOfflineCustomizations(); });
 
         preselectDeckFromUrl();
+        bindAssistantToHomeView();
 
         // El caparazón se refresca siempre (haya o no datos); los datos se
         // piden desde el panel cuando todavía no hay copia.

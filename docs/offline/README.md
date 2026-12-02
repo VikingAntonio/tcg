@@ -157,8 +157,10 @@ el chat no hacen nada (no hay servidor).
   ```
 
 - Después de tocar **cualquier** archivo de `offline/`, de `js/` o de `css/`,
-  sube el número en `offline/js/offline-version.js`. El Service Worker borra el
-  caparazón viejo y la próxima carga con internet trae los archivos nuevos.
+  sube el número en `offline/js/offline-version.js`. La próxima carga con
+  internet vuelve a llenar el caparazón encima del anterior; el viejo se
+  conserva hasta que el nuevo esté completo, así abrir sin red no rompe el
+  duelo ni el asistente.
 
 - `offline/img/` y `offline/images/` son copias de los assets que el duelo
   referencia con ruta **relativa** (`img/bocabajo.jpg`, máscaras, tokens). Si
