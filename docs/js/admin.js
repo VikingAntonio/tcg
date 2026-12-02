@@ -32,11 +32,12 @@ function getAccessoryFaces(rawUrl) {
     return [{ label: '', url: rawUrl }];
 }
 
-function getAccessoryDisplayUrl(rawUrl, width = 400) {
+function getAccessoryDisplayUrl(rawUrl, width = 400, eco = false) {
     if (!rawUrl) return '';
     const faces = getAccessoryFaces(rawUrl);
     const url = (faces && faces.length > 0 && faces[0].url) ? faces[0].url : rawUrl;
-    return window.optImg ? window.optImg(url, width) : url;
+    const opt = eco ? (window.optBg || window.optImg) : window.optImg;
+    return opt ? opt(url, width) : url;
 }
 
 function generateDeckAccessoriesBundleHtml(deck) {
@@ -50,9 +51,9 @@ function generateDeckAccessoriesBundleHtml(deck) {
     const sleeves = deck.sleeves || defaultSleeves;
     const coin = deck.coin || defaultCoin;
 
-    const renderItemMedia = (url, cls, width) => {
+    const renderItemMedia = (url, cls, width, eco = false) => {
         if (!url) return '';
-        const displayUrl = getAccessoryDisplayUrl(url, width);
+        const displayUrl = getAccessoryDisplayUrl(url, width, eco);
         return `<img src="${displayUrl}" alt="Accesorio" class="${cls}" loading="lazy" decoding="async" onerror="this.style.display='none'">`;
     };
 
@@ -70,7 +71,7 @@ function generateDeckAccessoriesBundleHtml(deck) {
 
     return `
         <div class="deck-accessories-bundle-preview" title="Accesorios del Deck: ${escapeHtml(deck.name || '')}">
-            ${renderItemMedia(mat, 'deck-bundle-mat', 480)}
+            ${renderItemMedia(mat, 'deck-bundle-mat', 480, true)}
             ${renderItemMedia(sleeves, 'deck-bundle-sleeves', 200)}
             ${renderItemMedia(box, 'deck-bundle-box', 200)}
             ${renderItemMedia(coin, 'deck-bundle-coin', 200)}
@@ -5753,7 +5754,9 @@ function renderStoreCustomizationsOnAdmin(data) {
         $(this).css({ position: 'relative', overflow: 'hidden' });
         $(this).find('.tile-bg-layer').remove();
 
-        const bgImage = slotConfig.background;
+        const bgImage = window.slotBackgroundForDevice
+            ? window.slotBackgroundForDevice(slotConfig, isMobile)
+            : slotConfig.background;
         if (bgImage && bgImage.url) {
             const bgWidth = window.slotBgWidth ? window.slotBgWidth(bgColSpan) : 800;
             const bgSrc = (window.optBg || window.optImg)(bgImage.url, bgWidth);
@@ -5781,7 +5784,9 @@ function renderStoreCustomizationsOnAdmin(data) {
         // Stickers (rendered with overflow: hidden clipping on tile)
         $(this).find('.tile-stickers-layer, .slot-custom-sticker').remove();
 
-        const stickers = slotConfig.stickers || [];
+        const stickers = window.slotStickersForDevice
+            ? window.slotStickersForDevice(slotConfig, isMobile)
+            : (slotConfig.stickers || []);
         if (stickers.length > 0) {
             const $layer = $('<div class="tile-stickers-layer" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5;"></div>');
             stickers.forEach(stk => {

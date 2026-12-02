@@ -61,9 +61,10 @@ window.slotBgWidth = function (colSpan, opts) {
 // originales pesan 0.5-1.8 MB y se usan como fondo de cada carta o del
 // tablero. Se piden al tamaño en que se ven. Acepta URL simple, JSON de caras
 // (moneda/dado) o array, y devuelve la misma forma con cada URL optimizada.
-window.optAccessoryValue = function (raw, width = 300) {
+window.optAccessoryValue = function (raw, width = 300, opts = {}) {
     if (!raw) return raw;
-    const mapUrl = u => (typeof u === 'string' && u) ? (window.optImg ? window.optImg(u, width) : u) : u;
+    const opt = opts && opts.eco ? (window.optBg || window.optImg) : window.optImg;
+    const mapUrl = u => (typeof u === 'string' && u) ? (opt ? opt(u, width) : u) : u;
     if (Array.isArray(raw)) return raw.map(mapUrl);
     if (typeof raw === 'object') {
         const out = {};
@@ -74,7 +75,7 @@ window.optAccessoryValue = function (raw, width = 300) {
     const trimmed = raw.trim();
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
         try {
-            return JSON.stringify(window.optAccessoryValue(JSON.parse(trimmed), width));
+            return JSON.stringify(window.optAccessoryValue(JSON.parse(trimmed), width, opts));
         } catch (_) {
             return raw;
         }
@@ -91,6 +92,44 @@ window.stickerImgWidth = function (size) {
     if (s <= 460) return 400;
     if (s <= 700) return 600;
     return 900;
+};
+
+// Los stickers y los fondos son los mismos en PC y móvil, pero cada dispositivo
+// guarda su propia colocación: `stickers`/`background` son la base de PC y
+// `stickerLayoutsMobile`/`backgroundMobile` solo sobrescriben posición, tamaño,
+// giro y zoom en móvil. Así mover un sticker en móvil no mueve el de PC.
+window.ensureStickerId = function (stk, idx) {
+    if (!stk) return '';
+    if (!stk.id) stk.id = `stk_${Date.now()}_${idx || 0}_${Math.random().toString(36).slice(2, 6)}`;
+    return stk.id;
+};
+
+window.slotStickerForDevice = function (stk, slotConfig, isMobile) {
+    if (!stk) return stk;
+    const out = Object.assign({}, stk);
+    if (isMobile && slotConfig && slotConfig.stickerLayoutsMobile && stk.id) {
+        const override = slotConfig.stickerLayoutsMobile[stk.id];
+        if (override) Object.assign(out, override);
+    }
+    return out;
+};
+
+window.slotStickersForDevice = function (slotConfig, isMobile) {
+    const list = (slotConfig && Array.isArray(slotConfig.stickers)) ? slotConfig.stickers : [];
+    return list.map((stk, idx) => {
+        window.ensureStickerId(stk, idx);
+        return window.slotStickerForDevice(stk, slotConfig, isMobile);
+    });
+};
+
+window.slotBackgroundForDevice = function (slotConfig, isMobile) {
+    if (!slotConfig || !slotConfig.background || !slotConfig.background.url) return null;
+    if (isMobile) {
+        const override = slotConfig.backgroundMobile;
+        if (override && override.hidden) return null;
+        return Object.assign({}, slotConfig.background, override || {});
+    }
+    return slotConfig.background;
 };
 
 // Logo de la tienda: se muestra a ~50 px en el menú del avatar y en la ficha
