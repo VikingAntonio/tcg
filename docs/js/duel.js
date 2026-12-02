@@ -339,10 +339,14 @@ async function fetchDeckCards(deckId, playerKey) {
                 .eq('id', deckId)
                 .single();
             if (!deckErr && deckMeta) {
-                state.deckSleeves[playerKey] = deckMeta.sleeves || null;
-                state.deckMats[playerKey] = deckMeta.mats || null;
-                state.deckCoins[playerKey] = deckMeta.coin || null;
-                state.deckDice[playerKey] = deckMeta.dice || null;
+                // Se guardan ya optimizados: el sleeve se pinta como dorso de
+                // cada carta, el playmat cubre medio tablero y moneda/dado se
+                // ven pequeños. Así no se baja el original.
+                const optAcc = window.optAccessoryValue || ((u) => u);
+                state.deckSleeves[playerKey] = deckMeta.sleeves ? optAcc(deckMeta.sleeves, 400) : null;
+                state.deckMats[playerKey] = deckMeta.mats ? optAcc(deckMeta.mats, 1200) : null;
+                state.deckCoins[playerKey] = deckMeta.coin ? optAcc(deckMeta.coin, 300) : null;
+                state.deckDice[playerKey] = deckMeta.dice ? optAcc(deckMeta.dice, 300) : null;
                 state.deckCounters[playerKey] = deckMeta.counters || null;
                 state.deckCalculators[playerKey] = deckMeta.calculator || null;
                 state.deckTokens[playerKey] = deckMeta.token || null;

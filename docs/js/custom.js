@@ -453,7 +453,7 @@ function renderGrid() {
                     </div>
                     <div class="slot-text-panel-row slot-panel-sticker-row" style="display:none;">
                         <span class="slot-text-panel-label">Sticker</span>
-                        <input type="range" class="slot-sticker-size" draggable="false" min="16" max="150" step="1" value="40">
+                        <input type="range" class="slot-sticker-size" draggable="false" min="16" max="900" step="1" value="40" title="Tamaño del sticker (hasta el tamaño del slot)">
                         <span class="slot-sticker-size-val">40px</span>
                     </div>
                     <div class="slot-text-panel-row slot-text-actions">
@@ -785,6 +785,21 @@ function syncSlotSpanControls(slotId) {
     }
 }
 
+// Tamaño máximo de un sticker: el lado mayor del slot en coordenadas base del
+// grid. Así puede llenar el ancho o el alto del slot (lo que el usuario pida)
+// sin permitir valores absurdos. Se limita a 900 px porque el sticker se pide
+// a 900 px como máximo; más grande solo se vería borroso y pesaría de más.
+function stickerMaxSize(slotId) {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridScale = isMobile ? 0.75 : 1;
+    const $tile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    const w = $tile.outerWidth() || 0;
+    const h = $tile.outerHeight() || 0;
+    if (!w && !h) return 150;
+    return Math.max(150, Math.min(900, Math.round(Math.max(w, h) / gridScale)));
+}
+
 function syncStickerSizeControl(slotId) {
     const state = window.CustomStoreState;
     const sc = state.slotsConfig[slotId] || {};
@@ -798,8 +813,10 @@ function syncStickerSizeControl(slotId) {
         return;
     }
     $row.css('display', 'flex');
-    const size = Math.max(16, Math.min(150, Number(stk.size) || 40));
-    $panel.find('.slot-sticker-size').val(size);
+    const maxSize = stickerMaxSize(slotId);
+    const size = Math.max(16, Math.min(maxSize, Number(stk.size) || 40));
+    if (Number(stk.size) > maxSize) stk.size = size;
+    $panel.find('.slot-sticker-size').attr('max', maxSize).val(size);
     $panel.find('.slot-sticker-size-val').text(`${size}px`);
 }
 
@@ -807,23 +824,34 @@ function applyStickerSizeLive(slotId, idx, baseSize) {
     const state = window.CustomStoreState;
     const sc = state.slotsConfig[slotId];
     if (!sc || !sc.stickers || !sc.stickers[idx]) return;
-    const size = Math.max(16, Math.min(150, Math.round(Number(baseSize) || 40)));
+    const maxSize = stickerMaxSize(slotId);
+    const size = Math.max(16, Math.min(maxSize, Math.round(Number(baseSize) || 40)));
     sc.stickers[idx].size = size;
     const isMobile = state.currentDevice === 'mobile';
     const gridScale = isMobile ? 0.75 : 1;
+    const stickerUrl = sc.stickers[idx].url || '';
+    const gridRendered = Math.round(size * gridScale);
+    const gridSrc = stickerUrl ? window.optImg(stickerUrl, window.stickerImgWidth ? window.stickerImgWidth(gridRendered) : 300) : null;
     const $gridTile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
-    $gridTile.find(`.sticker-item[data-index="${idx}"]`).css({
-        width: `${Math.round(size * gridScale)}px`,
-        height: `${Math.round(size * gridScale)}px`
+    const $gridSticker = $gridTile.find(`.sticker-item[data-index="${idx}"]`);
+    $gridSticker.css({
+        width: `${gridRendered}px`,
+        height: `${gridRendered}px`
     });
+    const $gridImg = $gridSticker.find('img');
+    if (gridSrc && $gridImg.attr('src') !== gridSrc) $gridImg.attr('src', gridSrc);
     const $previewTile = $(`#slot-preview .tile[data-slot-id="${slotId}"]`);
     if ($previewTile.length) {
         const previewScale = Number($previewTile.data('previewScale')) || 1;
         const rendered = Math.round(size * gridScale * previewScale);
-        $previewTile.find(`.sticker-item[data-index="${idx}"]`).css({
+        const previewSrc = stickerUrl ? window.optImg(stickerUrl, window.stickerImgWidth ? window.stickerImgWidth(rendered) : 300) : null;
+        const $previewSticker = $previewTile.find(`.sticker-item[data-index="${idx}"]`);
+        $previewSticker.css({
             width: `${rendered}px`,
             height: `${rendered}px`
         });
+        const $previewImg = $previewSticker.find('img');
+        if (previewSrc && $previewImg.attr('src') !== previewSrc) $previewImg.attr('src', previewSrc);
     }
     syncStickerSizeControl(slotId);
 }
@@ -1218,7 +1246,7 @@ function renderSlotStickers($container, stickers, slotId, extraScale = 1) {
                 height: ${renderedSize}px;
                 transform: translate(-50%, -50%) rotate(${rot}deg);
             ">
-                <img src="${window.optImg(stk.url, 300)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async">
+                <img src="${window.optImg(stk.url, window.stickerImgWidth ? window.stickerImgWidth(renderedSize) : 300)}" alt="${stk.name || 'Sticker'}" loading="lazy" decoding="async">
                 <div class="stk-btn-del" title="Eliminar">&times;</div>
                 <div class="stk-handle stk-scale-handle" title="Cambiar tamaño"></div>
                 <div class="stk-handle stk-rotate-handle" title="Girar"></div>
@@ -1663,14 +1691,20 @@ function bindDirectStickerControls($stkItem, $slotEl, slotId, stickerIdx, scaleF
             const p = slotPointerPoint(ev);
             const curDist = Math.hypot(p.x - centerX, p.y - centerY);
             const distRatio = curDist / initialDist;
-            const newRenderedSize = Math.max(16, Math.min(150, Math.round(currentRenderedSize * distRatio)));
-            const normalizedBaseSize = Math.max(16, Math.min(150, Math.round(newRenderedSize / scaleFactor)));
+            const maxBase = stickerMaxSize(slotId);
+            const maxRendered = Math.max(16, Math.round(maxBase * scaleFactor));
+            const newRenderedSize = Math.max(16, Math.min(maxRendered, Math.round(currentRenderedSize * distRatio)));
+            const normalizedBaseSize = Math.max(16, Math.min(maxBase, Math.round(newRenderedSize / scaleFactor)));
 
             $stkItem.css({ width: `${newRenderedSize}px`, height: `${newRenderedSize}px` });
 
             const sc = window.CustomStoreState.slotsConfig[slotId];
-            if (sc && sc.stickers && sc.stickers[stickerIdx]) {
-                sc.stickers[stickerIdx].size = normalizedBaseSize;
+            const stk = (sc && sc.stickers) ? sc.stickers[stickerIdx] : null;
+            if (stk) {
+                stk.size = normalizedBaseSize;
+                const nextSrc = stk.url ? window.optImg(stk.url, window.stickerImgWidth ? window.stickerImgWidth(newRenderedSize) : 300) : null;
+                const $img = $stkItem.find('img');
+                if (nextSrc && $img.attr('src') !== nextSrc) $img.attr('src', nextSrc);
             }
             syncStickerSizeControl(slotId);
         }
@@ -2249,7 +2283,7 @@ function renderStickersPicker() {
 
         const $item = $(`
             <div class="picker-sticker-item ${requiresPurchase ? 'paid-sticker' : ''}" title="${requiresPurchase ? `Comprar sticker ($${pricing.effectivePrice} MXN)` : 'Agregar sticker al slot'}">
-                <img src="${window.optImg(stk.url, 300)}" alt="${escapeHtml(stk.name || 'Sticker')}">
+                <img src="${window.optImg(stk.url, 160)}" alt="${escapeHtml(stk.name || 'Sticker')}">
                 ${requiresPurchase ? `
                     <div class="sticker-lock-badge" title="Sticker de Pago"><i class="fas ${pricing.isGift ? 'fa-gift' : 'fa-lock'}"></i></div>
                     <div class="sticker-price-tag" style="${pricing.isGift ? 'background: linear-gradient(135deg, #a855f7, #7c3aed);' : pricing.hasPromo ? 'background: linear-gradient(135deg, #00d2ff, #0072ff);' : ''}">${priceTagHtml}</div>
@@ -2294,7 +2328,7 @@ async function purchaseStickerViaStripe(stk) {
         title: `Desbloquear ${stk.name || 'Sticker'}`,
         html: `
             <div style="text-align: center; margin: 12px 0;">
-                <img src="${window.optImg(stk.url, 320)}" style="max-width: 110px; max-height: 110px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5)); margin-bottom: 12px;">
+                <img src="${window.optImg(stk.url, 200)}" style="max-width: 110px; max-height: 110px; object-fit: contain; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5)); margin-bottom: 12px;">
                 <div style="font-size: 1.5rem; color: #c084fc; font-weight: 900;">$${effectivePrice} MXN</div>
             </div>
         `,

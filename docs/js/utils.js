@@ -57,6 +57,42 @@ window.slotBgWidth = function (colSpan, opts) {
     return [480, 720, 960, 1200][col - 1];
 };
 
+// Accesorios de deck (sleeves, playmats, monedas, dados, contadores): los
+// originales pesan 0.5-1.8 MB y se usan como fondo de cada carta o del
+// tablero. Se piden al tamaño en que se ven. Acepta URL simple, JSON de caras
+// (moneda/dado) o array, y devuelve la misma forma con cada URL optimizada.
+window.optAccessoryValue = function (raw, width = 300) {
+    if (!raw) return raw;
+    const mapUrl = u => (typeof u === 'string' && u) ? (window.optImg ? window.optImg(u, width) : u) : u;
+    if (Array.isArray(raw)) return raw.map(mapUrl);
+    if (typeof raw === 'object') {
+        const out = {};
+        Object.keys(raw).forEach(k => { out[k] = mapUrl(raw[k]); });
+        return out;
+    }
+    if (typeof raw !== 'string') return raw;
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        try {
+            return JSON.stringify(window.optAccessoryValue(JSON.parse(trimmed), width));
+        } catch (_) {
+            return raw;
+        }
+    }
+    return mapUrl(raw);
+};
+
+// Ancho de descarga de un sticker según lo grande que se ve. Escalones fijos
+// para que Cloudinary no genere una variante por cada pixel del slider.
+window.stickerImgWidth = function (size) {
+    const s = Number(size) || 40;
+    if (s <= 140) return 120;
+    if (s <= 280) return 240;
+    if (s <= 460) return 400;
+    if (s <= 700) return 600;
+    return 900;
+};
+
 // Logo de la tienda: se muestra a ~50 px en el menú del avatar y en la ficha
 // de la tienda, así que no tiene sentido descargar el original. Solo transforma
 // URLs de Cloudinary (`/image/upload/`); las demás se devuelven tal cual.
@@ -129,29 +165,44 @@ window.observeSlotBgLayer = function (layerEl, getBg) {
     window.__slotBgObserver.observe(layerEl);
 };
 
-// Helper to safely parse and normalize deck counters (single string, JSON array, or list, up to 3)
+// Helper to safely parse and normalize deck counters (single string, JSON array, or list, up to 3).
+// Devuelve las URLs tal cual están guardadas: sirve también para editar y
+// volver a guardar el deck sin incrustar transformaciones de imagen.
 window.normalizeDeckCounters = function(rawVal) {
+    let list = [];
     if (!rawVal) return [];
     if (Array.isArray(rawVal)) {
-        return rawVal.filter(u => typeof u === 'string' && u.trim().length > 0).slice(0, 3);
-    }
-    if (typeof rawVal === 'string') {
+        list = rawVal;
+    } else if (typeof rawVal === 'string') {
         const trimmed = rawVal.trim();
         if (!trimmed) return [];
         if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
             try {
                 const parsed = JSON.parse(trimmed);
-                if (Array.isArray(parsed)) {
-                    return parsed.filter(u => typeof u === 'string' && u.trim().length > 0).slice(0, 3);
-                }
+                if (Array.isArray(parsed)) list = parsed;
             } catch (_) {}
         }
-        if (trimmed.includes(',')) {
-            return trimmed.split(',').map(s => s.trim()).filter(Boolean).slice(0, 3);
+        if (list.length === 0 && trimmed.includes(',')) {
+            const parts = trimmed.split(',').map(s => s.trim()).filter(Boolean);
+            // Una URL de Cloudinary lleva comas dentro de su transformación
+            // (`f_auto,q_auto,w_200,c_limit`): solo es una lista si hay más de
+            // una URL real separada por comas.
+            const httpCount = parts.filter(p => /^https?:\/\//i.test(p)).length;
+            if (httpCount > 1) list = parts;
         }
-        return [trimmed];
+        if (list.length === 0) list = [trimmed];
     }
-    return [];
+    return list
+        .filter(u => typeof u === 'string' && u.trim().length > 0)
+        .slice(0, 3)
+        .map(u => u.trim());
+};
+
+// Contadores listos para pintar: los del duelo se ven a ~42 px y el original
+// puede pesar ~1 MB. No usar al cargar un deck para editarlo (se guardaría la
+// URL transformada); para eso está `normalizeDeckCounters`.
+window.optimizeDeckCounters = function(rawVal, width = 200) {
+    return window.normalizeDeckCounters(rawVal).map(u => (window.optImg ? window.optImg(u, width) : u));
 };
 
 // parseDateSafe.js - Shared date parsing utility
