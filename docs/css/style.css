@@ -5915,6 +5915,12 @@ body.focus-mode-active .event-card {
     font-size: 0.9rem;
 }
 
+/* El texto del slot va siempre por encima de stickers y fondo. */
+.home-menu-item > span {
+    position: relative;
+    z-index: 20;
+}
+
 .home-menu-item:hover {
     transform: translateY(-5px) scale(1.02);
     box-shadow: var(--nm-shadow);

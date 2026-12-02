@@ -5738,6 +5738,9 @@ function renderStoreCustomizationsOnAdmin(data) {
             $(this).find('span').css({ '-webkit-text-stroke': '', 'paint-order': '' });
         }
 
+        // El texto del slot siempre queda por encima de stickers y fondo.
+        $(this).find('span').css({ position: 'relative', zIndex: 20 });
+
         // Spans (supporting both col/row and colSpan/rowSpan)
         const span = adminGrid.spans && adminGrid.spans[tileId];
         let bgColSpan = 1;
@@ -5778,7 +5781,6 @@ function renderStoreCustomizationsOnAdmin(data) {
                 else imgEl.addEventListener('load', apply, { once: true });
                 if (window.observeSlotBgLayer) window.observeSlotBgLayer(layerEl, () => bgImage);
             }
-            $(this).find('span').css({ position: 'relative', zIndex: 2 });
         }
 
         // Stickers (rendered with overflow: hidden clipping on tile)
