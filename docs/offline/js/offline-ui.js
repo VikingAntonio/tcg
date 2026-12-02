@@ -233,6 +233,11 @@
                 signal: state.abort.signal
             });
 
+            // Los datos ya están frescos en IndexedDB: repintar el inicio
+            // para que los stickers/fondos recién configurados se vean sin
+            // tener que cerrar y abrir la app.
+            await applyOfflineCustomizations();
+
             setProgress(100, 'Listo');
             setTimeout(() => closePanel(), minVisible());
         } catch (err) {
@@ -291,18 +296,28 @@
     }
 
     // La copia sin conexión ya trae `store_customizations` y sus imágenes.
-    // Si la app instalada abre sin `?store=` (o `loadStoreData` no llegó a
-    // aplicarlas), se pintan desde IndexedDB: cero peticiones y cero caché nueva.
+    // Se lee siempre de IndexedDB (la copia más reciente) y se repinta, incluso
+    // si ya había capas: así una actualización se ve al instante y un
+    // `localStorage` viejo no tapa los stickers/fondos nuevos.
     async function applyOfflineCustomizations() {
         try {
             const grid = qs('#home-view .home-menu-grid');
-            if (!grid) return;
-            if (grid.querySelector('.slot-bg-img-public, .slot-stickers-layer-public')) return;
-            if (typeof window.applyStoreCustomizationsToPublic !== 'function') return;
+            if (!grid || typeof window.renderStoreCustomizationsOnPublic !== 'function') return;
             const users = await OfflineDB.getTable('usuarios');
             const store = (users || [])[0];
             if (!store || !store.id) return;
-            await window.applyStoreCustomizationsToPublic(store.id);
+
+            let data = null;
+            const rows = await OfflineDB.getTable('store_customizations');
+            data = (rows || []).find(row => String(row.user_id) === String(store.id)) || null;
+            if (!data) {
+                try {
+                    const cached = localStorage.getItem(`tcg_customization_${store.id}`);
+                    if (cached) data = JSON.parse(cached);
+                } catch (e) { /* caché ilegible */ }
+            }
+            if (!data) return;
+            window.renderStoreCustomizationsOnPublic(data);
         } catch (e) {
             console.warn('No se pudieron aplicar las personalizaciones sin conexión:', e && e.message);
         }
@@ -584,6 +599,7 @@
 
         window.addEventListener('online', () => { updateConnectionBadge(); updateInstallChip(); ensureShell(); });
         window.addEventListener('offline', () => { updateConnectionBadge(); updateInstallChip(); });
+        window.addEventListener('pageshow', () => { void applyOfflineCustomizations(); });
 
         preselectDeckFromUrl();
         bindAssistantToHomeView();

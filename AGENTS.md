@@ -658,7 +658,7 @@ Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hací
 - **Contadores:** `normalizeDeckCounters` devuelve las URLs **crudas** (sirve para editar y volver a guardar sin incrustar transformaciones). Para pintar usar `optimizeDeckCounters(raw, 200)`; los sitios de render de duelo/móvil y el bundle de los constructores ya lo usan.
 - **Stickers:** el tamaño máximo ya no es 150 px; `stickerMaxSize(slotId)` devuelve el lado mayor del slot (tope 900 px) para que un sticker pueda llenar el ancho o el alto. `stickerImgWidth(size)` pide a Cloudinary escalones `120/240/400/600/900`, así el slider no genera una variante por píxel. Se aplica en `custom.js`, `admin.js`, `app.js` y en el picker (160 px) y modal de compra (200 px).
 - **Rendimiento:** las imágenes de accesorios/stickers llevan `loading="lazy"` y `decoding="async"`; el picker de stickers y el panel de accesorios piden miniaturas más pequeñas (160/240) en vez de 300.
-- `STATIC_CACHE` → `viking-static-v293`; `OFFLINE_SHELL_VERSION` → `v44`.
+- `STATIC_CACHE` → `viking-static-v293`; `OFFLINE_SHELL_VERSION` → `v45`.
 - Verificado con Playwright: duel/duelmobile (mat 1200, sleeve 400, moneda/dado 300, contadores 200 en el panel), constructores (bundle 480/200, grid 240), stickers de 515 px → `w_600` y de 900 px → `w_900`, público con `w_400`, sin overflow ni errores.
 
 ## Stickers y fondos por dispositivo (PC / móvil)
@@ -668,11 +668,13 @@ Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hací
 - `custom.js` escribe en la base cuando el dispositivo activo es PC y en el override cuando es móvil (`setStickerLayoutForView`, `setBackgroundFieldForView`).
 - Quitar un fondo en móvil solo lo oculta ahí (`backgroundMobile.hidden = true`); en PC borra el fondo y el override. Aplicar un fondo nuevo resetea el override móvil.
 - Eliminar un sticker borra también su override móvil.
-- `STATIC_CACHE` → `viking-static-v293`; `OFFLINE_SHELL_VERSION` → `v44`.
+- `STATIC_CACHE` → `viking-static-v293`; `OFFLINE_SHELL_VERSION` → `v45`.
 
 ## Modo sin conexión — stickers y fondos en los slots del inicio
-- `offline-ui.js` aplica `store_customizations` desde IndexedDB si `loadStoreData()` no lo hizo (la app instalada puede abrir `/offline/` sin `?store=`).
+- `offline-ui.js` lee **siempre** `store_customizations` de IndexedDB (la copia más reciente) y llama a `renderStoreCustomizationsOnPublic()`; ya no depende de `loadStoreData()` ni de la caché `localStorage`, y repinta aunque ya hubiera capas. Así un `localStorage` viejo no tapa los stickers/fondos nuevos.
+- Se repinta al iniciar, al volver con `pageshow` y **al terminar `startSync()`**, para que al pulsar **Actualizar** se vean los cambios sin cerrar y abrir la app.
 - No hace peticiones nuevas ni crea caché adicional: usa la tabla y las imágenes que ya descarga `offline-sync.js`.
+- `custom.html` **no** se copia al modo offline: el editor escribe en Supabase y la copia es de solo lectura. Se configura con internet y luego se pulsa **Actualizar** en la tablet.
 - Solo se personalizan los slots que existen en la copia: **binders, decks, wishlist e investments**. `Jugar` y `Libre` se inyectan sin `data-view`, así que no tienen configuración de slot.
 - Si se agregan stickers/fondos después de la última copia, hay que pulsar **Actualizar** una vez; después se ven sin conexión.
-- `OFFLINE_SHELL_VERSION` → `v44`.
+- `OFFLINE_SHELL_VERSION` → `v45`.
