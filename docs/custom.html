@@ -389,7 +389,7 @@
         /* Slot Content Wrapper */
         .slot-content-wrapper {
             position: relative;
-            z-index: 15; /* Above stickers layer */
+            z-index: 50; /* El texto siempre por encima de stickers y fondo */
             pointer-events: none;
             display: inline-flex;
             align-items: center;
@@ -397,6 +397,7 @@
         }
 
         .slot-title-text {
+            position: relative;
             font-size: 1.1rem;
             font-weight: 800;
             letter-spacing: 0.5px;
