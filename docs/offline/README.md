@@ -69,12 +69,9 @@ en varios decks cuenta una vez.
 |---|---|
 | **Binders** | menú de binders, álbum con flip, modos binder / vikingSlide / lista, popup de carta |
 | **Decks** | menú de decks, vista de deck, modo lista, **Probar Deck** → duelo |
-| **Álbumes** | menú de álbumes, álbum con flip y popup de carta |
 | **Wanted** | todas las listas con sus cartas y el popup |
 | **Inversiones** | menú de colecciones, álbum con flip, slide, lista, popup con precio |
-| **Jugar** | `configDuel.html` con todos los decks y el tablero (`duel.html` o `duelmobile.html` según el dispositivo) |
-| **Libre** | `configMagic.html` y `magic.html` con todos los decks |
-| **Asistente** | el modelo 3D de la esquina (el elegido por la tienda): se puede girar con el dedo, cambiar de tamaño y abrir el detalle. El chat y el escaneo no se ofrecen porque necesitan la IA en línea. |
+| **Asistente** | el modelo 3D de la esquina (el elegido por la tienda): se puede girar con el dedo, cambiar de tamaño y abrir el detalle. En sus opciones están **Jugar** (`configDuel.html`, el tablero según el dispositivo) y **Libre** (`configMagic.html`). El chat y el escaneo no se ofrecen porque necesitan la IA en línea. |
 | **Fondos y stickers** | los que la tienda tenga publicados en sus slots: se ven en el inicio igual que con internet. |
 
 No incluye: carrito y pagos, subastas, preventas, productos sellados, claims,
