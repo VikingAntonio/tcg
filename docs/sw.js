@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'viking-static-v294';
+const STATIC_CACHE = 'viking-static-v295';
 const IMAGE_CACHE = 'viking-images-v1';
 const DATA_CACHE = 'viking-data-v1';
 

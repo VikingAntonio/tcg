@@ -266,33 +266,62 @@
         const grid = qs('#home-view .home-menu-grid');
         if (!grid) return;
 
+        // Solo los slots que también existen en el link público, para que la
+        // personalización de la tienda se aplique aquí igual que online.
         const allowed = ['binders', 'decks', 'wishlist', 'investments'];
         Array.from(grid.querySelectorAll('.home-menu-item')).forEach(item => {
             if (!allowed.includes(item.dataset.view)) item.remove();
         });
 
-        if (!qs('#offline-duel-tile')) {
-            const duel = document.createElement('div');
-            duel.className = 'home-menu-item tile-cyan';
-            duel.id = 'offline-duel-tile';
-            duel.innerHTML = '<span>Jugar</span>';
-            duel.addEventListener('click', () => {
+        ['#offline-duel-tile', '#offline-magic-tile', '#offline-install-tile'].forEach(sel => {
+            const el = qs(sel);
+            if (el) el.remove();
+        });
+    }
+
+    // Jugar y Libre no son slots personalizables, así que no van en el inicio:
+    // se ofrecen como opciones del asistente (Jugar ya viene en su menú).
+    function injectAssistantGameOptions() {
+        const apply = () => {
+            const menu = qs('#michatbot-menu');
+            if (!menu) return false;
+
+            if (!qs('#michatbot-opt-play-magic')) {
+                const item = document.createElement('div');
+                item.className = 'michatbot-menu-item';
+                item.id = 'michatbot-opt-play-magic';
+                item.innerHTML = '<i class="fas fa-wand-sparkles"></i> Libre';
+                const anchor = qs('#michatbot-opt-play-duel');
+                if (anchor && anchor.parentNode === menu) anchor.after(item);
+                else menu.insertBefore(item, menu.firstChild);
+            }
+            return true;
+        };
+
+        if (!apply()) {
+            let tries = 0;
+            const timer = setInterval(() => {
+                if (apply() || ++tries > 60) clearInterval(timer);
+            }, 250);
+        }
+
+        // Se atiende en captura para no depender de que el asistente haya
+        // enlazado sus opciones (initMichatbot sale antes sin modelo) y para
+        // que el handler propio de Jugar no navegue dos veces.
+        document.addEventListener('click', e => {
+            const item = e.target.closest && e.target.closest('#michatbot-opt-play-duel, #michatbot-opt-play-magic');
+            if (!item) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const menu = qs('#michatbot-menu');
+            if (window.jQuery && menu) window.jQuery(menu).fadeOut(250);
+            else if (menu) menu.style.display = 'none';
+            if (item.id === 'michatbot-opt-play-magic') {
+                location.href = '/offline/configMagic.html';
+            } else {
                 location.href = isMobileDevice() ? '/offline/configDuelMobile.html' : '/offline/configDuel.html';
-            });
-            grid.appendChild(duel);
-        }
-
-        const installTile = qs('#offline-install-tile');
-        if (installTile) installTile.remove();
-
-        if (!qs('#offline-magic-tile')) {
-            const magic = document.createElement('div');
-            magic.className = 'home-menu-item tile-purple';
-            magic.id = 'offline-magic-tile';
-            magic.innerHTML = '<span>Libre</span>';
-            magic.addEventListener('click', () => { location.href = '/offline/configMagic.html'; });
-            grid.appendChild(magic);
-        }
+            }
+        }, true);
     }
 
     // La copia sin conexión ya trae `store_customizations` y sus imágenes.
@@ -592,6 +621,7 @@
         buildPanel();
         updateInstallChip();
         tweakHomeMenu();
+        injectAssistantGameOptions();
         void applyOfflineCustomizations();
         updateConnectionBadge();
         registerServiceWorker();
