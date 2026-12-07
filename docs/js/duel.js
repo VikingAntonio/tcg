@@ -206,10 +206,10 @@ function initLayout() {
     // DYNAMIC CARD BACK SETTING BASED ON THE SELECTED LAYOUT
     if (state.layout === "yugioh" || state.layout === "yugioh_advanced") {
         $("body").addClass("layout-yugioh").removeClass("layout-pokemon");
-        document.body.style.setProperty('--card-back-url', "url('img/bocabajo.jpg')");
+        document.body.style.setProperty('--card-back-url', "url('/img/bocabajo.jpg')");
     } else {
         $("body").addClass("layout-pokemon").removeClass("layout-yugioh");
-        document.body.style.setProperty('--card-back-url', "url('img/pokeBocaAbajo.jpg')");
+        document.body.style.setProperty('--card-back-url', "url('/img/pokeBocaAbajo.jpg')");
     }
 
     const zones = BOARD_LAYOUTS[state.layout];
@@ -319,6 +319,81 @@ function loadMockDecks() {
     instantiateDeck("player2");
 }
 
+
+// En la copia sin conexión, un accesorio cuya imagen no se descargó no debe
+// pintarse: el Service Worker devolvería un dorso genérico y taparía el dorso
+// real de la carta. Se comprueba el almacén local y, si falta, se omite para
+// que el juego use su valor por defecto (dorso del juego, contador normal...).
+async function offlineSafeAccessory(raw, width, opts) {
+    if (!raw) return null;
+    const optAcc = window.optAccessoryValue || ((u) => u);
+    if (!window.OFFLINE_MODE || !window.OfflineDB || !window.OfflineSync ||
+        typeof window.OfflineSync.imageTarget !== 'function') {
+        return optAcc(raw, width, opts);
+    }
+
+    const hasImage = async (url) => {
+        if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return true;
+        try {
+            const target = window.OfflineSync.imageTarget(url, 'optimized');
+            if (await window.OfflineDB.hasImage(target.key)) return true;
+            if (typeof caches !== 'undefined') {
+                const cache = await caches.open('viking-offline-images-v1');
+                if (await cache.match(target.key)) return true;
+            }
+            return false;
+        } catch (e) {
+            return true;
+        }
+    };
+
+    const filter = async (value) => {
+        if (typeof value === 'string') {
+            const text = value.trim();
+            if (text.startsWith('{') || text.startsWith('[')) {
+                try {
+                    const parsed = JSON.parse(text);
+                    const filtered = await filter(parsed);
+                    if (filtered == null) return null;
+                    if (Array.isArray(filtered) && filtered.length === 0) return null;
+                    if (!Array.isArray(filtered) && typeof filtered === 'object' && Object.keys(filtered).length === 0) return null;
+                    return JSON.stringify(filtered);
+                } catch (e) {
+                    return value;
+                }
+            }
+            return (await hasImage(value)) ? value : null;
+        }
+        if (Array.isArray(value)) {
+            const out = [];
+            for (const item of value) {
+                const filtered = await filter(item);
+                if (filtered != null) out.push(filtered);
+            }
+            return out;
+        }
+        if (value && typeof value === 'object') {
+            const out = {};
+            for (const key of Object.keys(value)) {
+                const filtered = await filter(value[key]);
+                if (filtered != null) out[key] = filtered;
+            }
+            // Una moneda necesita las dos caras: si solo se descargó una,
+            // se usa en ambas en vez de dejar un src roto.
+            if (out.heads && !out.tails) out.tails = out.heads;
+            if (out.tails && !out.heads) out.heads = out.tails;
+            if (out.cara && !out.cruz) out.cruz = out.cara;
+            if (out.cruz && !out.cara) out.cara = out.cruz;
+            return out;
+        }
+        return value;
+    };
+
+    const filtered = await filter(raw);
+    if (filtered == null) return null;
+    return optAcc(filtered, width, opts);
+}
+
 // Fetch raw card templates for selected deck
 async function fetchDeckCards(deckId, playerKey) {
     try {
@@ -342,12 +417,13 @@ async function fetchDeckCards(deckId, playerKey) {
                 // Se guardan ya optimizados: el sleeve se pinta como dorso de
                 // cada carta, el playmat cubre medio tablero y moneda/dado se
                 // ven pequeños. Así no se baja el original.
-                const optAcc = window.optAccessoryValue || ((u) => u);
-                state.deckSleeves[playerKey] = deckMeta.sleeves ? optAcc(deckMeta.sleeves, 400) : null;
-                state.deckMats[playerKey] = deckMeta.mats ? optAcc(deckMeta.mats, 1200, { eco: true }) : null;
-                state.deckCoins[playerKey] = deckMeta.coin ? optAcc(deckMeta.coin, 300) : null;
-                state.deckDice[playerKey] = deckMeta.dice ? optAcc(deckMeta.dice, 300) : null;
-                state.deckCounters[playerKey] = deckMeta.counters || null;
+                state.deckSleeves[playerKey] = deckMeta.sleeves ? await offlineSafeAccessory(deckMeta.sleeves, 400) : null;
+                state.deckMats[playerKey] = deckMeta.mats ? await offlineSafeAccessory(deckMeta.mats, 1200, { eco: true }) : null;
+                state.deckCoins[playerKey] = deckMeta.coin ? await offlineSafeAccessory(deckMeta.coin, 300) : null;
+                state.deckDice[playerKey] = deckMeta.dice ? await offlineSafeAccessory(deckMeta.dice, 300) : null;
+                state.deckCounters[playerKey] = deckMeta.counters
+                    ? (window.OFFLINE_MODE ? await offlineSafeAccessory(deckMeta.counters, 200) : deckMeta.counters)
+                    : null;
                 state.deckCalculators[playerKey] = deckMeta.calculator || null;
                 state.deckTokens[playerKey] = deckMeta.token || null;
 
@@ -2533,6 +2609,7 @@ function startGraphicalTargeting(cardObj, actionType) {
     // Display the guidance overlay
     $("#zone-picker-overlay").fadeIn(200).css("display", "flex");
     $("#playmat").addClass("selecting-zone");
+    document.body.classList.add("zone-targeting");
 
     // Temporarily bind click event strictly to board zones
     $(".board-zone").off("click.targeting").on("click.targeting", function(e) {
@@ -2625,6 +2702,7 @@ function stopGraphicalTargeting() {
     targetActionType = null;
     $("#zone-picker-overlay").fadeOut(150);
     $("#playmat").removeClass("selecting-zone");
+    document.body.classList.remove("zone-targeting");
     $(".board-zone").off("click.targeting");
     $(document).off("keydown.targeting");
 }
@@ -2640,6 +2718,7 @@ function startXYZTargeting(cardObj) {
     `).fadeIn(200).css("display", "flex");
 
     $("#playmat").addClass("selecting-zone");
+    document.body.classList.add("zone-targeting");
 
     const performXYZInvocation = function(targetCardObj) {
         if (!targetCardObj || !xyzCard) return;
@@ -2752,6 +2831,7 @@ function stopXYZTargeting() {
         </div>
     `);
     $("#playmat").removeClass("selecting-zone");
+    document.body.classList.remove("zone-targeting");
     $(".duel-card").off("click.xyz");
     $(".board-zone").off("click.xyz");
     $(document).off("keydown.xyz");
@@ -3010,6 +3090,7 @@ function startEquipTargeting(cardObj) {
     `).fadeIn(200).css("display", "flex");
 
     $("#playmat").addClass("selecting-zone");
+    document.body.classList.add("zone-targeting");
 
     setTimeout(() => {
         $(".duel-card").not(`#${cardObj.instanceId}`).off("click.equip").on("click.equip", function(e) {
@@ -3054,6 +3135,7 @@ function stopEquipTargeting() {
     equipSourceCard = null;
     $("#zone-picker-overlay").fadeOut(200);
     $("#playmat").removeClass("selecting-zone");
+    document.body.classList.remove("zone-targeting");
     $(".duel-card").off("click.equip");
     $(document).off("keydown.equip");
 }
@@ -3070,6 +3152,7 @@ function startAttachmentTargeting(cardObj) {
     `).fadeIn(200).css("display", "flex");
 
     $("#playmat").addClass("selecting-zone");
+    document.body.classList.add("zone-targeting");
 
     // Bind temporary click event exclusively to visible field parent cards
     setTimeout(() => {
@@ -3131,6 +3214,7 @@ function stopAttachmentTargeting() {
         </div>
     `);
     $("#playmat").removeClass("selecting-zone");
+    document.body.classList.remove("zone-targeting");
     $(".duel-card").off("click.attach");
     $(document).off("keydown.attach");
 }
@@ -3151,6 +3235,7 @@ function startPokemonSwapTargeting(cardObj) {
     `).fadeIn(200).css("display", "flex");
 
     $("#playmat").addClass("selecting-zone");
+    document.body.classList.add("zone-targeting");
 
     // Bind click to zones and other cards
     setTimeout(() => {
@@ -3260,6 +3345,7 @@ function stopPokemonSwapTargeting() {
         </div>
     `);
     $("#playmat").removeClass("selecting-zone");
+    document.body.classList.remove("zone-targeting");
     $(".duel-card").off("click.swap");
     $(".board-zone").off("click.swap");
     $(document).off("click.swap_cancel");

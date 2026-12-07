@@ -581,19 +581,34 @@ body.duel-body {
 }
 
 .duel-card.face-down .card-img-wrapper {
+    background-color: #0b1220;
     background-size: cover;
     background-position: center;
-    background-image: var(--card-back-url);
+    background-image: var(--card-back-url, url('/img/bocabajo.jpg'));
     border: 1px solid rgba(255, 255, 255, 0.15);
     box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
 }
 
 body.layout-yugioh .duel-card.face-down .card-img-wrapper {
-    background-image: var(--custom-sleeve, url('../img/bocabajo.jpg')) !important;
+    background-image: var(--custom-sleeve, url('/img/bocabajo.jpg')) !important;
 }
 
 body.layout-pokemon .duel-card.face-down .card-img-wrapper {
-    background-image: var(--custom-sleeve, url('../img/pokeBocaAbajo.jpg')) !important;
+    background-image: var(--custom-sleeve, url('/img/pokeBocaAbajo.jpg')) !important;
+}
+
+/* Solo en la copia sin conexión: si la manga no se descargó, el dorso del
+   juego queda debajo como respaldo en vez de un recuadro vacío. */
+body.offline-app.layout-yugioh .duel-card.face-down .card-img-wrapper {
+    background-image: var(--custom-sleeve, url('/img/bocabajo.jpg')), url('/img/bocabajo.jpg') !important;
+    background-size: cover, cover !important;
+    background-position: center, center !important;
+}
+
+body.offline-app.layout-pokemon .duel-card.face-down .card-img-wrapper {
+    background-image: var(--custom-sleeve, url('/img/pokeBocaAbajo.jpg')), url('/img/pokeBocaAbajo.jpg') !important;
+    background-size: cover, cover !important;
+    background-position: center, center !important;
 }
 
 /* Face Down Semi-Transparent Reveal animation for owner / practice mode */
@@ -1928,7 +1943,8 @@ body:not(.layout-pokemon) .pokemon-only-item {
 }
 
 .flying-card.card-back {
-    background-image: var(--card-back-url);
+    background-color: #0b1220;
+    background-image: var(--card-back-url, url('/img/bocabajo.jpg'));
     background-size: cover;
     background-position: center;
     border: 1px solid rgba(255, 255, 255, 0.15);
@@ -2039,4 +2055,17 @@ body:not(.layout-pokemon) .pokemon-only-item {
     background: #00d2ff;
     color: black;
     border-color: #ffffff;
+}
+
+/* Mientras se elige una zona del tablero, la mano flotante (que en móvil va
+   encima del tablero) no debe interceptar el toque: así se puede soltar la
+   carta en cualquier zona, también en las que quedan detrás de la mano. */
+body.zone-targeting .hand-tray,
+body.zone-targeting .hand-tray * {
+    pointer-events: none !important;
+}
+
+/* El aviso de la zona no tiene botones: nunca debe tapar una zona. */
+body.zone-targeting .zone-picker-toast {
+    pointer-events: none !important;
 }
