@@ -179,6 +179,11 @@ let currentSlotExtraImages = [];
 
 let droppedGltfFile = null;
 let droppedExtraFiles = [];
+let originalSpiritPoster = '';
+let originalSpiritTexture = '';
+let originalAlbumCoverAdmin = '';
+let originalAlbumBackAdmin = '';
+let originalAlbumExtraImagesAdmin = [];
 
 $(document).ready(async function() {
     await checkSession();
@@ -849,6 +854,20 @@ $(document).ready(async function() {
             }
             if (albumErr) throw albumErr;
 
+            if (originalAlbumCoverAdmin && originalAlbumCoverAdmin !== cover) {
+                MediaUpload.deleteImage(originalAlbumCoverAdmin, { table: 'albums', id: currentAlbumId });
+            }
+            if (originalAlbumBackAdmin && originalAlbumBackAdmin !== back) {
+                MediaUpload.deleteImage(originalAlbumBackAdmin, { table: 'albums', id: currentAlbumId });
+            }
+            const removedAlbumExtras = originalAlbumExtraImagesAdmin.filter(u => !currentAlbumExtraImages.includes(u));
+            if (removedAlbumExtras.length) {
+                MediaUpload.deleteImages(removedAlbumExtras, { table: 'albums', id: currentAlbumId });
+            }
+            originalAlbumCoverAdmin = cover || '';
+            originalAlbumBackAdmin = back || '';
+            originalAlbumExtraImagesAdmin = currentAlbumExtraImages.slice();
+
             // 2. Clear all existing slots of these pages to prevent duplicate leftover slots from layout shifts
             const { data: albumPages } = await _supabase
                 .from('pages')
@@ -856,6 +875,22 @@ $(document).ready(async function() {
                 .eq('album_id', currentAlbumId);
             const pageIds = albumPages ? albumPages.map(p => p.id) : [];
             if (pageIds.length > 0) {
+                const { data: existingSlots } = await _supabase
+                    .from('card_slots')
+                    .select('id, image_url, extra_images')
+                    .in('page_id', pageIds);
+                const keptUrls = new Set();
+                localAlbumSlots.forEach(s => {
+                    MediaUpload._normalizeUrls([s.image_url, s.extra_images]).forEach(u => keptUrls.add(u));
+                });
+                for (const slot of (existingSlots || [])) {
+                    const orphans = MediaUpload._normalizeUrls([slot.image_url, slot.extra_images])
+                        .filter(u => !keptUrls.has(u));
+                    if (orphans.length) {
+                        await MediaUpload.deleteImages(orphans, { table: 'card_slots', id: slot.id });
+                    }
+                }
+
                 const { error: clearErr } = await _supabase
                     .from('card_slots')
                     .delete()
@@ -1144,7 +1179,7 @@ $(document).ready(async function() {
         // Set target input for the global save logic in utils.js
         window.maskTargetInput = '#slot-custom-mask';
         // Set card as background
-        $('#mask-canvas-wrapper').css('background-image', `url(${cardImgUrl})`);
+        $('#mask-canvas-wrapper').css('background-image', `url(${window.optImg ? window.optImg(cardImgUrl, 800) : cardImgUrl})`);
 
         // Initialize canvas
         window.initMaskCanvas();
@@ -1173,7 +1208,7 @@ $(document).ready(async function() {
         window.maskTargetInput = '#bdd-custom-mask';
 
         // Set card as background
-        $('#mask-canvas-wrapper').css('background-image', `url(${cardImgUrl})`);
+        $('#mask-canvas-wrapper').css('background-image', `url(${window.optImg ? window.optImg(cardImgUrl, 800) : cardImgUrl})`);
 
         // Initialize canvas
         window.initMaskCanvas();
@@ -1896,6 +1931,8 @@ $(document).ready(async function() {
         $('#spirit-poster-search-results').empty();
         droppedGltfFile = null;
         droppedExtraFiles = [];
+        originalSpiritPoster = '';
+        originalSpiritTexture = '';
         updateSpiritDropZoneUI(null);
         $('#spirit-upload-modal').addClass('active');
     });
@@ -2056,6 +2093,17 @@ $(document).ready(async function() {
             }
 
             if (dbErr) throw dbErr;
+
+            if (editId) {
+                if (originalSpiritPoster && originalSpiritPoster !== posterUrl) {
+                    MediaUpload.deleteImage(originalSpiritPoster, { table: 'spirits', id: editId });
+                }
+                if (gltfUrl && originalSpiritTexture && originalSpiritTexture !== textureUrl) {
+                    MediaUpload.deleteImage(originalSpiritTexture, { table: 'spirits', id: editId });
+                }
+                originalSpiritPoster = posterUrl || '';
+                if (gltfUrl) originalSpiritTexture = textureUrl || '';
+            }
 
             Swal.fire({
                 icon: 'success',
@@ -2282,6 +2330,8 @@ function editSpirit(spirit) {
     $('#input-spirit-public').prop('checked', spirit.is_public !== false);
     $('#input-spirit-poster-url').val(spirit.poster_url || '');
     $('#input-spirit-storage').val(/cloudinary\.com/.test(spirit.gltf_url || '') ? 'alternate' : 'primary');
+    originalSpiritPoster = spirit.poster_url || '';
+    originalSpiritTexture = spirit.texture_url || '';
 
     // UI Status
     $('#drop-zone-spirit-poster .file-name').text(spirit.poster_url ? '¡Cargado!' : '').css('color', '#00ff88');
@@ -3844,6 +3894,9 @@ async function editAlbum(album) {
     $('#input-album-public').prop('checked', target.is_public !== false);
 
     currentAlbumExtraImages = target.extra_images || [];
+    originalAlbumCoverAdmin = target.cover_image_url || '';
+    originalAlbumBackAdmin = target.back_image_url || '';
+    originalAlbumExtraImagesAdmin = currentAlbumExtraImages.slice();
     renderAlbumExtraImagesPreview();
 
     showView('editor');
@@ -3913,6 +3966,29 @@ async function deleteAlbum(id) {
     });
 
     if (result.isConfirmed) {
+        const { data: album } = await _supabase.from('albums').select('*').eq('id', id).maybeSingle();
+        if (album) {
+            await MediaUpload.deleteImages(
+                [album.cover_image_url, album.back_image_url, album.extra_images],
+                { table: 'albums', id }
+            );
+        }
+
+        const { data: pages } = await _supabase.from('pages').select('id').eq('album_id', id);
+        const pageIds = (pages || []).map(p => p.id);
+        if (pageIds.length) {
+            const { data: slots } = await _supabase
+                .from('card_slots')
+                .select('id, image_url, extra_images')
+                .in('page_id', pageIds);
+            for (const slot of (slots || [])) {
+                await MediaUpload.deleteImages(
+                    [slot.image_url, slot.extra_images],
+                    { table: 'card_slots', id: slot.id }
+                );
+            }
+        }
+
         const { error } = await _supabase.from('albums').delete().eq('id', id);
         if (error) {
             Swal.fire('Error', 'No se pudo eliminar el álbum', 'error');
@@ -4098,6 +4174,17 @@ async function deletePage(id) {
     });
 
     if (result.isConfirmed) {
+        const { data: slots } = await _supabase
+            .from('card_slots')
+            .select('id, image_url, extra_images')
+            .eq('page_id', id);
+        for (const slot of (slots || [])) {
+            await MediaUpload.deleteImages(
+                [slot.image_url, slot.extra_images],
+                { table: 'card_slots', id: slot.id }
+            );
+        }
+
         const { error } = await _supabase.from('pages').delete().eq('id', id);
         if (error) {
             Swal.fire('Error', 'No se pudo eliminar la página', 'error');
@@ -4403,6 +4490,18 @@ async function deleteSpirit(id, gltfUrl) {
         });
 
         try {
+            const { data: spiritRow } = await _supabase
+                .from('spirits')
+                .select('poster_url, texture_url')
+                .eq('id', id)
+                .maybeSingle();
+            if (spiritRow) {
+                await MediaUpload.deleteImages(
+                    [spiritRow.poster_url, spiritRow.texture_url],
+                    { table: 'spirits', id }
+                );
+            }
+
             // 1. Delete from Storage (Cleanup)
             // Extract folder path: models/{folderId}/filename.gltf
             if (gltfUrl && gltfUrl.includes('/models/')) {

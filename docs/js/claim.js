@@ -1,4 +1,5 @@
 let claimUser = null;
+let originalClaimUrls = [];
 
 $(document).ready(async function() {
     await checkClaimSession();
@@ -137,7 +138,7 @@ function renderClaimEntries(entries) {
             const $row = $(`
                 <div class="claim-entry-row" data-index="${index}">
                     <div class="remove-claim-entry" onclick="removeClaimEntry(${index})"><i class="fas fa-times"></i></div>
-                    <div class="claim-entry-image"><img src="${entry.url}"></div>
+                    <div class="claim-entry-image"><img src="${(window.optImg ? window.optImg(entry.url, 400) : entry.url)}" loading="lazy" decoding="async"></div>
                     <div class="claim-entry-inputs">
                         <div style="display:flex; gap:10px; align-items:center;">
                             <label style="font-size: 0.7rem; color: #ffffff !important; white-space: nowrap; font-weight: 800;">PRECIO ($):</label>
@@ -161,7 +162,15 @@ function renderClaimEntries(entries) {
 
 window.removeClaimEntry = (index) => {
     let entries = $('#preview-grid-claim').data('entries') || [];
-    entries.splice(index, 1);
+    const removed = entries.splice(index, 1)[0];
+    const editingId = $('#claim-modal').data('editing-id');
+    if (removed && removed.url) {
+        if (editingId && originalClaimUrls.includes(removed.url)) {
+            MediaUpload.trackPending(removed.url, { table: 'claims', id: editingId });
+        } else {
+            MediaUpload.deleteImage(removed.url);
+        }
+    }
     renderClaimEntries(entries);
 };
 
@@ -198,13 +207,18 @@ async function loadClaims() {
 }
 
 function openClaimModal() { $('#claim-modal').addClass('active'); resetClaimModal(); }
-function closeClaimModal() { $('#claim-modal').removeClass('active'); }
+function closeClaimModal() {
+    $('#claim-modal').removeClass('active');
+    MediaUpload.discardPending();
+}
 function resetClaimModal() {
     $('#claim-modal').removeData('editing-id');
     $('#claim-modal-title').text('LANZAR CLAIMS');
     $('#claim-start-date').val(''); $('#claim-end-date').val('');
     renderClaimEntries([]);
     $('.modal-tab-btn[data-tab="tab-claim-info"]').click();
+    MediaUpload.discardPending();
+    originalClaimUrls = [];
 }
 
 async function handleSaveClaim() {
@@ -228,6 +242,12 @@ async function handleSaveClaim() {
                 end_date: end ? end.toISOString() : null
             }).eq('id', editingId);
             if (error) throw error;
+            const removed = originalClaimUrls.filter(url => url !== entry.url);
+            if (removed.length) {
+                MediaUpload.deleteImages(removed, { table: 'claims', id: editingId });
+            }
+            MediaUpload.discardPending();
+            originalClaimUrls = [entry.url];
         } else {
             const claimsToInsert = entries.map(entry => ({
                 title: 'Producto Claim',
@@ -252,6 +272,7 @@ async function editClaim(id) {
     if (error) return;
     resetClaimModal(); $('#claim-modal').data('editing-id', id).addClass('active');
     $('#claim-modal-title').text('EDITAR CLAIM');
+    originalClaimUrls = Array.isArray(claim.image_urls) ? claim.image_urls.slice() : [];
 
     if (claim.start_date) {
         const d = new Date(claim.start_date);
@@ -271,5 +292,11 @@ async function editClaim(id) {
 
 async function deleteClaim(id) {
     const { isConfirmed } = await Swal.fire({ title: '¿Eliminar?', text: 'Esta acción no se puede deshacer.', icon: 'warning', showCancelButton: true });
-    if (isConfirmed && !(await _supabase.from('claims').delete().eq('id', id)).error) loadClaims();
+    if (!isConfirmed) return;
+
+    const { data: claim } = await _supabase.from('claims').select('image_urls').eq('id', id).maybeSingle();
+    if (claim && claim.image_urls) {
+        await MediaUpload.deleteImages(claim.image_urls, { table: 'claims', id });
+    }
+    if (!(await _supabase.from('claims').delete().eq('id', id)).error) loadClaims();
 }

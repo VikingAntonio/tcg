@@ -10,6 +10,7 @@ let myAssignments = [];
 let droppedGltf = null;
 let droppedExtras = [];
 let droppedPoster = null;
+let originalBuildPoster = '';
 
 let currentAssignView = null;
 let currentAssignTarget = 'public';
@@ -281,6 +282,7 @@ function openAssetModal(asset = null) {
     $('#drop-zone-poster').css('background-image', 'none');
     $('#drop-zone-poster i, #drop-zone-poster p').show();
     droppedGltf = null; droppedExtras = []; droppedPoster = null;
+    originalBuildPoster = asset ? (asset.poster_url || '') : '';
 
     $('#modal-asset').addClass('active');
 }
@@ -332,6 +334,11 @@ async function saveAsset() {
         const res = id ? await _supabase.from('build_assets').update(data).eq('id', id) : await _supabase.from('build_assets').insert([data]);
         if (res.error) throw res.error;
 
+        if (id && droppedPoster && originalBuildPoster && originalBuildPoster !== posterUrl) {
+            MediaUpload.deleteImage(originalBuildPoster, { table: 'build_assets', id });
+        }
+        originalBuildPoster = posterUrl || '';
+
         await loadInitialData();
         $('#modal-asset').removeClass('active');
         Swal.fire('¡Éxito!', 'Guardado', 'success');
@@ -343,6 +350,10 @@ async function saveAsset() {
 async function deleteAsset(id) {
     const { isConfirmed } = await Swal.fire({ title: '¿Eliminar?', icon: 'warning', showCancelButton: true });
     if (isConfirmed) {
+        const { data: asset } = await _supabase.from('build_assets').select('poster_url').eq('id', id).maybeSingle();
+        if (asset && asset.poster_url) {
+            await MediaUpload.deleteImage(asset.poster_url, { table: 'build_assets', id });
+        }
         const { error } = await _supabase.from('build_assets').delete().eq('id', id);
         if (!error) { await loadInitialData(); Swal.fire('Eliminado', '', 'success'); }
     }

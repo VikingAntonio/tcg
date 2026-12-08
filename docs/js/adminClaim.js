@@ -175,6 +175,10 @@ async function deleteClaim(id) {
     });
 
     if (isConfirmed) {
+        const { data: claim } = await _supabase.from('claims').select('image_urls').eq('id', id).maybeSingle();
+        if (claim && claim.image_urls) {
+            await MediaUpload.deleteImages(claim.image_urls, { table: 'claims', id });
+        }
         const { error } = await _supabase.from('claims').delete().eq('id', id);
         if (!error) {
             Swal.fire('Eliminado', 'El claim ha sido eliminado.', 'success');
@@ -211,6 +215,15 @@ async function deleteWinnerClaims(winnerId, winnerDisplayName) {
     });
 
     if (isConfirmed) {
+        const { data: claims } = await _supabase.from('claims')
+            .select('id, image_urls')
+            .eq('winner_id', winnerId)
+            .eq('user_id', adminClaimUser.id)
+            .eq('status', 'Reclamada');
+        for (const claim of (claims || [])) {
+            await MediaUpload.deleteImages(claim.image_urls, { table: 'claims', id: claim.id });
+        }
+
         const { error } = await _supabase.from('claims')
             .delete()
             .eq('winner_id', winnerId)

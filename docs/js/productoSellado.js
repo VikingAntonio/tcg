@@ -2,6 +2,7 @@ let currentUser = null;
 let allAdminProducts = [];
 let isTableEditMode = false;
 let pendingTableChanges = {};
+let originalProductImage = '';
 
 $(document).ready(async function() {
     console.log("Initializing Sealed Products Module...");
@@ -941,6 +942,11 @@ async function saveProduct() {
             } catch (e) { console.warn("VikingData sync fail:", e); }
         }
 
+        if (id && originalProductImage && originalProductImage !== imageUrl) {
+            MediaUpload.deleteImage(originalProductImage, { table: 'sealed_products', id });
+        }
+        originalProductImage = imageUrl || '';
+
         Swal.fire('¡Éxito!', 'Producto guardado correctamente', 'success');
         $('#product-modal').removeClass('active');
         loadProducts();
@@ -952,6 +958,7 @@ function editProduct(product) {
     $('#edit-product-id').val(product.id);
     $('#product-name').val(product.name || '');
     $('#product-image-url').val(product.image_url || '');
+    originalProductImage = product.image_url || '';
     if (product.image_url) {
         $('#drop-zone-product .file-name').text('Imagen existente cargada').css('color', '#00ff88');
     }
@@ -983,6 +990,14 @@ async function deleteProduct(id) {
 
     if (result.isConfirmed) {
         try {
+            const { data: product } = await _supabase
+                .from('sealed_products')
+                .select('image_url')
+                .eq('id', id)
+                .maybeSingle();
+            if (product && product.image_url) {
+                await MediaUpload.deleteImage(product.image_url, { table: 'sealed_products', id });
+            }
             const { error } = await _supabase.from('sealed_products').delete().eq('id', id);
             if (error) throw error;
             loadProducts();
@@ -1075,6 +1090,8 @@ function resetModal() {
     $('#product-per-person-limit').val('');
     $('#product-tcg').val('yugioh');
     $('#product-public').prop('checked', true);
+    originalProductImage = '';
+    MediaUpload.discardPending();
 
     // Reset active tab to first tab
     $('#product-modal-tabs .modal-tab-btn').removeClass('active');
