@@ -703,3 +703,19 @@ Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hací
 - Vista pública (`js/app.js` → `openPublicInvestmentCardModal`): la galería `#public-inv-modal-extra-images` ya listaba `card.image_url` + `extra_images`; ahora usa `optImg` (800 en la principal, 200 en miniaturas), la principal es la que abre por defecto y al tocar una miniatura cambia la imagen. En móvil la imagen principal pasa a `max-width:180px` y la columna de media ocupa el ancho completo (antes 130px). Funciona igual desde binder (lupa), slide y lista.
 - Verificado con Playwright: `filechooser` se abre al tap, 2 imágenes elegidas → 2 subidas/2 previews, quitar y volver a elegir la misma, Enter también abre, drop de escritorio intacto; público móvil/escritorio 4 miniaturas, cambio de imagen, 1 activa y sin overflow.
 - Versiones: `inversiones.js?v=238`, `public-inversiones.css?v=238`, `STATIC_CACHE` → `viking-static-v297`, `OFFLINE_SHELL_VERSION` → `v49`.
+
+## Optimización de imágenes antes de subirlas (`js/media-upload.js`)
+Antes `MediaUpload.uploadImage(file)` enviaba el archivo original: una foto de celular de 12 MP (~3-6 MB) se guardaba entera en Cloudinary y se descargaba entera si alguna vista no la transformaba. Ahora se comprime/redimensiona en el navegador **antes** de subir, así que aplica a todas las vistas que usan `uploadImage` (inversiones, binders, decks, accesorios, stickers, fondos, eventos, preventas, subastas, perfil, etc.).
+- `optimizeImageFile(file, options)`:
+  - Salta GIF/SVG (perderían animación/vectores) y archivos ≤ `imageMinBytes` (120 KB) salvo `force`/`minBytes`.
+  - Decodifica con `createImageBitmap(..., {imageOrientation:'from-image'})`; si falla, usa `<img>` + object URL.
+  - Escala solo hacia abajo, con `imageMaxDimension` 1600 px por defecto.
+  - JPEG/HEIC/AVIF/BMP → JPEG calidad `imageQuality` 0.82 sobre fondo blanco (sin alpha).
+  - PNG → compara PNG vs WebP con alpha (calidad 0.9) y guarda el más ligero. Si el navegador no codifica WebP, se queda PNG. `{ preferPng: true }` fuerza PNG (se usa para las **máscaras** en `utils.js`, que necesitan alpha exacto).
+  - WebP de origen → WebP.
+  - Si el resultado no reduce al menos un 5%, conserva el original.
+  - Devuelve un `File` con extensión correcta (`jpg`/`webp`/`png`).
+- `uploadImage(file, options)` pasa el archivo optimizado al `FormData` y propaga `options`. Los respaldos a Supabase Storage (`packages.html`, logo de `perfil.js`) también optimizan antes de subir.
+- Tamaños por tipo en `packages.html`: stickers 1200, playmats 1600, sleeves/deckbox 800, monedas/dados/calculadoras 600, contadores/tokens 400, portadas de pack 1000, notificaciones 1200. Fondos de slots 1600.
+- Medido con Playwright: foto JPEG 4000×3000 286 KB → 22 KB (7.7 %, 1600×1200); PNG 2000×2000 1.49 MB → 18.7 KB (1.3 %, WebP con alpha, transparencia verificada); foto ruidosa 3000×2000 879 KB → 237 KB de multipart (73 %); archivos pequeños/GIF se dejan intactos; `preferPng` mantiene PNG y alpha.
+- Versiones: `STATIC_CACHE` → `viking-static-v298`; `OFFLINE_SHELL_VERSION` → `v50`.
