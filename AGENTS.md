@@ -739,4 +739,16 @@ En `public.html?view=investments` el modal de detalle muestra la **imagen princi
 - Cubierto: inversiones (carta, extras, colección completa), subastas, claims (usuario y admin), eventos, preventas, productos sellados, binders (portada, contraportada, extras, slots, páginas y álbum completo), álbumes del panel (`albums`/`pages`/`card_slots`, con diff de slots al guardar), asistentes (póster/textura al editar y borrar), `build_assets`, perfil (logo), stickers, fondos de slots, accesorios (incluye JSON de caras) y packs.
 - No se borran las imágenes de `deck_cards`: suelen ser referencias al catálogo (`viking_data`) y borrarlas rompería otras cartas. Los uploads sueltos de un deck cancelado pueden quedar; no se tocan a propósito.
 - Las imágenes **ya subidas antes** de este cambio NO se recomprimen en Storage; se sirven optimizadas con `optImg`/`optBg` (transformación en entrega), que es lo que baja el ancho de banda. Recomprimir el storage requeriría re-subir cada asset (no automático).
-- `STATIC_CACHE` → `viking-static-v301`; `OFFLINE_SHELL_VERSION` → `v52`.
+- `STATIC_CACHE` → `viking-static-v302`; `OFFLINE_SHELL_VERSION` → `v52`.
+
+
+## Inversiones — visibilidad pública/privada por vault (`investment_categories.is_public`)
+El dueño decide si cada colección aparece en su link público. La vista privada (`inversiones.html`) siempre muestra todos sus vaults; el link público (`public.html?view=investments`) filtra `is_public !== false`.
+- **Dónde se elige:** switch **VISIBILIDAD** en los modales NUEVO VAULT y EDITAR VAULT (por defecto Público) y switch en cada tarjeta de la lista. El modal guarda `is_public` junto con nombre/layout/lote; la tarjeta lo actualiza con `updateInvestmentCategory(id, { is_public })`.
+- **Feedback inmediato:** al tocar el switch de la tarjeta se actualizan la etiqueta (`Público`/`Privado`) y el badge de la portada (`.inv-category-visibility`, globo/`fa-globe` vs candado/`fa-lock`). Si el guardado falla, el switch se revierte.
+- `updateInvestmentCategory` devuelve `true`/`false` para que el llamador sepa si persistió.
+- **Proyectos sin la columna:** `saveInvestmentCategory`/`updateInvestmentCategory` reintentan sin `is_public` (igual que con `grid_layout`/`total_purchase_cost`). En el update se avisa y se revierte el switch (la visibilidad no se guardó); en el create se avisa que el vault quedó público.
+- **Migración:** `docs/T_add_is_public_to_investment_categories.sql` (idempotente) añade la columna (DEFAULT true), rellena NULLs, fija el default y crea `idx_investment_categories_user_public`. En producción la columna ya existía; la migración solo la documenta y normaliza.
+- **Chatbot:** `js/michatbot.js` ya filtraba `is_public !== false` para el contexto público, así que un vault privado tampoco se describe en el link público.
+- **Versiones:** `inversiones.js?v=240`, `inversiones.css?v=240`, `STATIC_CACHE` → `viking-static-v302`.
+- Verificado con Playwright (1400 y 390 px, REST mockeado): badges/etiquetas correctos, toggle persiste (`PATCH {is_public:true}`), crear con privado (`POST is_public:false`), editar refleja el estado actual, fallback 42703 revierte el switch, link público oculta el vault privado, sin overflow horizontal.

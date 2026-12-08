@@ -578,6 +578,17 @@ function initInvestmentListeners() {
                         <input id="swal-inv-vault-lot" type="number" step="0.01" min="0" class="swal2-input" placeholder="Ej: 1000" style="margin: 0; width: 100%; box-sizing: border-box;">
                         <small style="display:block; color:#888; font-size:0.65rem; margin-top:4px;">Si lo defines, se usa este monto como costo total de la colección en vez de sumar el precio de cada carta.</small>
                     </div>
+                    <div>
+                        <label style="font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: #333; display: block; margin-bottom: 5px;">Visibilidad</label>
+                        <div class="inv-vault-visibility-row">
+                            <label class="switch">
+                                <input type="checkbox" id="swal-inv-vault-public" checked>
+                                <span class="slider"></span>
+                            </label>
+                            <span id="swal-inv-vault-public-label" class="inv-vault-visibility-label">Público</span>
+                        </div>
+                        <small style="display:block; color:#888; font-size:0.65rem; margin-top:4px;">Si lo pones privado, la colección no aparece en tu link público.</small>
+                    </div>
                 </div>
             `,
             showCancelButton: true,
@@ -588,6 +599,11 @@ function initInvestmentListeners() {
                 confirmButton: 'btn-inv-main',
                 cancelButton: 'btn-inv-outline'
             },
+            didOpen: () => {
+                $('#swal-inv-vault-public').on('change', function() {
+                    $('#swal-inv-vault-public-label').text($(this).is(':checked') ? 'Público' : 'Privado');
+                });
+            },
             preConfirm: () => {
                 const name = $('#swal-inv-vault-name').val().trim();
                 const layout = $('#swal-inv-vault-layout').val() || '3x3';
@@ -596,7 +612,12 @@ function initInvestmentListeners() {
                     Swal.showValidationMessage('Ingresa un nombre para la colección');
                     return false;
                 }
-                return { name: name.toUpperCase(), grid_layout: layout, total_purchase_cost: lotRaw === '' ? null : parseFloat(lotRaw) };
+                return {
+                    name: name.toUpperCase(),
+                    grid_layout: layout,
+                    total_purchase_cost: lotRaw === '' ? null : parseFloat(lotRaw),
+                    is_public: $('#swal-inv-vault-public').is(':checked')
+                };
             }
         });
 
@@ -976,6 +997,7 @@ async function loadInvestmentCategories() {
             <div class="inv-category-item" data-id="${cat.id}">
                 <div class="inv-category-preview">
                     <img src="https://images.unsplash.com/photo-1613771404721-1f92d799e49f?q=80&w=800&auto=format&fit=crop" alt="preview">
+                    <span class="inv-category-visibility ${isPublic ? 'is-public' : 'is-private'}"><i class="fas ${isPublic ? 'fa-globe' : 'fa-lock'}"></i> ${isPublic ? 'Público' : 'Privado'}</span>
                     <button class="inv-ledger-open" data-id="${cat.id}" title="Hoja de cálculo de la colección"><i class="fas fa-table"></i></button>
                 </div>
                 <div class="inv-category-info">
@@ -1008,7 +1030,7 @@ async function loadInvestmentCategories() {
                             <input type="checkbox" class="toggle-inv-cat-public" data-id="${cat.id}" ${isPublic ? 'checked' : ''}>
                             <span class="slider"></span>
                         </label>
-                        <span style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em;">${isPublic ? 'Público' : 'Privado'}</span>
+                        <span class="inv-category-public-label" style="font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em;">${isPublic ? 'Público' : 'Privado'}</span>
                     </div>
 
                     <div style="display: flex; gap: 8px; margin-top: 15px;">
@@ -1028,8 +1050,22 @@ async function loadInvestmentCategories() {
             e.stopPropagation();
             openVaultLedger(cat);
         });
-        $card.find('.toggle-inv-cat-public').change(function() {
-            updateInvestmentCategory(cat.id, { is_public: $(this).is(':checked') });
+        $card.find('.toggle-inv-cat-public').change(async function() {
+            const $input = $(this);
+            const isPublicNow = $input.is(':checked');
+            const $label = $card.find('.inv-category-public-label');
+            const $badge = $card.find('.inv-category-visibility');
+            const applyState = (pub) => {
+                $label.text(pub ? 'Público' : 'Privado');
+                $badge.toggleClass('is-public', pub).toggleClass('is-private', !pub)
+                    .html(`<i class="fas ${pub ? 'fa-globe' : 'fa-lock'}"></i> ${pub ? 'Público' : 'Privado'}`);
+            };
+            applyState(isPublicNow);
+            const ok = await updateInvestmentCategory(cat.id, { is_public: isPublicNow });
+            if (!ok) {
+                $input.prop('checked', !isPublicNow);
+                applyState(!isPublicNow);
+            }
         });
 
         $container.append($card);
@@ -1047,16 +1083,21 @@ async function saveInvestmentCategory(data) {
         data.is_public = true;
     }
 
+    let droppedVisibility = false;
     let { error } = await _supabase
         .from('investment_categories')
         .insert([{ ...data, user_id: currentUser.id }]);
 
     // If an optional column is missing in the DB, retry without it so the
     // vault is still created (the SQL migration can be run later).
-    if (error && (error.code === '42703' || (error.message && (error.message.includes('grid_layout') || error.message.includes('total_purchase_cost'))))) {
+    if (error && (error.code === '42703' || (error.message && (error.message.includes('grid_layout') || error.message.includes('total_purchase_cost') || error.message.includes('is_public'))))) {
         const fallbackData = { ...data };
         delete fallbackData.grid_layout;
         delete fallbackData.total_purchase_cost;
+        if (/is_public/i.test(error.message || '')) {
+            delete fallbackData.is_public;
+            droppedVisibility = data.is_public === false;
+        }
         const res = await _supabase
             .from('investment_categories')
             .insert([{ ...fallbackData, user_id: currentUser.id }]);
@@ -1068,19 +1109,32 @@ async function saveInvestmentCategory(data) {
         Swal.fire('Error', 'No se pudo crear la categoría', 'error');
     } else {
         loadInvestmentCategories();
+        if (droppedVisibility) {
+            Swal.fire({
+                title: 'VISIBILIDAD',
+                text: 'La colección se creó, pero la visibilidad privada necesita ejecutar la migración SQL de investment_categories.',
+                icon: 'warning',
+                customClass: { popup: 'inv-swal-popup' }
+            });
+        }
     }
 }
 
 async function updateInvestmentCategory(id, data, refresh = false) {
+    let droppedVisibility = false;
     let { error } = await _supabase
         .from('investment_categories')
         .update(data)
         .eq('id', id);
 
-    if (error && (error.code === '42703' || (error.message && (error.message.includes('grid_layout') || error.message.includes('total_purchase_cost'))))) {
+    if (error && (error.code === '42703' || (error.message && (error.message.includes('grid_layout') || error.message.includes('total_purchase_cost') || error.message.includes('is_public'))))) {
         const fallbackData = { ...data };
         delete fallbackData.grid_layout;
         delete fallbackData.total_purchase_cost;
+        if (/is_public/i.test(error.message || '')) {
+            delete fallbackData.is_public;
+            droppedVisibility = data.is_public !== undefined;
+        }
         const res = await _supabase
             .from('investment_categories')
             .update(fallbackData)
@@ -1095,17 +1149,29 @@ async function updateInvestmentCategory(id, data, refresh = false) {
             icon: 'error',
             customClass: { popup: 'inv-swal-popup' }
         });
-    } else {
-        if (currentInvestmentCategory && currentInvestmentCategory.id === id) {
-            Object.assign(currentInvestmentCategory, data);
-        }
-        if (refresh) {
-            loadInvestmentCategories();
-            if ($('#view-investment-details').is(':visible') && currentInvestmentCategoryId === id) {
-                loadInvestmentCards();
-            }
+        return false;
+    }
+    if (currentInvestmentCategory && currentInvestmentCategory.id === id) {
+        const applied = { ...data };
+        if (droppedVisibility) delete applied.is_public;
+        Object.assign(currentInvestmentCategory, applied);
+    }
+    if (refresh) {
+        loadInvestmentCategories();
+        if ($('#view-investment-details').is(':visible') && currentInvestmentCategoryId === id) {
+            loadInvestmentCards();
         }
     }
+    if (droppedVisibility) {
+        Swal.fire({
+            title: 'VISIBILIDAD',
+            text: 'No se pudo guardar la visibilidad: falta la columna is_public en investment_categories. Ejecuta la migración SQL y vuelve a intentarlo.',
+            icon: 'warning',
+            customClass: { popup: 'inv-swal-popup' }
+        });
+        return false;
+    }
+    return true;
 }
 
 async function editInvestmentCategory(cat) {
@@ -1134,6 +1200,17 @@ async function editInvestmentCategory(cat) {
                     <input id="swal-inv-vault-lot" type="number" step="0.01" min="0" class="swal2-input" value="${currentLot}" placeholder="Vacío = suma por carta" style="margin: 0; width: 100%; box-sizing: border-box;">
                     <small style="display:block; color:#888; font-size:0.65rem; margin-top:4px;">Si lo defines, se usa este monto como costo total de la colección en vez de sumar el precio de cada carta. Déjalo vacío para volver al cálculo por carta.</small>
                 </div>
+                <div>
+                    <label style="font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: #333; display: block; margin-bottom: 5px;">Visibilidad</label>
+                    <div class="inv-vault-visibility-row">
+                        <label class="switch">
+                            <input type="checkbox" id="swal-inv-vault-public" ${cat.is_public !== false ? 'checked' : ''}>
+                            <span class="slider"></span>
+                        </label>
+                        <span id="swal-inv-vault-public-label" class="inv-vault-visibility-label">${cat.is_public !== false ? 'Público' : 'Privado'}</span>
+                    </div>
+                    <small style="display:block; color:#888; font-size:0.65rem; margin-top:4px;">Si lo pones privado, la colección no aparece en tu link público.</small>
+                </div>
             </div>
         `,
         showCancelButton: true,
@@ -1144,6 +1221,11 @@ async function editInvestmentCategory(cat) {
             confirmButton: 'btn-inv-main',
             cancelButton: 'btn-inv-outline'
         },
+        didOpen: () => {
+            $('#swal-inv-vault-public').on('change', function() {
+                $('#swal-inv-vault-public-label').text($(this).is(':checked') ? 'Público' : 'Privado');
+            });
+        },
         preConfirm: () => {
             const name = $('#swal-inv-vault-name').val().trim();
             const layout = $('#swal-inv-vault-layout').val() || '3x3';
@@ -1152,7 +1234,12 @@ async function editInvestmentCategory(cat) {
                 Swal.showValidationMessage('Ingresa un nombre para la colección');
                 return false;
             }
-            return { name: name.toUpperCase(), grid_layout: layout, total_purchase_cost: lotRaw === '' ? null : parseFloat(lotRaw) };
+            return {
+                name: name.toUpperCase(),
+                grid_layout: layout,
+                total_purchase_cost: lotRaw === '' ? null : parseFloat(lotRaw),
+                is_public: $('#swal-inv-vault-public').is(':checked')
+            };
         }
     });
 

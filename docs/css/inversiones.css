@@ -148,6 +148,59 @@
     border-top: 1px solid var(--inv-gray-200);
 }
 
+.inv-category-public-label {
+    color: var(--inv-black);
+    font-weight: 800;
+}
+
+/* Visibility badge over the vault cover */
+.inv-category-visibility {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border-radius: 999px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    backdrop-filter: blur(4px);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+}
+
+.inv-category-visibility.is-public {
+    background: rgba(0, 0, 0, 0.55);
+}
+
+.inv-category-visibility.is-private {
+    background: rgba(160, 32, 32, 0.72);
+    border-color: rgba(255, 255, 255, 0.45);
+}
+
+/* Visibility switch inside the create/edit vault modal */
+.inv-vault-visibility-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    background: #fafafa;
+}
+
+.inv-vault-visibility-label {
+    font-size: 0.75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #333;
+}
+
 /* Buttons Overhaul - SOLID MONOCHROME */
 .btn-inv-main {
     background: var(--inv-black);
