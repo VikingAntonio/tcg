@@ -1927,7 +1927,7 @@ window.setupMultiMaskField = function(targetInputSelector, containerSelector, ad
             Swal.fire({ title: 'Subiendo máscara...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
             try {
-                const secureUrl = await MediaUpload.uploadImage(file);
+                const secureUrl = await MediaUpload.uploadImage(file, { preferPng: true, maxDimension: 1200 });
                 $row.find('.multi-mask-row-input').val(secureUrl).trigger('change');
                 Swal.fire({ icon: 'success', title: '¡Subido con éxito!', timer: 1000, showConfirmButton: false });
             } catch (err) {

@@ -7,10 +7,138 @@ const MediaUpload = {
     // grande. Subir este valor si se pasa a un plan de pago.
     maxRawBytes: 10 * 1024 * 1024,
 
-    async uploadImage(file) {
+    // Optimización de imágenes antes de subirlas. Las fotos de celular suelen
+    // llegar a 12 MP y varios MB; para mostrarlas en la app sobra con 1600 px.
+    // Así se reduce el peso subido, el almacenamiento y el ancho de banda.
+    imageMaxDimension: 1600,
+    imageQuality: 0.82,
+    imageMinBytes: 120 * 1024,
+
+    async optimizeImageFile(file, options = {}) {
+        if (!file || !file.type || !file.type.startsWith('image/')) return file;
+        // GIF/SVG se dejan intactos: rasterizarlos perdería animación/vectores.
+        if (/^image\/(gif|svg\+xml)$/i.test(file.type)) return file;
+
+        const maxDim = Math.max(320, parseInt(options.maxDimension, 10) || this.imageMaxDimension);
+        const quality = Math.min(0.95, Math.max(0.4, parseFloat(options.quality) || this.imageQuality));
+        const minBytes = options.minBytes != null ? options.minBytes : this.imageMinBytes;
+        if (file.size <= minBytes && !options.force) return file;
+
+        let source = null;
+        try {
+            if (typeof createImageBitmap === 'function') {
+                source = await createImageBitmap(file, { imageOrientation: 'from-image' });
+            }
+        } catch (e) {
+            source = null;
+        }
+        if (!source) {
+            try {
+                source = await this._loadImageElement(file);
+            } catch (e) {
+                return file;
+            }
+        }
+
+        const width = source.width || source.naturalWidth || 0;
+        const height = source.height || source.naturalHeight || 0;
+        if (!width || !height) {
+            if (source.close) source.close();
+            return file;
+        }
+
+        const scale = Math.min(1, maxDim / Math.max(width, height));
+
+        const targetW = Math.max(1, Math.round(width * scale));
+        const targetH = Math.max(1, Math.round(height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+            if (source.close) source.close();
+            return file;
+        }
+        const encode = (type, q) => new Promise(resolve => canvas.toBlob(resolve, type, q));
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        // PNG suele pesar mucho aunque se redimensione. Se prueba WebP con
+        // transparencia y se queda el más ligero de los dos. JPEG/WebP de
+        // origen se re-codifican en su formato (JPEG no admite alpha).
+        let blob = null;
+        let outType = 'image/jpeg';
+        if (/^image\/png$/i.test(file.type)) {
+            ctx.drawImage(source, 0, 0, targetW, targetH);
+            if (options.preferPng) {
+                blob = await encode('image/png');
+                outType = 'image/png';
+            } else {
+                const [pngBlob, webpBlob] = await Promise.all([
+                    encode('image/png'),
+                    encode('image/webp', 0.9)
+                ]);
+                const webpOk = webpBlob && webpBlob.type === 'image/webp';
+                if (webpOk && (!pngBlob || webpBlob.size < pngBlob.size)) {
+                    blob = webpBlob;
+                    outType = 'image/webp';
+                } else {
+                    blob = pngBlob;
+                    outType = 'image/png';
+                }
+            }
+        } else {
+            outType = /^image\/webp$/i.test(file.type) ? 'image/webp' : 'image/jpeg';
+            if (outType === 'image/jpeg') {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, targetW, targetH);
+            }
+            ctx.drawImage(source, 0, 0, targetW, targetH);
+            blob = await encode(outType, quality);
+            if (blob && blob.type !== outType) {
+                outType = 'image/jpeg';
+                blob = await encode('image/jpeg', quality);
+            }
+        }
+        if (source.close) source.close();
+        if (!blob) return file;
+        // Si no se gana peso, se conserva el original.
+        if (blob.size >= file.size * 0.95) return file;
+
+        const base = (file.name || 'imagen').replace(/\.[^.]+$/, '') || 'imagen';
+        const ext = outType === 'image/png' ? 'png' : outType === 'image/webp' ? 'webp' : 'jpg';
+        return new File([blob], `${base}.${ext}`, { type: outType, lastModified: Date.now() });
+    },
+
+    _loadImageElement(file) {
+        return new Promise((resolve, reject) => {
+            const objectUrl = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                URL.revokeObjectURL(objectUrl);
+                resolve(img);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(objectUrl);
+                reject(new Error('No se pudo decodificar la imagen'));
+            };
+            img.src = objectUrl;
+        });
+    },
+
+    async uploadImage(file, options = {}) {
         const url = `https://api.cloudinary.com/v1_1/${this.cloudName}/image/upload`;
+        let uploadFile = file;
+        try {
+            uploadFile = await this.optimizeImageFile(file, options);
+        } catch (e) {
+            console.warn('No se pudo optimizar la imagen; se sube el original:', e);
+            uploadFile = file;
+        }
+
         const formData = new FormData();
-        formData.append('file', file);
+        formData.append('file', uploadFile, uploadFile.name || file.name || 'imagen');
         formData.append('upload_preset', this.uploadPreset);
 
         try {
