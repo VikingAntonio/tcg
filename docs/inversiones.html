@@ -492,10 +492,10 @@
                     <div class="inv-modal-images-container" style="display: flex; gap: 30px; align-items: stretch;">
                         <div class="inv-modal-images-left" style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
                             <label style="font-size: 0.7rem; font-weight: 800; color: var(--inv-gray-700); margin-bottom: 10px; display: block;">SLIDE DE IMÁGENES ADICIONALES</label>
-                            <div class="inv-bg-light" id="drop-zone-inv-extra" style="border: 2px dashed var(--inv-gray-300); height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; transition: var(--inv-transition);">
+                            <div class="inv-bg-light" id="drop-zone-inv-extra" role="button" tabindex="0" aria-label="Elegir imágenes adicionales de la galería" style="border: 2px dashed var(--inv-gray-300); height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; transition: var(--inv-transition);">
                                 <i class="fas fa-images fa-2x" style="color: var(--inv-gray-300); margin-bottom: 8px;"></i>
-                                <p style="font-size: 0.75rem; font-weight: 600; color: var(--inv-gray-700); margin: 0;">Haz clic o arrastra imágenes aquí</p>
-                                <input type="file" id="input-inv-extra-files" accept="image/*" multiple style="display: none;">
+                                <p style="font-size: 0.75rem; font-weight: 600; color: var(--inv-gray-700); margin: 0; text-align: center; padding: 0 10px;">Toca para elegir de tu galería<br>o arrastra imágenes aquí</p>
+                                <input type="file" id="input-inv-extra-files" accept="image/*" multiple style="position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; border: 0; padding: 0;">
                             </div>
                             <div id="inv-extra-images-preview" style="display: flex; flex-wrap: wrap; gap: 10px; margin-top: 15px; max-height: 110px; overflow-y: auto;">
                                 <!-- Extra images preview -->
@@ -618,7 +618,7 @@
     <script src="js/market-prices.js"></script>
 
     <script src="js/ztext.js"></script>
-    <script src="js/inversiones.js?v=237"></script>
+    <script src="js/inversiones.js?v=238"></script>
     <script type="text/javascript" src="js/turn.js"></script>
     <script>
         if ('serviceWorker' in navigator) {

@@ -800,8 +800,27 @@ function initInvestmentListeners() {
         handleInvExtraImages(files);
     });
 
+    // En móvil no existe drag & drop: al tocar la zona se abre la galería.
+    // El input está dentro de la zona, así que se ignora su propio clic para
+    // no reabrir el selector en bucle.
+    $(document).on('click', '#drop-zone-inv-extra', function(e) {
+        if ($(e.target).is('input')) return;
+        $('#input-inv-extra-files')[0].click();
+    });
+
+    $(document).on('keydown', '#drop-zone-inv-extra', function(e) {
+        if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+            e.preventDefault();
+            $('#input-inv-extra-files')[0].click();
+        }
+    });
+
     $('#input-inv-extra-files').on('change', function() {
-        handleInvExtraImages(this.files);
+        // Copia la lista antes de vaciar el input: si se limpia mientras se
+        // suben, la FileList viva se vacía y se perderían las demás imágenes.
+        const files = Array.from(this.files || []);
+        this.value = '';
+        if (files.length) handleInvExtraImages(files);
     });
 
     // Real-time automatic search on typing & auto-clear when search input is empty
@@ -865,10 +884,11 @@ async function handleInvMainImage(file) {
 }
 
 async function handleInvExtraImages(files) {
-    if (!files.length) return;
+    const list = Array.from(files || []);
+    if (!list.length) return;
     Swal.fire({ title: 'Subiendo imágenes...', didOpen: () => Swal.showLoading() });
 
-    for (const file of files) {
+    for (const file of list) {
         try {
             // Reutiliza la lógica de subida de js/media-upload.js
             const url = await MediaUpload.uploadImage(file);
@@ -887,10 +907,11 @@ function renderInvExtraImagesPreview() {
     const $container = $('#inv-extra-images-preview');
     $container.empty();
     currentInvExtraImages.forEach((url, idx) => {
+        const thumb = (window.optImg ? window.optImg(url, 200) : url);
         const $item = $(`
             <div style="position: relative; width: 80px; height: 80px;">
-                <img src="${url}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 8px;">
-                <button class="btn-danger" style="position: absolute; top: -5px; right: -5px; padding: 2px 5px; font-size: 10px; border-radius: 50%;" onclick="removeInvExtraImage(${idx})">&times;</button>
+                <img src="${thumb}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover; border-radius: 8px;">
+                <button type="button" class="btn-danger" style="position: absolute; top: -5px; right: -5px; padding: 2px 5px; font-size: 10px; border-radius: 50%;" onclick="removeInvExtraImage(${idx})">&times;</button>
             </div>
         `);
         $container.append($item);

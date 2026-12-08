@@ -693,3 +693,13 @@ Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hací
   - **Caché y ancho de banda:** la sincronización deduplica por clave canónica (`downloadImages`), así que una manga/playmat compartido por varios decks se baja una sola vez. El SW sirve esa copia local para cualquier ancho que pida el juego; offline no hay peticiones a Cloudinary. Si el accesorio falta, el helper no pide nada (0 bytes) y se usa el valor por defecto.
 - **CSS:** el respaldo de dos capas (manga + dorso real debajo) solo se aplica en `body.offline-app`, para no alterar mangas con transparencia en la web normal.
 - Versiones: `OFFLINE_SHELL_VERSION` → `v48`; `STATIC_CACHE` → `viking-static-v296`.
+
+## Inversiones — imágenes adicionales: clic/tap además de drag & drop
+- La zona `#drop-zone-inv-extra` solo tenía `dragover`/`drop`; no abría la galería al tocarla, así que en móvil (sin drag & drop) era inservible.
+- Arreglo en `docs/js/inversiones.js`: `$(document).on('click', '#drop-zone-inv-extra', ...)` hace `$('#input-inv-extra-files')[0].click()` (ignora el clic del propio input para no reabrir en bucle) y `keydown` Enter/Espacio para teclado. La zona es `role="button" tabindex="0"` en `inversiones.html`.
+- El input pasa de `display:none` a visualmente oculto (`position:absolute; width/height:1px; opacity:0; pointer-events:none`) para que el clic programático abra la galería también en Safari móvil. Sigue con `accept="image/*" multiple`.
+- `handleInvExtraImages` hace `Array.from(files)` y el `change` vacía el input **después** de copiar la lista: una `FileList` viva se vacía al hacer `input.value=''` y se perderían las imágenes 2..N.
+- Las miniaturas del editor usan `optImg(url, 200)`.
+- Vista pública (`js/app.js` → `openPublicInvestmentCardModal`): la galería `#public-inv-modal-extra-images` ya listaba `card.image_url` + `extra_images`; ahora usa `optImg` (800 en la principal, 200 en miniaturas), la principal es la que abre por defecto y al tocar una miniatura cambia la imagen. En móvil la imagen principal pasa a `max-width:180px` y la columna de media ocupa el ancho completo (antes 130px). Funciona igual desde binder (lupa), slide y lista.
+- Verificado con Playwright: `filechooser` se abre al tap, 2 imágenes elegidas → 2 subidas/2 previews, quitar y volver a elegir la misma, Enter también abre, drop de escritorio intacto; público móvil/escritorio 4 miniaturas, cambio de imagen, 1 activa y sin overflow.
+- Versiones: `inversiones.js?v=238`, `public-inversiones.css?v=238`, `STATIC_CACHE` → `viking-static-v297`, `OFFLINE_SHELL_VERSION` → `v49`.

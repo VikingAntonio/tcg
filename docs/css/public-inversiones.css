@@ -988,8 +988,13 @@ body.theme-purple .pub-inv-modal {
         gap: 14px;
     }
 
+    .pub-inv-modal .pub-inv-modal-media {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
     .pub-inv-modal .pub-inv-modal-img-wrap {
-        max-width: 130px;
+        max-width: 180px;
         font-size: 11px;
     }
 
