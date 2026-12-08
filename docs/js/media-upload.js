@@ -14,6 +14,10 @@ const MediaUpload = {
     imageQuality: 0.82,
     imageMinBytes: 120 * 1024,
 
+    // URLs que se borrarán del CDN cuando el formulario se guarde. Sirve para
+    // no destruir una imagen que el usuario quitó y luego canceló el cambio.
+    pendingDeletions: new Map(),
+
     async optimizeImageFile(file, options = {}) {
         if (!file || !file.type || !file.type.startsWith('image/')) return file;
         // GIF/SVG se dejan intactos: rasterizarlos perdería animación/vectores.
@@ -156,7 +160,8 @@ const MediaUpload = {
             if (data.delete_token && data.secure_url) {
                 try {
                     const savedTokens = JSON.parse(localStorage.getItem('cloudinary_delete_tokens') || '{}');
-                    savedTokens[data.secure_url] = data.delete_token;
+                    savedTokens[data.secure_url] = { token: data.delete_token, at: Date.now() };
+                    this._pruneDeleteTokens(savedTokens);
                     localStorage.setItem('cloudinary_delete_tokens', JSON.stringify(savedTokens));
                 } catch (e) {
                     console.error('Error saving delete token to localStorage:', e);
@@ -256,33 +261,207 @@ const MediaUpload = {
         return { url: data.secure_url, folder, files: uploaded, preview: previewFile };
     },
 
-    async deleteImage(secureUrl) {
-        if (!secureUrl || typeof secureUrl !== 'string' || !secureUrl.includes('cloudinary.com')) return;
+    // --- BORRADO DE IMÁGENES EN EL CDN ---
+    // Los delete_token de Cloudinary solo valen 10 minutos, así que no sirven
+    // para borrar lo que el usuario elimina días después. La vía principal es
+    // la Edge Function, que firma el destroy en el servidor y comprueba que el
+    // registro sea del usuario. El token queda como atajo para subidas recién
+    // hechas y como respaldo si la función no está desplegada.
+
+    isCloudinaryImage(url) {
+        return typeof url === 'string' && /res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(url);
+    },
+
+    parseCloudinaryUrl(raw) {
+        if (!raw || typeof raw !== 'string') return null;
+        let parsed;
+        try {
+            parsed = new URL(raw.trim());
+        } catch (e) {
+            return null;
+        }
+        if (parsed.hostname !== 'res.cloudinary.com') return null;
+        const parts = parsed.pathname.split('/').filter(Boolean);
+        if (parts[0] !== this.cloudName) return null;
+        const resourceType = parts[1];
+        if (!['image', 'video', 'raw'].includes(resourceType)) return null;
+        if (parts[2] !== 'upload') return null;
+        const rest = parts.slice(3);
+        const versionIdx = rest.findIndex(part => /^v\d+$/.test(part));
+        if (versionIdx < 0) return null;
+        const tail = rest.slice(versionIdx + 1);
+        if (!tail.length) return null;
+        let publicId = tail.join('/');
+        const last = tail[tail.length - 1];
+        const dot = last.lastIndexOf('.');
+        if (dot > 0) publicId = publicId.slice(0, publicId.length - (last.length - dot));
+        if (!publicId) return null;
+        return { resourceType, publicId };
+    },
+
+    _normalizeUrls(value) {
+        const out = [];
+        const push = raw => {
+            const clean = String(raw || '').trim().replace(/^["']|["']$/g, '');
+            if (this.isCloudinaryImage(clean) && !out.includes(clean)) out.push(clean);
+        };
+        const walk = item => {
+            if (!item) return;
+            if (Array.isArray(item)) {
+                item.forEach(walk);
+                return;
+            }
+            if (typeof item === 'object') {
+                Object.values(item).forEach(walk);
+                return;
+            }
+            if (typeof item !== 'string') return;
+            // Un valor con comillas, llaves, espacios o `;` es un JSON/lista
+            // (p. ej. las caras de una moneda), no una URL suelta.
+            if (/^https?:\/\/\S+$/i.test(item) && this.isCloudinaryImage(item)) {
+                push(item);
+                return;
+            }
+            if (!item.includes('res.cloudinary.com')) return;
+            item.split(/[;\s,"']+/).forEach(push);
+        };
+        walk(value);
+        return out;
+    },
+
+    _pruneDeleteTokens(savedTokens) {
+        const maxAge = 24 * 60 * 60 * 1000;
+        const now = Date.now();
+        Object.keys(savedTokens).forEach(url => {
+            const entry = savedTokens[url];
+            const at = entry && typeof entry === 'object' ? entry.at : 0;
+            if (!at || now - at > maxAge) delete savedTokens[url];
+        });
+    },
+
+    async _deleteByToken(url) {
+        let savedTokens;
+        try {
+            savedTokens = JSON.parse(localStorage.getItem('cloudinary_delete_tokens') || '{}');
+        } catch (e) {
+            return false;
+        }
+        const entry = savedTokens[url];
+        const token = entry && typeof entry === 'object' ? entry.token : entry;
+        if (!token) return false;
 
         try {
-            const savedTokens = JSON.parse(localStorage.getItem('cloudinary_delete_tokens') || '{}');
-            const token = savedTokens[secureUrl];
-            if (!token) return;
-
-            const deleteUrl = `https://api.cloudinary.com/v1_1/${this.cloudName}/delete_by_token`;
-            const response = await fetch(deleteUrl, {
+            const response = await fetch(`https://api.cloudinary.com/v1_1/${this.cloudName}/delete_by_token`, {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
+                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ token })
             });
-
-            if (response.ok) {
-                delete savedTokens[secureUrl];
-                localStorage.setItem('cloudinary_delete_tokens', JSON.stringify(savedTokens));
-                console.log('Image deleted successfully using delete token');
-            } else {
-                console.warn('Could not delete image (token might have expired):', await response.text());
-            }
-        } catch (error) {
-            console.error('Error in deleteImage:', error);
+            let payload = {};
+            try { payload = await response.json(); } catch (e) {}
+            const done = response.ok && (payload.result === 'ok' || payload.result === 'not found');
+            // Token caducado o ya usado: no sirve para nada, se descarta.
+            delete savedTokens[url];
+            localStorage.setItem('cloudinary_delete_tokens', JSON.stringify(savedTokens));
+            return done;
+        } catch (e) {
+            return false;
         }
+    },
+
+    async _deleteViaFunction(items) {
+        const sb = window._supabase;
+        if (!sb || !sb.auth || !items.length) return false;
+        let session = null;
+        try {
+            const result = await sb.auth.getSession();
+            session = result && result.data ? result.data.session : null;
+        } catch (e) {}
+        const accessToken = session && session.access_token;
+        if (!accessToken) return false;
+
+        const base = sb.supabaseUrl ||
+            (typeof SUPABASE_URL !== 'undefined' ? SUPABASE_URL : '');
+        if (!base) return false;
+        const apiKey = sb.supabaseKey ||
+            (typeof SUPABASE_KEY !== 'undefined' ? SUPABASE_KEY : '');
+
+        try {
+            const response = await fetch(`${base}/functions/v1/delete-cloudinary-asset`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'apikey': apiKey,
+                    'Authorization': `Bearer ${accessToken}`
+                },
+                body: JSON.stringify({ items })
+            });
+            return response.ok;
+        } catch (e) {
+            return false;
+        }
+    },
+
+    async deleteImage(url, options = {}) {
+        const urls = this._normalizeUrls(url);
+        if (!urls.length) return false;
+        return this.deleteImages(urls, options);
+    },
+
+    // Borra varias URLs. `options.table` + `options.id` identifican el registro
+    // del que se quitan: la función comprueba la propiedad con ellos.
+    async deleteImages(list, options = {}) {
+        const urls = this._normalizeUrls(list);
+        if (!urls.length) return false;
+
+        const remaining = [];
+        for (const url of urls) {
+            const deleted = await this._deleteByToken(url);
+            if (!deleted) remaining.push(url);
+        }
+        if (!remaining.length) return true;
+
+        const items = remaining.map(url => ({
+            url,
+            table: options.table || null,
+            id: options.id != null ? options.id : null
+        }));
+
+        let allOk = true;
+        for (let i = 0; i < items.length; i += 30) {
+            const chunk = items.slice(i, i + 30);
+            const ok = await this._deleteViaFunction(chunk);
+            if (!ok) allOk = false;
+        }
+        return allOk;
+    },
+
+    // Marca una imagen para borrarla cuando el formulario se guarde. Si el
+    // usuario cancela, `discardPending()` la deja intacta.
+    trackPending(url, options = {}) {
+        this._normalizeUrls(url).forEach(item => {
+            this.pendingDeletions.set(item, {
+                table: options.table || null,
+                id: options.id != null ? options.id : null
+            });
+        });
+    },
+
+    async commitPending() {
+        if (!this.pendingDeletions.size) return;
+        const groups = new Map();
+        this.pendingDeletions.forEach((context, url) => {
+            const key = `${context.table || ''}|${context.id != null ? context.id : ''}`;
+            if (!groups.has(key)) groups.set(key, { context, urls: [] });
+            groups.get(key).urls.push(url);
+        });
+        this.pendingDeletions.clear();
+        for (const { context, urls } of groups.values()) {
+            await this.deleteImages(urls, context);
+        }
+    },
+
+    discardPending() {
+        this.pendingDeletions.clear();
     }
 };
 

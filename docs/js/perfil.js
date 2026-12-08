@@ -164,6 +164,7 @@ $(document).ready(async function() {
         const messenger = $('#profile-messenger').val().trim();
         const horario = $('#profile-horario').val().trim();
         const ubicacion = $('#profile-ubicacion').val().trim();
+        const previousLogo = currentUser.store_logo || '';
 
         Swal.fire({
             title: 'Guardando...',
@@ -283,6 +284,10 @@ $(document).ready(async function() {
                 .eq('id', currentUser.id);
 
             if (dbError) throw dbError;
+
+            if (logoUrl && previousLogo && previousLogo !== logoUrl) {
+                MediaUpload.deleteImage(previousLogo, { table: 'usuarios', id: currentUser.id });
+            }
 
             // Update local session
             const newUserData = { ...currentUser, ...updateData };

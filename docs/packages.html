@@ -2044,6 +2044,10 @@
 
             if (isConfirmed) {
                 try {
+                    const stk = allAvailableStickers.find(s => String(s.id) === String(stkId));
+                    if (stk && stk.url) {
+                        await MediaUpload.deleteImages([stk.url], { table: 'stickers', id: stkId });
+                    }
                     await _supabase.from('stickers').delete().eq('id', stkId);
                     allAvailableStickers = allAvailableStickers.filter(s => String(s.id) !== String(stkId));
                     renderStickersGrid();
@@ -2315,6 +2319,10 @@
 
             if (isConfirmed) {
                 try {
+                    const bg = allAvailableBackgrounds.find(s => String(s.id) === String(bgId));
+                    if (bg && bg.url) {
+                        await MediaUpload.deleteImages([bg.url], { table: 'slot_backgrounds', id: bgId });
+                    }
                     await _supabase.from('slot_backgrounds').delete().eq('id', bgId);
                     allAvailableBackgrounds = allAvailableBackgrounds.filter(s => String(s.id) !== String(bgId));
                     renderBackgroundsGrid();
@@ -3062,6 +3070,10 @@
 
             if (isConfirmed) {
                 try {
+                    const acc = allAvailableAccessories.find(a => String(a.id) === String(accId));
+                    if (acc && acc.image_url) {
+                        await MediaUpload.deleteImages([acc.image_url], { table: 'accessories', id: accId });
+                    }
                     await _supabase.from('accessories').delete().eq('id', accId);
                     allAvailableAccessories = allAvailableAccessories.filter(a => String(a.id) !== String(accId));
                     renderAccessoriesGrid();
@@ -4072,6 +4084,10 @@
             const id = $(this).data('id');
             const { isConfirmed } = await Swal.fire({ title: '¿Eliminar este pack?', icon: 'warning', showCancelButton: true });
             if (isConfirmed) {
+                const { data: pack } = await _supabase.from('product_packs').select('image_url').eq('id', id).maybeSingle();
+                if (pack && pack.image_url) {
+                    await MediaUpload.deleteImages([pack.image_url], { table: 'product_packs', id });
+                }
                 await _supabase.from('product_packs').delete().eq('id', id);
                 loadPacksCards();
             }
@@ -4262,6 +4278,9 @@
                         $('#pack-cover-drop-label').html('<i class="fas fa-spinner fa-spin" style="font-size: 1.8rem; color: #00d2ff;"></i><div style="margin-top: 6px;">Subiendo imagen...</div>');
                         try {
                             const url = await MediaUpload.uploadImage(file, { maxDimension: 1000 });
+                            if (uploadedPackCoverUrl && uploadedPackCoverUrl !== url) {
+                                MediaUpload.deleteImage(uploadedPackCoverUrl);
+                            }
                             uploadedPackCoverUrl = url;
                             $('#pack-cover-preview-img').attr('src', url);
                             $('#pack-cover-preview-box').show();
@@ -4400,8 +4419,11 @@
                         });
                         loadPacksCards();
                     } catch (err) {
+                        if (uploadedPackCoverUrl) MediaUpload.deleteImage(uploadedPackCoverUrl);
                         Swal.fire('Error', err.message || 'No se pudo crear el paquete', 'error');
                     }
+                } else if (res.isDismissed && uploadedPackCoverUrl) {
+                    MediaUpload.deleteImage(uploadedPackCoverUrl);
                 }
             });
         });

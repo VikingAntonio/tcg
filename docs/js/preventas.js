@@ -4,6 +4,7 @@ let activeClientsPreorder = null;
 let currentClientsList = [];
 let isTableEditMode = false;
 let pendingTableChanges = {};
+let originalPreorderImage = '';
 
 $(document).ready(async function() {
     console.log("Initializing Preorders Module...");
@@ -767,6 +768,11 @@ async function savePreorder() {
             } catch (e) { console.warn("VikingData sync fail:", e); }
         }
 
+        if (id && originalPreorderImage && originalPreorderImage !== imageUrl) {
+            MediaUpload.deleteImage(originalPreorderImage, { table: 'preorders', id });
+        }
+        originalPreorderImage = imageUrl || '';
+
         Swal.fire({
             title: '¡Éxito!',
             text: 'Preventa guardada correctamente',
@@ -785,6 +791,7 @@ function editPreorder(preorder) {
     $('#edit-preorder-id').val(preorder.id);
     $('#preorder-name').val(preorder.name || '');
     $('#preorder-image-url').val(preorder.image_url || '');
+    originalPreorderImage = preorder.image_url || '';
     if (preorder.image_url) $('#drop-zone-preorder .file-name').text('Imagen cargada').css('color', '#00ff88');
     $('#preorder-tcg').val(preorder.tcg || 'yugioh');
     $('#preorder-max-stock').val(preorder.max_stock !== undefined && preorder.max_stock !== null ? preorder.max_stock : '');
@@ -813,6 +820,14 @@ async function deletePreorder(id) {
 
     if (result.isConfirmed) {
         try {
+            const { data: preorder } = await _supabase
+                .from('preorders')
+                .select('image_url')
+                .eq('id', id)
+                .maybeSingle();
+            if (preorder && preorder.image_url) {
+                await MediaUpload.deleteImage(preorder.image_url, { table: 'preorders', id });
+            }
             const { error } = await _supabase.from('preorders').delete().eq('id', id);
             if (error) throw error;
             loadPreorders();
@@ -903,6 +918,8 @@ function resetModal() {
     $('#preorder-deadline').val('');
     $('#preorder-arrival-date').val('');
     $('#preorder-public').prop('checked', true);
+    originalPreorderImage = '';
+    MediaUpload.discardPending();
 
     // Reset active tab to first tab
     $('#preorder-modal-tabs .modal-tab-btn').removeClass('active');

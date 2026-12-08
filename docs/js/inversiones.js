@@ -11,6 +11,8 @@ let localInvestmentCards = [];
 let invPriceChart = null;
 let invDetailChart = null;
 let currentInvExtraImages = [];
+let originalInvExtraImages = [];
+let originalInvImageUrl = '';
 let currentLedgerCategory = null;
 // Global slot index chosen by the user when adding an asset from an empty
 // binder slot (null = append at the end).
@@ -919,7 +921,14 @@ function renderInvExtraImagesPreview() {
 }
 
 window.removeInvExtraImage = function(idx) {
-    currentInvExtraImages.splice(idx, 1);
+    const removed = currentInvExtraImages.splice(idx, 1)[0];
+    if (removed) {
+        if (currentEditingInvCardId) {
+            MediaUpload.trackPending(removed, { table: 'investment_cards', id: currentEditingInvCardId });
+        } else {
+            MediaUpload.deleteImage(removed);
+        }
+    }
     renderInvExtraImagesPreview();
 };
 
@@ -1201,6 +1210,19 @@ async function deleteInvestmentCategory(id) {
     });
 
     if (isConfirmed) {
+        // El borrado de la colección arrastra sus cartas: se limpian sus
+        // imágenes antes de perder las filas.
+        const { data: cards } = await _supabase
+            .from('investment_cards')
+            .select('id, image_url, extra_images, custom_mask_url')
+            .eq('category_id', id);
+        for (const card of (cards || [])) {
+            await MediaUpload.deleteImages(
+                [card.image_url, card.extra_images, card.custom_mask_url],
+                { table: 'investment_cards', id: card.id }
+            );
+        }
+
         const { error } = await _supabase.from('investment_categories').delete().eq('id', id);
         if (error) {
             Swal.fire({
@@ -1804,6 +1826,8 @@ function openInvestmentCardModal(card = null, defaultTab = 'inv-tab-resumen') {
 
     currentEditingInvCardId = card ? card.id : null;
     currentInvExtraImages = card ? (card.extra_images || []) : [];
+    originalInvExtraImages = currentInvExtraImages.slice();
+    originalInvImageUrl = card ? (card.image_url || '') : '';
 
     // Reset Tabs visibility and active state
     $('#investment-card-modal .inv-tab-link').removeClass('active').show();
@@ -1909,6 +1933,7 @@ function openInvestmentCardModal(card = null, defaultTab = 'inv-tab-resumen') {
 $('#close-investment-card-modal').click(() => {
     $('#investment-card-modal').removeClass('active');
     pendingSlotIndex = null;
+    MediaUpload.discardPending();
     if (invPriceChart) { invPriceChart.destroy(); invPriceChart = null; }
     if (window.sharedCard3D) window.sharedCard3D.stop();
     $('#companion-wrapper').show();
@@ -2078,6 +2103,18 @@ $('#btn-save-investment-card').click(async function() {
 
         if (error) throw error;
 
+        // Las imágenes que se quitaron o reemplazaron se borran también del CDN.
+        const removedImages = originalInvExtraImages.filter(u => !currentInvExtraImages.includes(u));
+        if (originalInvImageUrl && originalInvImageUrl !== cardData.image_url) {
+            removedImages.push(originalInvImageUrl);
+        }
+        if (removedImages.length) {
+            MediaUpload.deleteImages(removedImages, { table: 'investment_cards', id: finalCardId });
+        }
+        MediaUpload.discardPending();
+        originalInvExtraImages = currentInvExtraImages.slice();
+        originalInvImageUrl = cardData.image_url;
+
         Swal.fire({
             icon: 'success',
             title: 'ACTIVO GUARDADO',
@@ -2132,6 +2169,20 @@ async function deleteInvestmentCard(id) {
     });
 
     if (isConfirmed) {
+        // Primero se leen y borran sus imágenes del CDN: después de eliminar la
+        // fila ya no habría forma de autorizar el borrado.
+        const { data: card } = await _supabase
+            .from('investment_cards')
+            .select('*')
+            .eq('id', id)
+            .maybeSingle();
+        if (card) {
+            await MediaUpload.deleteImages(
+                [card.image_url, card.extra_images, card.custom_mask_url],
+                { table: 'investment_cards', id: card.id }
+            );
+        }
+
         const { error } = await _supabase.from('investment_cards').delete().eq('id', id);
         if (error) {
             Swal.fire({

@@ -1,4 +1,5 @@
 let currentUser = null;
+let originalEventImage = '';
 
 $(document).ready(async function() {
     await checkSession();
@@ -155,6 +156,11 @@ async function saveEvent() {
 
         if (result.error) throw result.error;
 
+        if (id && originalEventImage && originalEventImage !== imageUrl) {
+            MediaUpload.deleteImage(originalEventImage, { table: 'events', id });
+        }
+        originalEventImage = imageUrl || '';
+
         Swal.fire({ title: '¡Éxito!', text: 'Evento guardado correctamente', icon: 'success', timer: 1500, showConfirmButton: false });
         $('#event-modal').removeClass('active');
         loadEvents();
@@ -184,6 +190,7 @@ async function editEvent(id) {
     }
     $('#input-desc').val(e.description);
     $('#input-featured').prop('checked', e.is_featured);
+    originalEventImage = e.image_url || '';
     $('#event-modal').addClass('active');
 }
 
@@ -191,6 +198,10 @@ async function deleteEvent(id) {
     try {
         if ((await Swal.fire({ title: '¿Borrar evento?', icon: 'warning', showCancelButton: true })).isConfirmed) {
             Swal.fire({ title: 'Borrando...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); }});
+            const { data: eventRow } = await _supabase.from('events').select('image_url').eq('id', id).maybeSingle();
+            if (eventRow && eventRow.image_url) {
+                await MediaUpload.deleteImage(eventRow.image_url, { table: 'events', id });
+            }
             const { error } = await _supabase.from('events').delete().eq('id', id);
             if (error) throw error;
             Swal.fire({ title: '¡Borrado!', icon: 'success', timer: 1000, showConfirmButton: false });
@@ -212,4 +223,6 @@ function resetModal() {
     $('#input-date').val('');
     $('#input-desc').val('');
     $('#input-featured').prop('checked', false);
+    originalEventImage = '';
+    MediaUpload.discardPending();
 }

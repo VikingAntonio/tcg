@@ -3,6 +3,7 @@ let pendingAuctions = [];
 let isDraggingAdmin = false;
 let startXAdmin, startYAdmin;
 let currentAdminAuctionFilter = 'active';
+let originalAuctionImage = '';
 
 $(document).ready(async function() {
     await checkAuctionSession();
@@ -162,6 +163,13 @@ function renderModalPreviews(urls) {
 window.removePreviewFromModal = (url) => {
     let urls = $('#preview-grid-auction').data('urls') || [];
     urls = urls.filter(u => u !== url);
+    const editingId = $('#auction-modal').data('editing-id');
+    if (editingId && url === originalAuctionImage) {
+        // La imagen vive en la subasta: solo se borra si se guarda el cambio.
+        MediaUpload.trackPending(url, { table: 'subastas', id: editingId });
+    } else {
+        MediaUpload.deleteImage(url);
+    }
     renderModalPreviews(urls);
 };
 
@@ -297,6 +305,7 @@ window.editAuctionFromCard = async (id, isLive) => {
     }
     $('#auction-free-bid').prop('checked', auctionData.increment_type === 'free');
 
+    originalAuctionImage = auctionData.image_url || '';
     renderModalPreviews([auctionData.image_url]);
 };
 
@@ -377,7 +386,11 @@ function openAuctionModal() {
     $('#btn-save-auction').text('LANZAR SUBASTA');
 }
 
-function closeAuctionModal() { $('#auction-modal').removeClass('active'); }
+function closeAuctionModal() {
+    $('#auction-modal').removeClass('active');
+    MediaUpload.discardPending();
+    originalAuctionImage = '';
+}
 
 function resetModalFields() {
     // Reset to first tab
@@ -415,6 +428,8 @@ function resetModalFields() {
     renderModalPreviews([]); // This will restore the drop zone UI
     $('.inc-check').prop('checked', true);
     $('#auction-free-bid').prop('checked', true);
+    MediaUpload.discardPending();
+    originalAuctionImage = '';
 }
 
 async function handleSaveAuction() {
@@ -467,8 +482,15 @@ async function handleSaveAuction() {
     };
 
     if (editingId && isLive) {
-        const { error } = await _supabase.from('subastas').update(auctionBaseData).eq('id', editingId);
+        const newImage = urls[0] || originalAuctionImage || null;
+        const updateData = { ...auctionBaseData, image_url: newImage };
+        const { error } = await _supabase.from('subastas').update(updateData).eq('id', editingId);
         if (error) return Swal.fire('Error', error.message, 'error');
+
+        if (originalAuctionImage && newImage !== originalAuctionImage) {
+            MediaUpload.deleteImage(originalAuctionImage, { table: 'subastas', id: editingId });
+        }
+        MediaUpload.discardPending();
 
         Swal.fire('¡Éxito!', 'Subasta actualizada.', 'success');
         closeAuctionModal();
@@ -508,6 +530,14 @@ async function handleSaveAuction() {
 async function deleteLiveAuction(id) {
     const res = await Swal.fire({ title: '¿Eliminar subasta?', text: 'Se borrará permanentemente.', icon: 'warning', showCancelButton: true });
     if (res.isConfirmed) {
+        const { data: auction } = await _supabase
+            .from('subastas')
+            .select('image_url')
+            .eq('id', id)
+            .maybeSingle();
+        if (auction && auction.image_url) {
+            await MediaUpload.deleteImage(auction.image_url, { table: 'subastas', id });
+        }
         const { error } = await _supabase.from('subastas').delete().eq('id', id);
         if (!error) {
             loadLiveAuctions();

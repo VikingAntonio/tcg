@@ -4,6 +4,11 @@ let currentSlotIndex = null;
 let currentUser = null;
 let localAlbumSlots = [];
 let albumSlotsToDelete = [];
+let currentSlotId = null;
+let originalSlotImage = '';
+let originalSlotExtraImages = [];
+let originalAlbumCover = '';
+let originalAlbumBack = '';
 let localVikingData = [];
 let editingType = 'slot';
 let currentSlotExtraImages = [];
@@ -84,7 +89,14 @@ function renderExtraImagesPreview() {
         $thumb.find('.btn-delete-extra-img').click(function(e) {
             e.stopPropagation();
             const removeIdx = $(this).data('index');
-            currentSlotExtraImages.splice(removeIdx, 1);
+            const removed = currentSlotExtraImages.splice(removeIdx, 1)[0];
+            if (removed) {
+                if (currentSlotId) {
+                    MediaUpload.trackPending(removed, { table: 'binder_card_slots', id: currentSlotId });
+                } else {
+                    MediaUpload.deleteImage(removed);
+                }
+            }
             renderExtraImagesPreview();
         });
         $preview.append($thumb);
@@ -203,6 +215,15 @@ $(document).ready(async function() {
                 }
             }
 
+            if (originalAlbumCover && originalAlbumCover !== cover) {
+                MediaUpload.deleteImage(originalAlbumCover, { table: 'binders', id: currentAlbumId });
+            }
+            if (originalAlbumBack && originalAlbumBack !== back) {
+                MediaUpload.deleteImage(originalAlbumBack, { table: 'binders', id: currentAlbumId });
+            }
+            originalAlbumCover = cover || '';
+            originalAlbumBack = back || '';
+
             Swal.fire({ title: '¡Guardado!', icon: 'success', timer: 1500, showConfirmButton: false });
             localAlbumSlots = []; albumSlotsToDelete = [];
             loadAlbums();
@@ -307,6 +328,17 @@ $(document).ready(async function() {
             if (error) throw error;
 
             const savedSlot = (data && data.length > 0) ? data[0] : cardData;
+            const savedSlotId = savedSlot.id || currentSlotId;
+            const removedImages = originalSlotExtraImages.filter(u => !currentSlotExtraImages.includes(u));
+            if (originalSlotImage && originalSlotImage !== imageUrl) removedImages.push(originalSlotImage);
+            if (removedImages.length) {
+                MediaUpload.deleteImages(removedImages, { table: 'binder_card_slots', id: savedSlotId });
+            }
+            MediaUpload.discardPending();
+            currentSlotId = savedSlotId;
+            originalSlotImage = imageUrl;
+            originalSlotExtraImages = currentSlotExtraImages.slice();
+
             const existingIdx = localAlbumSlots.findIndex(s => s.page_id === currentPageId && s.slot_index === currentSlotIndex);
             if (existingIdx !== -1) localAlbumSlots[existingIdx] = { ...localAlbumSlots[existingIdx], ...savedSlot };
             else localAlbumSlots.push(savedSlot);
@@ -334,6 +366,10 @@ $(document).ready(async function() {
         if (res.isConfirmed) {
             Swal.fire({ title: 'Eliminando carta...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
             try {
+                const slot = localAlbumSlots.find(s => s.page_id === currentPageId && s.slot_index === currentSlotIndex);
+                if (slot) {
+                    await MediaUpload.deleteImages([slot.image_url, slot.extra_images], { table: 'binder_card_slots', id: slot.id });
+                }
                 const { error } = await _supabase
                     .from('binder_card_slots')
                     .delete()
@@ -610,7 +646,7 @@ $(document).ready(async function() {
         $(`#${tabId}`).addClass('active').show();
     });
 
-    $(document).on('click', '#close-slot-modal', function() { $('#slot-modal').removeClass('active'); });
+    $(document).on('click', '#close-slot-modal', function() { $('#slot-modal').removeClass('active'); MediaUpload.discardPending(); });
 
     $(document).on('click', '#btn-organize-albums', function(e) { e.preventDefault(); openOrganizeModal('binders'); });
     $(document).on('click', '#btn-finish-organize', function() { $('#organize-modal').removeClass('active'); });
@@ -697,11 +733,39 @@ async function loadAlbums() {
 
 async function deleteAlbum(id) {
     const res = await Swal.fire({ title: '¿Eliminar?', icon: 'warning', showCancelButton: true });
-    if (res.isConfirmed) { await _supabase.from('binders').delete().eq('id', id); loadAlbums(); }
+    if (!res.isConfirmed) return;
+
+    const { data: binder } = await _supabase.from('binders').select('*').eq('id', id).maybeSingle();
+    if (binder) {
+        await MediaUpload.deleteImages(
+            [binder.cover_image_url, binder.back_image_url, binder.extra_images],
+            { table: 'binders', id }
+        );
+    }
+
+    const { data: pages } = await _supabase.from('binder_pages').select('id').eq('binder_id', id);
+    const pageIds = (pages || []).map(p => p.id);
+    if (pageIds.length) {
+        const { data: slots } = await _supabase
+            .from('binder_card_slots')
+            .select('id, image_url, extra_images')
+            .in('page_id', pageIds);
+        for (const slot of (slots || [])) {
+            await MediaUpload.deleteImages(
+                [slot.image_url, slot.extra_images],
+                { table: 'binder_card_slots', id: slot.id }
+            );
+        }
+    }
+
+    await _supabase.from('binders').delete().eq('id', id);
+    loadAlbums();
 }
 
 async function editAlbum(album) {
     currentAlbumId = album.id;
+    originalAlbumCover = album.cover_image_url || '';
+    originalAlbumBack = album.back_image_url || '';
     $('#editor-title').text(`Editando: ${album.title}`);
     $('#input-album-title').val(album.title);
     $('#input-album-cover').val(album.cover_image_url || '');
@@ -768,6 +832,16 @@ async function deletePage(id) {
     if (res.isConfirmed) {
         Swal.fire({ title: 'Eliminando página...', allowOutsideClick: false, didOpen: () => { Swal.showLoading(); } });
         try {
+            const { data: slots } = await _supabase
+                .from('binder_card_slots')
+                .select('id, image_url, extra_images')
+                .eq('page_id', id);
+            for (const slot of (slots || [])) {
+                await MediaUpload.deleteImages(
+                    [slot.image_url, slot.extra_images],
+                    { table: 'binder_card_slots', id: slot.id }
+                );
+            }
             const { error } = await _supabase.from('binder_pages').delete().eq('id', id);
             if (error) throw error;
             localAlbumSlots = localAlbumSlots.filter(s => s.page_id !== id);
@@ -784,6 +858,9 @@ async function loadSlotData(pageId, slotIndex) {
     $('#slot-image-url, #slot-name, #slot-rarity, #slot-expansion, #slot-condition, #slot-price, #slot-cost-price, #slot-quantity, #slot-language, #slot-edition, #slot-description').val('');
     $('#slot-quantity').val(1);
     currentSlotExtraImages = [];
+    currentSlotId = data && data.id ? data.id : null;
+    originalSlotImage = data ? (data.image_url || '') : '';
+    originalSlotExtraImages = [];
 
     if (data && data.image_url) {
         $('#slot-image-url').val(data.image_url || '').trigger('change');
@@ -800,6 +877,7 @@ async function loadSlotData(pageId, slotIndex) {
         if (data.extra_images && Array.isArray(data.extra_images)) {
             currentSlotExtraImages = [...data.extra_images];
         }
+        originalSlotExtraImages = currentSlotExtraImages.slice();
         $('#btn-delete-slot').show();
     } else {
         $('#slot-image-url').trigger('change');

@@ -537,7 +537,7 @@ $(document).ready(async function() {
         window.maskTargetInput = '#owner-card-mask';
 
         // Set card as background
-        $('#mask-canvas-wrapper').css('background-image', `url(${cardImgUrl})`);
+        $('#mask-canvas-wrapper').css('background-image', `url(${window.optImg ? window.optImg(cardImgUrl, 800) : cardImgUrl})`);
 
         window.initMaskCanvas();
 
