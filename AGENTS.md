@@ -630,6 +630,18 @@ Regla: el fondo se descarga SOLO al tamaño que se ve, en escalones fijos, para 
 - Para pasar a Live (cuando el usuario lo decida): activar la cuenta, `STRIPE_SECRET_KEY` de Live, `STRIPE_WEBHOOK_SECRET` del endpoint Live, redesplegar las 3 functions y `stripe-webhook --no-verify-jwt`. **Ahora mismo no se cambió código ni configuración de Stripe**: el modo prueba queda intacto.
 - Versiones: `STATIC_CACHE` v290, `OFFLINE_SHELL_VERSION` v40.
 
+### Corte test → live (checklist completo en `INSTRUCCIONES_STRIPE.txt` §7)
+Cambiar solo el secret **no basta**. Lo que rompe:
+- **`usuarios.stripe_customer_id` de test**: `create-checkout-session` lo reutiliza; un `cus_` de test no existe en live → Stripe responde `No such customer` y ese usuario no puede pagar. `docs/T_reset_stripe_test_data.sql` los limpia (`stripe_customer_id`, `stripe_subscription_id`, `subscription_status`, `subscription_end`). Es de un solo uso: crea `public.stripe_live_cutover` y si ya existe no vuelve a tocar nada (protege suscripciones reales de un re-run).
+- **Webhook**: el `whsec_` de test no valida eventos live. Hay que crear el endpoint en modo Live (misma URL) y poner ese secret.
+- **`stripe_price_id` en BD**: solo se usa si `price_mxn` está en 0; si guarda un `price_` de test falla con `No such price`.
+- **Suscripciones de prueba**: `subscription_status='active'` seguiría desbloqueando Premium hasta limpiarlo.
+
+Protecciones añadidas en el código (para que el corte no dependa de acordarse):
+- `create-checkout-session`: `stripeGet()` valida que el `cus_` guardado exista en el modo actual; si da 404/`resource_missing` crea uno nuevo y lo persiste. Un error real (red, 401) sí aborta, para no duplicar clientes. `usableStripePriceId()` hace lo mismo con `price_` (y descarta los `active:false`), cayendo a `price_data` con el precio de la BD.
+- `stripe-webhook`: descarta con 200 los eventos cuyo `livemode` no coincide con `STRIPE_SECRET_KEY` (una compra de prueba no puede entregar artículos en live).
+- Solo hay un `STRIPE_SECRET_KEY` por proyecto: al pasar a live se deja de poder pagar con tarjetas de prueba en producción.
+
 ## Accesorios de deck — selección de contadores/dados/monedas
 Síntoma: en `constrcutorDecks.html` (y en el panel) elegir un contador no hacía nada y quedaba en "Ninguno".
 - **Causa:** había **dos** handlers sobre `.accessory-item`: uno directo en `renderAccessoriesGrid()` y otro delegado global `$(document).on('click', '.accessory-item', ...)`. El directo seleccionaba y el delegado volvía a ejecutar la misma lógica; en `counters` (array) el segundo click deshacía la selección → se quedaba vacío. En `coin`/`dice` el segundo click re-asignaba el mismo valor y por eso "sí funcionaba".

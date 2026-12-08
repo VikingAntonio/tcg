@@ -210,6 +210,33 @@ function assertStripeMinimum(amountMxn: number, label: string) {
   return null;
 }
 
+async function stripeGet(stripeSecretKey: string, path: string): Promise<{ ok: boolean; status: number; data: any }> {
+  try {
+    const res = await fetch(`https://api.stripe.com/v1/${path}`, {
+      headers: { "Authorization": `Bearer ${stripeSecretKey}` },
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  } catch (err: any) {
+    return { ok: false, status: 0, data: { error: { message: err?.message } } };
+  }
+}
+
+// Los IDs guardados en la BD (cus_, price_) pertenecen al modo en que se
+// crearon. Al pasar de test a live Stripe responde resource_missing y rechaza
+// el checkout completo, así que se comprueban antes de mandarlos.
+function isStripeResourceMissing(res: { status: number; data: any }) {
+  return res.status === 404 || res.data?.error?.code === "resource_missing";
+}
+
+async function usableStripePriceId(stripeSecretKey: string, raw: unknown): Promise<string | null> {
+  const priceId = String(raw || "").trim();
+  if (!priceId.startsWith("price_")) return null;
+  const res = await stripeGet(stripeSecretKey, `prices/${encodeURIComponent(priceId)}`);
+  if (!res.ok || res.data?.active === false) return null;
+  return priceId;
+}
+
 // Evita que el navegador mande a Stripe a un dominio ajeno tras el pago.
 function sanitizeReturnUrl(raw: unknown, originHeader: string | null): string {
   const fallback = "https://vikingtcg.xyz/widgets.html";
@@ -291,6 +318,17 @@ serve(async (req) => {
     let customerId = userProfile?.stripe_customer_id;
     const userEmail = authUserEmail || userProfile?.email;
 
+    if (customerId) {
+      const existing = await stripeGet(stripeSecretKey, `customers/${encodeURIComponent(customerId)}`);
+      if (!existing.ok && !isStripeResourceMissing(existing)) {
+        throw new Error(existing.data?.error?.message || "No se pudo consultar el cliente de Stripe.");
+      }
+      if (!existing.ok) {
+        console.warn(`stripe_customer_id ${customerId} no existe en este modo; se crea uno nuevo.`);
+        customerId = null;
+      }
+    }
+
     if (!customerId) {
       const customerParams = new URLSearchParams();
       if (userEmail) customerParams.append("email", userEmail);
@@ -358,8 +396,12 @@ serve(async (req) => {
       const promoInfo = await resolvePromoPrice(supabase, spirit.id.toString(), baseSpiritPrice);
       const effectiveSpiritPrice = promoInfo.price;
 
-      if (dbSpiritPrice <= 0 && !promoInfo.isLimited && spirit.stripe_price_id && spirit.stripe_price_id.trim().startsWith("price_")) {
-        params.append("line_items[0][price]", spirit.stripe_price_id.trim());
+      const usableSpiritPriceId = (dbSpiritPrice <= 0 && !promoInfo.isLimited)
+        ? await usableStripePriceId(stripeSecretKey, spirit.stripe_price_id)
+        : null;
+
+      if (usableSpiritPriceId) {
+        params.append("line_items[0][price]", usableSpiritPriceId);
         params.append("line_items[0][quantity]", "1");
       } else {
         const minErr = assertStripeMinimum(effectiveSpiritPrice, spirit.name || "Asistente 3D");
@@ -399,8 +441,12 @@ serve(async (req) => {
       const promoInfo = await resolvePromoPrice(supabase, sticker.id.toString(), baseStickerPrice);
       const effectiveStickerPrice = promoInfo.price;
 
-      if (dbStickerPrice <= 0 && !promoInfo.isLimited && sticker.stripe_price_id && sticker.stripe_price_id.trim().startsWith("price_")) {
-        params.append("line_items[0][price]", sticker.stripe_price_id.trim());
+      const usableStickerPriceId = (dbStickerPrice <= 0 && !promoInfo.isLimited)
+        ? await usableStripePriceId(stripeSecretKey, sticker.stripe_price_id)
+        : null;
+
+      if (usableStickerPriceId) {
+        params.append("line_items[0][price]", usableStickerPriceId);
         params.append("line_items[0][quantity]", "1");
       } else {
         const minErr = assertStripeMinimum(effectiveStickerPrice, sticker.name || "Sticker");
@@ -481,8 +527,12 @@ serve(async (req) => {
       const promoInfo = await resolvePromoPrice(supabase, accessory.id.toString(), baseAccPrice);
       const effectiveAccPrice = promoInfo.price;
 
-      if (dbAccPrice <= 0 && !promoInfo.isLimited && accessory.stripe_price_id && accessory.stripe_price_id.trim().startsWith("price_")) {
-        params.append("line_items[0][price]", accessory.stripe_price_id.trim());
+      const usableAccPriceId = (dbAccPrice <= 0 && !promoInfo.isLimited)
+        ? await usableStripePriceId(stripeSecretKey, accessory.stripe_price_id)
+        : null;
+
+      if (usableAccPriceId) {
+        params.append("line_items[0][price]", usableAccPriceId);
         params.append("line_items[0][quantity]", "1");
       } else {
         const minErr = assertStripeMinimum(effectiveAccPrice, accessory.name || "Accesorio");
@@ -619,8 +669,12 @@ serve(async (req) => {
       const promoInfo = await resolvePromoPrice(supabase, "plan_premium", subscriptionPriceMxn);
       const effectivePlanPrice = promoInfo.price;
 
-      if (!hasDbPrice && !promoInfo.isLimited && envPriceId && envPriceId.startsWith("price_")) {
-        params.append("line_items[0][price]", envPriceId);
+      const usableEnvPriceId = (!hasDbPrice && !promoInfo.isLimited)
+        ? await usableStripePriceId(stripeSecretKey, envPriceId)
+        : null;
+
+      if (usableEnvPriceId) {
+        params.append("line_items[0][price]", usableEnvPriceId);
         params.append("line_items[0][quantity]", "1");
       } else {
         const planMinErr = assertStripeMinimum(effectivePlanPrice, "Plan Premium");
