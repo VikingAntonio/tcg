@@ -5616,7 +5616,10 @@ function renderPublicInvListMode($container) {
 function openPublicInvestmentCardModal(card) {
     if (!card) return;
     window.currentPublicInvCard = card;
-    $('#public-inv-modal-img').attr('src', card.image_url || 'https://vikingtcg.xyz/favi.png');
+    const mainImage = card.image_url
+        ? (window.optImg ? window.optImg(card.image_url, 800) : card.image_url)
+        : 'https://vikingtcg.xyz/favi.png';
+    $('#public-inv-modal-img').attr('src', mainImage);
     $('#public-inv-modal-title').text(card.card_name || 'Carta');
     $('#public-inv-modal-set').text(`${card.set_name || ''} ${card.set_number ? '#' + card.set_number : ''}`.trim() || 'Colección');
     $('#public-inv-modal-price').text(publicInvPriceLabel(card));
@@ -5655,9 +5658,10 @@ function openPublicInvestmentCardModal(card) {
     if (extraImages.length > 0) {
         const allThumbs = [card.image_url, ...extraImages].filter(Boolean);
         allThumbs.forEach((imgUrl, idx) => {
-            const $thumb = $(`<button type="button" class="pub-inv-thumb${idx === 0 ? ' active' : ''}"><img src="${imgUrl}" alt="Vista ${idx + 1}"></button>`);
+            const thumbSrc = (window.optImg ? window.optImg(imgUrl, 200) : imgUrl);
+            const $thumb = $(`<button type="button" class="pub-inv-thumb${idx === 0 ? ' active' : ''}"><img src="${thumbSrc}" alt="Vista ${idx + 1}" loading="lazy" decoding="async"></button>`);
             $thumb.on('click', function() {
-                $('#public-inv-modal-img').attr('src', imgUrl);
+                $('#public-inv-modal-img').attr('src', (window.optImg ? window.optImg(imgUrl, 800) : imgUrl));
                 $extraContainer.find('.pub-inv-thumb').removeClass('active');
                 $(this).addClass('active');
             });
