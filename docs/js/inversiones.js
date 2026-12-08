@@ -1303,6 +1303,51 @@ function getTrendIcon(current, previous, showPercentage = false) {
     return html;
 }
 
+// Cambia la visibilidad de una carta en el link público desde el propio binder.
+// Actualiza la UI de inmediato y solo revierte si la base de datos rechaza el cambio.
+async function toggleInvestmentCardPublic(card, $btn, $scope) {
+    if (!card) return;
+    const makePublic = card.is_public === false;
+    card.is_public = makePublic;
+    invApplyPublicToggleState($btn, makePublic, $scope);
+    if ($btn && $btn.length) $btn.prop('disabled', true);
+
+    let error = null;
+    try {
+        ({ error } = await _supabase
+            .from('investment_cards')
+            .update({ is_public: makePublic })
+            .eq('id', card.id));
+    } catch (e) {
+        error = e;
+    } finally {
+        if ($btn && $btn.length) $btn.prop('disabled', false);
+    }
+
+    if (error) {
+        card.is_public = !makePublic;
+        invApplyPublicToggleState($btn, !makePublic, $scope);
+        Swal.fire({
+            title: 'ERROR',
+            text: 'No se pudo cambiar la visibilidad: ' + (error.message || error),
+            icon: 'error',
+            customClass: { popup: 'inv-swal-popup' }
+        });
+    }
+}
+
+function invApplyPublicToggleState($btn, isPublic, $scope) {
+    if ($btn && $btn.length) {
+        $btn.toggleClass('is-private', !isPublic)
+            .attr('title', isPublic ? 'Visible en el link público' : 'Oculto en el link público')
+            .attr('aria-label', isPublic ? 'Ocultar en el link público' : 'Mostrar en el link público')
+            .html(`<i class="fas ${isPublic ? 'fa-eye' : 'fa-lock'}"></i>`);
+    }
+    if ($scope && $scope.length) {
+        $scope.find('.inv-private-label').toggle(!isPublic);
+    }
+}
+
 function renderAlbumMode($container) {
     $container.addClass('investment-album-layout').removeClass('investment-list-layout investment-slide-layout');
     const { width, height } = window.getAlbumSize($container);
@@ -1344,13 +1389,13 @@ function renderAlbumMode($container) {
                 const trend = getTrendIcon(card.current_price, card.previous_price);
                 const isPrivate = card.is_public === false;
                 const isUnavailable = card.is_available === false;
-                const privateBadge = isPrivate ? `<div class="inv-card-private-badge" style="position: absolute; top: 5px; right: 5px; background: rgba(255, 71, 87, 0.9); color: #fff; padding: 2px 6px; border-radius: 3px; font-size: 9px; font-weight: 800; z-index: 115;" title="Privado (Oculto en link público)"><i class="fas fa-lock"></i></div>` : '';
+                const publicToggle = `<button type="button" class="inv-public-toggle${isPrivate ? ' is-private' : ''}" title="${isPrivate ? 'Oculto en el link público' : 'Visible en el link público'}" aria-label="${isPrivate ? 'Mostrar en el link público' : 'Ocultar en el link público'}"><i class="fas ${isPrivate ? 'fa-lock' : 'fa-eye'}"></i></button>`;
                 const stampOverlay = isUnavailable ? `<div class="inv-stamp-unavailable">VENDIDO</div>` : '';
 
                 $slot.append(`
                     <img src="${optImg(card.image_url, 400)}" class="tcg-card" style="border-radius: 4px; border: 1px solid #000; width: 100%; height: 100%; object-fit: contain; position: relative; z-index: 1;">
                     ${stampOverlay}
-                    ${privateBadge}
+                    ${publicToggle}
                     <div class="inv-card-info-badge" style="z-index: 110;">$${parseFloat(card.current_price || 0).toFixed(2)} ${trend}</div>
                     <div class="zoom-btn" style="z-index: 110;"><i class="fas fa-search"></i></div>
                 `);
@@ -1361,6 +1406,21 @@ function renderAlbumMode($container) {
                     e.stopImmediatePropagation();
                     openInvestmentCardModal(card);
                 }).on('mousedown touchstart', (e) => {
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                });
+
+                $slot.find('.inv-public-toggle').on('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                    toggleInvestmentCardPublic(card, $(e.currentTarget), $slot);
+                }).on('mousedown', (e) => {
+                    // Evita que el slot arrastrable robe el clic del botón.
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.stopImmediatePropagation();
+                }).on('touchstart pointerdown', (e) => {
                     e.stopPropagation();
                     e.stopImmediatePropagation();
                 });
@@ -1639,7 +1699,8 @@ function renderListMode($container) {
         const trend = getTrendIcon(card.current_price, card.previous_price);
         const isPrivate = card.is_public === false;
         const isUnavailable = card.is_available === false;
-        const privateBadge = isPrivate ? `<span style="background: rgba(255, 71, 87, 0.1); color: #ff4757; border: 1px solid #ff4757; padding: 2px 6px; border-radius: 3px; font-size: 0.65rem; font-weight: 800; margin-left: 8px;"><i class="fas fa-lock"></i> PRIVADO</span>` : '';
+        const privateBadge = `<span class="inv-private-label" style="background: rgba(255, 71, 87, 0.1); color: #ff4757; border: 1px solid #ff4757; padding: 2px 6px; border-radius: 3px; font-size: 0.65rem; font-weight: 800; margin-left: 8px; display: ${isPrivate ? 'inline-block' : 'none'};"><i class="fas fa-lock"></i> PRIVADO</span>`;
+        const publicBtn = `<button class="btn-inv-outline inv-public-toggle-list${isPrivate ? ' is-private' : ''}" data-id="${card.id}" title="${isPrivate ? 'Oculto en el link público' : 'Visible en el link público'}" aria-label="${isPrivate ? 'Mostrar en el link público' : 'Ocultar en el link público'}" style="padding: 8px 12px;"><i class="fas ${isPrivate ? 'fa-lock' : 'fa-eye'}"></i></button>`;
         const unavailableBadge = isUnavailable ? `<span style="background: rgba(0, 0, 0, 0.85); color: #ff3344; border: 1px solid #ff3344; padding: 2px 6px; border-radius: 3px; font-size: 0.65rem; font-weight: 800; margin-left: 8px;"><i class="fas fa-ban"></i> VENDIDO</span>` : '';
         const soldBadge = m.isSold ? `<span class="inv-sold-badge"><i class="fas fa-check-circle"></i> VENDIDA</span>` : '';
         const stampOverlay = isUnavailable ? `<div class="inv-stamp-unavailable" style="font-size: 0.65rem; padding: 2px 6px;">VENDIDO</div>` : '';
@@ -1681,6 +1742,7 @@ function renderListMode($container) {
                     </div>
                 </div>
                 <div class="inv-list-actions" style="display: flex; gap: 8px; flex-direction: column;">
+                    ${publicBtn}
                     <button class="btn-inv-outline btn-edit-inv-card" data-id="${card.id}" style="padding: 8px 12px;"><i class="fas fa-pen"></i></button>
                     <button class="btn-inv-danger btn-delete-inv-card" data-id="${card.id}" style="padding: 8px 12px;"><i class="fas fa-trash"></i></button>
                 </div>
@@ -1696,6 +1758,19 @@ function renderListMode($container) {
             e.preventDefault();
             e.stopPropagation();
             openInvestmentCardModal(card);
+        });
+        $item.find('.inv-public-toggle-list').on('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            toggleInvestmentCardPublic(card, $(e.currentTarget), $item);
+        }).on('mousedown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+        }).on('touchstart pointerdown', (e) => {
+            e.stopPropagation();
+            e.stopImmediatePropagation();
         });
         $item.find('.btn-edit-inv-card').click((e) => { e.stopPropagation(); openInvestmentCardModal(card); });
         $item.find('.btn-delete-inv-card').click((e) => { e.stopPropagation(); deleteInvestmentCard(card.id); });

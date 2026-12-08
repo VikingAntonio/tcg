@@ -5314,11 +5314,21 @@ async function openPublicInvestmentCategory(cat) {
     $('#public-investment-categories').hide();
     $('#public-investment-cards').show().html('<div class="loading">Cargando cartas...</div>');
 
-    const { data: cards, error } = await _supabase
+    // Solo se piden las cartas públicas: las privadas no se descargan ni se
+    // envían al navegador, así el link público no gasta ancho de banda de más
+    // y las cartas se reacomodan sin huecos. El filtro del cliente se mantiene
+    // como respaldo y `is.null` cubre filas antiguas sin el campo.
+    const baseCardsQuery = () => _supabase
         .from('investment_cards')
         .select('*')
         .eq('category_id', cat.id)
         .order('position', { ascending: true });
+
+    let { data: cards, error } = await baseCardsQuery().or('is_public.eq.true,is_public.is.null');
+    if (error && /is_public/i.test(error.message || '')) {
+        // Proyecto sin la migración D: se filtra en el cliente más abajo.
+        ({ data: cards, error } = await baseCardsQuery());
+    }
 
     if (error) {
         $('#public-investment-cards').html('<div class="error">Error al cargar cartas.</div>');
