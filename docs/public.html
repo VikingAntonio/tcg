@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="css/duelTerminal.css">
     <link rel="stylesheet" href="css/cosmoPaldea.css">
     <link rel="stylesheet" href="css/barajaryg.css">
-    <link rel="stylesheet" href="css/public-inversiones.css?v=238">
+    <link rel="stylesheet" href="css/public-inversiones.css?v=239">
     <link rel="stylesheet" href="css/public-binders.css?v=238">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@9/swiper-bundle.min.css"/>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -698,6 +698,9 @@
                     <div id="public-inv-modal-img-container" class="pub-inv-modal-img-wrap">
                         <img id="public-inv-modal-img" src="" alt="Carta">
                         <div id="public-inv-modal-stamp" class="pub-inv-modal-stamp" style="display: none;"></div>
+                        <button type="button" id="public-inv-modal-zoom-btn" class="pub-inv-modal-zoom-btn" aria-label="Ampliar imagen">
+                            <i class="fas fa-search-plus"></i>
+                        </button>
                     </div>
                     <div id="public-inv-modal-extra-images" class="pub-inv-modal-thumbs"></div>
                 </div>
@@ -737,6 +740,18 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    <!-- Zoom de la galería pública de inversiones -->
+    <div id="public-inv-zoom" class="pub-inv-zoom" aria-hidden="true">
+        <button type="button" id="public-inv-zoom-close" class="pub-inv-zoom-close" aria-label="Cerrar">&times;</button>
+        <button type="button" id="public-inv-zoom-prev" class="pub-inv-zoom-nav is-prev" aria-label="Imagen anterior"><i class="fas fa-chevron-left"></i></button>
+        <div id="public-inv-zoom-stage" class="pub-inv-zoom-stage">
+            <img id="public-inv-zoom-img" src="" alt="Vista ampliada" draggable="false">
+        </div>
+        <button type="button" id="public-inv-zoom-next" class="pub-inv-zoom-nav is-next" aria-label="Imagen siguiente"><i class="fas fa-chevron-right"></i></button>
+        <div id="public-inv-zoom-thumbs" class="pub-inv-zoom-thumbs"></div>
+        <div class="pub-inv-zoom-hint">Pellizca o usa la rueda para acercar · doble toque para ampliar</div>
     </div>
 
     <!-- Deck List Modal -->
