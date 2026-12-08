@@ -217,11 +217,19 @@ $(document).ready(async function() {
                 }
 
                 if (!uploadedUrl) {
-                    const fileExt = selectedLogoFile.name.split('.').pop();
+                    let logoFile = selectedLogoFile;
+                    if (window.MediaUpload?.optimizeImageFile) {
+                        try {
+                            logoFile = await window.MediaUpload.optimizeImageFile(selectedLogoFile, { maxDimension: 600 });
+                        } catch (e) {
+                            console.warn('No se pudo optimizar el logo:', e);
+                        }
+                    }
+                    const fileExt = logoFile.name.split('.').pop();
                     const fileName = `${currentUser.id}_${Date.now()}.${fileExt}`;
                     const { data, error: uploadError } = await _supabase.storage
                         .from('logos')
-                        .upload(fileName, selectedLogoFile, { upsert: true, cacheControl: 'public, max-age=31536000, immutable' });
+                        .upload(fileName, logoFile, { upsert: true, cacheControl: 'public, max-age=31536000, immutable' });
 
                     if (uploadError) throw uploadError;
                     uploadedUrl = _supabase.storage.from('logos').getPublicUrl(fileName).data.publicUrl;
