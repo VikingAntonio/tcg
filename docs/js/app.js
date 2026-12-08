@@ -5613,11 +5613,349 @@ function renderPublicInvListMode($container) {
     $container.append($list);
 }
 
+const publicInvZoomState = {
+    images: [],
+    index: 0,
+    scale: 1,
+    baseW: 0,
+    baseH: 0,
+    naturalW: 0,
+    naturalH: 0,
+    x: 0,
+    y: 0,
+    pointers: new Map(),
+    drag: null,
+    pinch: null,
+    tap: null,
+    lastTap: 0,
+    lastTapX: 0,
+    lastTapY: 0
+};
+
+function publicInvGalleryImages(card) {
+    if (!card) return [];
+    const extras = (Array.isArray(card.extra_images) ? card.extra_images : [])
+        .filter(u => u && typeof u === 'string' && u.trim());
+    return [card.image_url, ...extras].filter(u => u && typeof u === 'string' && u.trim());
+}
+
+function selectPublicInvImage(index) {
+    const images = publicInvZoomState.images || [];
+    if (!images.length) return;
+    index = Math.max(0, Math.min(images.length - 1, index));
+    publicInvZoomState.index = index;
+    const url = images[index];
+    $('#public-inv-modal-img').attr('src', window.optImg ? window.optImg(url, 800) : url);
+    $('#public-inv-modal-extra-images .pub-inv-thumb')
+        .removeClass('active')
+        .eq(index)
+        .addClass('active');
+}
+
+function openPublicInvZoom(index) {
+    const images = publicInvZoomState.images || [];
+    if (!images.length) return;
+    publicInvZoomState.index = Math.max(0, Math.min(images.length - 1, index || 0));
+    $('#public-inv-zoom').addClass('active').attr('aria-hidden', 'false');
+    renderPublicInvZoomThumbs();
+    loadPublicInvZoomImage();
+}
+
+function closePublicInvZoom() {
+    $('#public-inv-zoom').removeClass('active').attr('aria-hidden', 'true');
+    publicInvZoomState.pointers.clear();
+    publicInvZoomState.drag = null;
+    publicInvZoomState.pinch = null;
+    publicInvZoomState.tap = null;
+}
+
+function navigatePublicInvZoom(direction) {
+    const total = (publicInvZoomState.images || []).length;
+    if (total <= 1) return;
+    publicInvZoomState.index = (publicInvZoomState.index + direction + total) % total;
+    loadPublicInvZoomImage();
+}
+
+function renderPublicInvZoomThumbs() {
+    const $thumbs = $('#public-inv-zoom-thumbs');
+    $thumbs.empty();
+    const images = publicInvZoomState.images || [];
+    if (images.length <= 1) {
+        $thumbs.hide();
+        return;
+    }
+    images.forEach((url, index) => {
+        const src = window.optImg ? window.optImg(url, 120) : url;
+        const $thumb = $(`<button type="button" class="pub-inv-zoom-thumb" aria-label="Ver imagen ${index + 1}"><img src="${src}" alt="" loading="lazy" decoding="async"></button>`);
+        $thumb.on('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            publicInvZoomState.index = index;
+            loadPublicInvZoomImage();
+        });
+        $thumbs.append($thumb);
+    });
+    $thumbs.show();
+    updatePublicInvZoomThumbs();
+}
+
+function updatePublicInvZoomThumbs() {
+    $('#public-inv-zoom-thumbs .pub-inv-zoom-thumb')
+        .removeClass('active')
+        .eq(publicInvZoomState.index)
+        .addClass('active');
+}
+
+function updatePublicInvZoomNav() {
+    const many = (publicInvZoomState.images || []).length > 1;
+    $('#public-inv-zoom-prev, #public-inv-zoom-next').toggle(many);
+}
+
+function loadPublicInvZoomImage() {
+    const url = publicInvZoomState.images[publicInvZoomState.index];
+    if (!url) return;
+    const img = document.getElementById('public-inv-zoom-img');
+    publicInvZoomState.naturalW = 0;
+    publicInvZoomState.naturalH = 0;
+    img.style.opacity = '0';
+    let handled = false;
+    img.onload = function() {
+        if (handled) return;
+        handled = true;
+        publicInvZoomState.naturalW = this.naturalWidth || 1;
+        publicInvZoomState.naturalH = this.naturalHeight || 1;
+        fitPublicInvZoomImage();
+        this.style.opacity = '1';
+    };
+    img.src = window.optImg ? window.optImg(url, 1600) : url;
+    if (img.complete && img.naturalWidth) {
+        img.onload();
+    }
+    updatePublicInvZoomThumbs();
+    updatePublicInvZoomNav();
+}
+
+function fitPublicInvZoomImage() {
+    const stage = document.getElementById('public-inv-zoom-stage');
+    const img = document.getElementById('public-inv-zoom-img');
+    if (!stage || !img) return;
+    const rect = stage.getBoundingClientRect();
+    const nw = publicInvZoomState.naturalW;
+    const nh = publicInvZoomState.naturalH;
+    if (!nw || !nh || !rect.width || !rect.height) return;
+    const fit = Math.min(rect.width / nw, rect.height / nh);
+    publicInvZoomState.baseW = nw * fit;
+    publicInvZoomState.baseH = nh * fit;
+    publicInvZoomState.scale = 1;
+    publicInvZoomState.x = (rect.width - publicInvZoomState.baseW) / 2;
+    publicInvZoomState.y = (rect.height - publicInvZoomState.baseH) / 2;
+    img.style.width = publicInvZoomState.baseW + 'px';
+    img.style.height = publicInvZoomState.baseH + 'px';
+    applyPublicInvZoomTransform();
+}
+
+function applyPublicInvZoomTransform() {
+    const img = document.getElementById('public-inv-zoom-img');
+    if (!img) return;
+    img.style.transform = `translate(${publicInvZoomState.x}px, ${publicInvZoomState.y}px) scale(${publicInvZoomState.scale})`;
+}
+
+function clampPublicInvZoomPan() {
+    const stage = document.getElementById('public-inv-zoom-stage');
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    const width = publicInvZoomState.baseW * publicInvZoomState.scale;
+    const height = publicInvZoomState.baseH * publicInvZoomState.scale;
+    if (width <= rect.width) publicInvZoomState.x = (rect.width - width) / 2;
+    else publicInvZoomState.x = Math.min(0, Math.max(rect.width - width, publicInvZoomState.x));
+    if (height <= rect.height) publicInvZoomState.y = (rect.height - height) / 2;
+    else publicInvZoomState.y = Math.min(0, Math.max(rect.height - height, publicInvZoomState.y));
+}
+
+function zoomPublicInvAt(newScale, px, py) {
+    const state = publicInvZoomState;
+    newScale = Math.max(1, Math.min(6, newScale));
+    if (!state.baseW || newScale === state.scale) return;
+    const imageX = (px - state.x) / state.scale;
+    const imageY = (py - state.y) / state.scale;
+    state.scale = newScale;
+    state.x = px - imageX * newScale;
+    state.y = py - imageY * newScale;
+    clampPublicInvZoomPan();
+    applyPublicInvZoomTransform();
+}
+
+function panPublicInvBy(dx, dy) {
+    const state = publicInvZoomState;
+    if (state.scale <= 1) return;
+    state.x += dx;
+    state.y += dy;
+    clampPublicInvZoomPan();
+    applyPublicInvZoomTransform();
+}
+
+function togglePublicInvZoomAt(clientX, clientY) {
+    const stage = document.getElementById('public-inv-zoom-stage');
+    if (!stage) return;
+    if (publicInvZoomState.scale > 1.05) {
+        fitPublicInvZoomImage();
+        return;
+    }
+    const rect = stage.getBoundingClientRect();
+    zoomPublicInvAt(2.5, clientX - rect.left, clientY - rect.top);
+}
+
+document.addEventListener('pointerdown', function(e) {
+    const stage = e.target.closest ? e.target.closest('#public-inv-zoom-stage') : null;
+    if (!stage) return;
+    e.preventDefault();
+    const state = publicInvZoomState;
+    state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (state.pointers.size === 1) {
+        state.drag = { x: e.clientX, y: e.clientY };
+        state.tap = { time: Date.now(), x: e.clientX, y: e.clientY, moved: false };
+        if (state.scale > 1) stage.classList.add('is-dragging');
+    } else if (state.pointers.size === 2) {
+        const points = Array.from(state.pointers.values());
+        state.drag = null;
+        state.pinch = {
+            distance: Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y),
+            scale: state.scale
+        };
+        stage.classList.add('is-dragging');
+    }
+}, { passive: false });
+
+document.addEventListener('pointermove', function(e) {
+    const state = publicInvZoomState;
+    if (!state.pointers.has(e.pointerId)) return;
+    e.preventDefault();
+    state.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (state.tap) {
+        const dx = e.clientX - state.tap.x;
+        const dy = e.clientY - state.tap.y;
+        if (Math.hypot(dx, dy) > 10) state.tap.moved = true;
+    }
+    if (state.pointers.size === 2 && state.pinch) {
+        const points = Array.from(state.pointers.values());
+        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+        if (state.pinch.distance > 0) {
+            const stage = document.getElementById('public-inv-zoom-stage');
+            const rect = stage.getBoundingClientRect();
+            const midX = (points[0].x + points[1].x) / 2 - rect.left;
+            const midY = (points[0].y + points[1].y) / 2 - rect.top;
+            zoomPublicInvAt(state.pinch.scale * (distance / state.pinch.distance), midX, midY);
+        }
+    } else if (state.pointers.size === 1 && state.drag) {
+        panPublicInvBy(e.clientX - state.drag.x, e.clientY - state.drag.y);
+        state.drag.x = e.clientX;
+        state.drag.y = e.clientY;
+    }
+}, { passive: false });
+
+document.addEventListener('pointerup', function(e) {
+    const state = publicInvZoomState;
+    if (!state.pointers.has(e.pointerId)) return;
+    state.pointers.delete(e.pointerId);
+    if (state.pointers.size === 0) {
+        const stage = document.getElementById('public-inv-zoom-stage');
+        if (stage) stage.classList.remove('is-dragging');
+        if (state.tap && !state.tap.moved && Date.now() - state.tap.time < 260) {
+            const now = Date.now();
+            const isDouble = now - state.lastTap < 320 &&
+                Math.hypot(e.clientX - state.lastTapX, e.clientY - state.lastTapY) < 30;
+            if (isDouble) {
+                togglePublicInvZoomAt(e.clientX, e.clientY);
+                state.lastTap = 0;
+            } else {
+                state.lastTap = now;
+                state.lastTapX = e.clientX;
+                state.lastTapY = e.clientY;
+            }
+        }
+        state.drag = null;
+        state.pinch = null;
+        state.tap = null;
+    } else if (state.pointers.size === 1) {
+        const point = Array.from(state.pointers.values())[0];
+        state.drag = { x: point.x, y: point.y };
+        state.pinch = null;
+        state.tap = null;
+    }
+});
+
+document.addEventListener('pointercancel', function(e) {
+    const state = publicInvZoomState;
+    state.pointers.delete(e.pointerId);
+    if (state.pointers.size === 0) {
+        const stage = document.getElementById('public-inv-zoom-stage');
+        if (stage) stage.classList.remove('is-dragging');
+        state.drag = null;
+        state.pinch = null;
+        state.tap = null;
+    }
+});
+
+document.addEventListener('wheel', function(e) {
+    const stage = e.target.closest ? e.target.closest('#public-inv-zoom-stage') : null;
+    if (!stage) return;
+    e.preventDefault();
+    const rect = stage.getBoundingClientRect();
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    zoomPublicInvAt(publicInvZoomState.scale * factor, e.clientX - rect.left, e.clientY - rect.top);
+}, { passive: false });
+
+$(document).on('click.pubInvZoom', '#public-inv-zoom-close', function(e) {
+    e.preventDefault();
+    closePublicInvZoom();
+});
+
+$(document).on('click.pubInvZoom', '#public-inv-zoom', function(e) {
+    if (e.target === this) closePublicInvZoom();
+});
+
+$(document).on('click.pubInvZoom', '#public-inv-zoom-prev', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    navigatePublicInvZoom(-1);
+});
+
+$(document).on('click.pubInvZoom', '#public-inv-zoom-next', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    navigatePublicInvZoom(1);
+});
+
+document.addEventListener('keydown', function(e) {
+    if (!$('#public-inv-zoom').hasClass('active')) return;
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        closePublicInvZoom();
+    } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        navigatePublicInvZoom(-1);
+    } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        navigatePublicInvZoom(1);
+    }
+});
+
+window.addEventListener('resize', function() {
+    if (!$('#public-inv-zoom').hasClass('active')) return;
+    if (publicInvZoomState.scale <= 1.01) {
+        fitPublicInvZoomImage();
+    } else {
+        clampPublicInvZoomPan();
+        applyPublicInvZoomTransform();
+    }
+});
+
 function openPublicInvestmentCardModal(card) {
     if (!card) return;
     window.currentPublicInvCard = card;
-    const mainImage = card.image_url
-        ? (window.optImg ? window.optImg(card.image_url, 800) : card.image_url)
+    const galleryImages = publicInvGalleryImages(card);
+    const mainImage = galleryImages.length
+        ? (window.optImg ? window.optImg(galleryImages[0], 800) : galleryImages[0])
         : 'https://vikingtcg.xyz/favi.png';
     $('#public-inv-modal-img').attr('src', mainImage);
     $('#public-inv-modal-title').text(card.card_name || 'Carta');
@@ -5650,20 +5988,20 @@ function openPublicInvestmentCardModal(card) {
         .toggleClass('is-disabled', !isAvailable)
         .html(isAvailable ? '<i class="fas fa-cart-plus"></i> Agregar al carrito' : '<i class="fas fa-ban"></i> Agotado');
 
-    // Images gallery
+    // Images gallery: main image from the DB first; extras as thumbnails below.
+    publicInvZoomState.images = galleryImages;
+    publicInvZoomState.index = 0;
+
     const $extraContainer = $('#public-inv-modal-extra-images');
     $extraContainer.empty();
-    const extraImages = (Array.isArray(card.extra_images) ? card.extra_images : [])
-        .filter(u => u && typeof u === 'string' && u.trim());
-    if (extraImages.length > 0) {
-        const allThumbs = [card.image_url, ...extraImages].filter(Boolean);
-        allThumbs.forEach((imgUrl, idx) => {
-            const thumbSrc = (window.optImg ? window.optImg(imgUrl, 200) : imgUrl);
-            const $thumb = $(`<button type="button" class="pub-inv-thumb${idx === 0 ? ' active' : ''}"><img src="${thumbSrc}" alt="Vista ${idx + 1}" loading="lazy" decoding="async"></button>`);
-            $thumb.on('click', function() {
-                $('#public-inv-modal-img').attr('src', (window.optImg ? window.optImg(imgUrl, 800) : imgUrl));
-                $extraContainer.find('.pub-inv-thumb').removeClass('active');
-                $(this).addClass('active');
+    if (galleryImages.length > 1) {
+        galleryImages.forEach((imgUrl, idx) => {
+            const thumbSrc = (window.optImg ? window.optImg(imgUrl, 120) : imgUrl);
+            const $thumb = $(`<button type="button" class="pub-inv-thumb${idx === 0 ? ' active' : ''}" aria-label="Ver imagen ${idx + 1}"><img src="${thumbSrc}" alt="Vista ${idx + 1}" loading="lazy" decoding="async"></button>`);
+            $thumb.on('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                selectPublicInvImage(idx);
             });
             $extraContainer.append($thumb);
         });
@@ -5671,6 +6009,21 @@ function openPublicInvestmentCardModal(card) {
     } else {
         $extraContainer.hide();
     }
+
+    $('#public-inv-modal-img')
+        .off('click.pubInvZoom')
+        .on('click.pubInvZoom', function(e) {
+            e.preventDefault();
+            openPublicInvZoom(publicInvZoomState.index);
+        });
+    $('#public-inv-modal-zoom-btn')
+        .toggle(galleryImages.length > 0)
+        .off('click.pubInvZoom')
+        .on('click.pubInvZoom', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            openPublicInvZoom(publicInvZoomState.index);
+        });
 
     $('#public-inv-card-modal').addClass('active');
     $('body').addClass('modal-open');

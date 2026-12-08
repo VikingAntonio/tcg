@@ -719,3 +719,14 @@ Antes `MediaUpload.uploadImage(file)` enviaba el archivo original: una foto de c
 - Tamaños por tipo en `packages.html`: stickers 1200, playmats 1600, sleeves/deckbox 800, monedas/dados/calculadoras 600, contadores/tokens 400, portadas de pack 1000, notificaciones 1200. Fondos de slots 1600.
 - Medido con Playwright: foto JPEG 4000×3000 286 KB → 22 KB (7.7 %, 1600×1200); PNG 2000×2000 1.49 MB → 18.7 KB (1.3 %, WebP con alpha, transparencia verificada); foto ruidosa 3000×2000 879 KB → 237 KB de multipart (73 %); archivos pequeños/GIF se dejan intactos; `preferPng` mantiene PNG y alpha.
 - Versiones: `STATIC_CACHE` → `viking-static-v298`; `OFFLINE_SHELL_VERSION` → `v50`.
+
+## Vista PÚBLICA de inversiones — galería tipo e-commerce y zoom
+En `public.html?view=investments` el modal de detalle muestra la **imagen principal de la BD** (`investment_cards.image_url`) primero y, si hay `extra_images`, una fila de **miniaturas cuadradas debajo** de la principal. Sin extras no aparece ninguna fila.
+- El contenedor `.pub-inv-modal-img-wrap` tiene **tamaño fijo** (`aspect-ratio: 3/4`; 320 px escritorio, 280 px móvil) con `object-fit: contain`. Así el tamaño no cambia al añadir miniaturas ni al cambiar de imagen.
+- Miniaturas `.pub-inv-thumb` de 54×54 px (48×48 móvil), `object-fit: contain`, `flex-wrap` y estado `.active`. Incluyen la principal como primera miniatura (activa) y las adicionales después; al tocarlas cambia la imagen principal.
+- Botón de lupa `.pub-inv-modal-zoom-btn` sobre la principal (y la propia imagen es clicable) → abre `#public-inv-zoom`.
+- **Zoom** `#public-inv-zoom` (z-index 2 000 100, por encima de `.overlay`): escenario con `transform` propio, rueda del ratón, pinch con 2 punteros, arrastre para desplazar, doble toque/doble clic para 2.5× y volver, flechas ←/→, Escape, miniaturas y botones anterior/siguiente.
+- Imágenes optimizadas: principal `optImg(url, 800)`, miniaturas `optImg(url, 120)`, zoom `optImg(url, 1600)`. Nada de originales.
+- Solo cambia la vista pública; la app privada (`inversiones.html`) queda intacta.
+- Versiones: `public-inversiones.css?v=239`, `STATIC_CACHE` → `viking-static-v299`, `OFFLINE_SHELL_VERSION` → `v51`.
+- Verificado con Playwright (1200×900 y 390×844): principal primero, 3 miniaturas debajo con 2 extras, mismas dimensiones 320×427 / 280×373 con y sin extras, cambio de imagen, zoom 1→1.82 con rueda, arrastre, flecha cambia imagen, doble toque 2.5×, cierre deja el modal abierto, sin overflow.
