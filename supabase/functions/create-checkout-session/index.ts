@@ -452,6 +452,46 @@ serve(async (req) => {
       params.append("success_url", `${redirectOrigin}${returnQuery}payment=success&type=background&background_id=${background.id}&session_id={CHECKOUT_SESSION_ID}`);
       params.append("cancel_url", `${redirectOrigin}${returnQuery}payment=canceled&type=background`);
 
+    } else if (purchaseType === "chess_set") {
+      // ONE-TIME MICRO-PAYMENT FOR A CUSTOM CHESS PIECE SET
+      const chessSetId = reqBody.chess_set_id;
+      if (!chessSetId) {
+        return json({ error: "Falta proporcionar el ID del set (chess_set_id)." }, 400);
+      }
+
+      // Security: server-side price from the chess_piece_sets table.
+      const { data: chessSet, error: chessErr } = await supabase
+        .from("chess_piece_sets")
+        .select("id, name, price_mxn, sale_status")
+        .eq("id", chessSetId)
+        .maybeSingle();
+
+      if (chessErr || !chessSet) {
+        return json({ error: "El set de piezas seleccionado no fue encontrado." }, 404);
+      }
+
+      if (chessSet.sale_status !== "de_paga") {
+        return json({ error: "Este set ya está incluido en tu plan; no requiere compra." }, 400);
+      }
+
+      params.append("mode", "payment");
+      params.append("metadata[purchase_type]", "chess_set");
+      params.append("metadata[chess_set_id]", chessSet.id.toString());
+      params.append("metadata[chess_set_name]", chessSet.name || "Set de ajedrez");
+
+      const dbChessPrice = Number(chessSet.price_mxn) || 0;
+      const baseChessPrice = dbChessPrice > 0 ? dbChessPrice : 25;
+      const promoInfo = await resolvePromoPrice(supabase, chessSet.id.toString(), baseChessPrice);
+      const effectiveChessPrice = promoInfo.price;
+
+      const minErr = assertStripeMinimum(effectiveChessPrice, chessSet.name || "Set de ajedrez");
+      if (minErr) return json({ error: minErr }, 400);
+      appendSimpleLineItem(params, 0, `Set de ajedrez: ${chessSet.name}`, "Desbloqueo permanente de set de piezas para ajedrez en Viking TCG.", effectiveChessPrice);
+      params.append("line_items[0][quantity]", "1");
+
+      params.append("success_url", `${redirectOrigin}${returnQuery}payment=success&type=chess_set&chess_set_id=${chessSet.id}&session_id={CHECKOUT_SESSION_ID}`);
+      params.append("cancel_url", `${redirectOrigin}${returnQuery}payment=canceled&type=chess_set`);
+
     } else if (purchaseType === "accessory") {
       // ONE-TIME MICRO-PAYMENT FOR ACCESSORY (SLEEVES, DECKS, COINS, PLAYMAT)
       const accessoryId = reqBody.accessory_id;

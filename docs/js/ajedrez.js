@@ -1,0 +1,1354 @@
+/**
+ * ajedrez.js — Interfaz del juego de ajedrez.
+ * Reglas: js/chess-core.js · IA: js/chess-ai-worker.js
+ */
+(function () {
+    'use strict';
+
+    const C = window.ChessCore;
+    if (!C) {
+        console.error('chess-core.js no se cargó');
+        return;
+    }
+
+    const GLYPH = { 1: '♟', 2: '♞', 3: '♝', 4: '♜', 5: '♛', 6: '♚' };
+    const NAMES = { 1: 'Peón', 2: 'Caballo', 3: 'Alfil', 4: 'Torre', 5: 'Dama', 6: 'Rey' };
+    const COLOR_NAME = { 1: 'blanco', '-1': 'negro' };
+    const LEVEL_LABEL = { easy: 'Fácil', medium: 'Medio', hard: 'Difícil', master: 'Maestro' };
+    const PREF_KEY = 'tcg_chess_prefs';
+    const SET_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'];
+
+    const G = {
+        chess: C.createInitialState(),
+        history: [],
+        snapshots: [],
+        keys: [],
+        selected: -1,
+        legal: [],
+        lastMove: null,
+        captured: { 1: [], '-1': [] },
+        mode: 'local',
+        level: 'medium',
+        playerColor: 1,
+        flipped: false,
+        over: false,
+        overText: '',
+        thinking: false,
+        sets: [],
+        setId: 'classic',
+        pendingPurchaseSetId: '',
+        pieceMap: {},
+        theme: 'classic',
+        worker: null,
+        aiReqId: 0,
+        watchdog: null,
+        press: null,
+        dragging: false,
+        ghost: null,
+        ghostSize: 0,
+        hoverSq: -1,
+        promotionMoves: null,
+        confirmResolve: null,
+        toastTimer: null,
+        squares: []
+    };
+
+    const el = {};
+
+    document.addEventListener('DOMContentLoaded', init);
+
+    async function init() {
+        cacheDom();
+        buildBoard();
+        loadPrefs();
+        applyUrlParams();
+        bindEvents();
+        syncControls();
+        updateModeUi();
+        applyBoardTheme();
+        startNewGame({ force: true, silent: true });
+
+        if (el.back) {
+            const from = new URLSearchParams(location.search).get('from');
+            const mobile = window.matchMedia('(max-width: 768px)').matches;
+            el.back.href = from === 'admin' ? 'admin.html' : (mobile ? 'configDuelMobile.html' : 'configDuel.html');
+        }
+
+        requestAnimationFrame(setSquareSize);
+        await initSets();
+
+        if (new URLSearchParams(location.search).get('debug') === '1') {
+            window.__chessDebug = {
+                setFen(fen) {
+                    cancelAI();
+                    G.chess = C.fromFen(fen);
+                    G.history = [];
+                    G.snapshots = [];
+                    G.keys = [C.positionKey(G.chess)];
+                    G.captured = { 1: [], '-1': [] };
+                    G.lastMove = null;
+                    G.over = false;
+                    G.overText = '';
+                    G.selected = -1;
+                    G.legal = [];
+                    hideOverlays();
+                    render();
+                },
+                fen() { return C.toFen(G.chess); },
+                state() {
+                    return {
+                        turn: G.chess.turn,
+                        over: G.over,
+                        thinking: G.thinking,
+                        history: G.history.map((h) => h.san)
+                    };
+                }
+            };
+        }
+    }
+
+    /* ------------------------------- DOM ---------------------------------- */
+
+    function cacheDom() {
+        el.back = document.getElementById('chess-back');
+        el.board = document.getElementById('chess-board');
+        el.toast = document.getElementById('chess-piece-toast');
+        el.thinking = document.getElementById('chess-thinking');
+        el.statusText = document.getElementById('chess-status-text');
+        el.pieceInfo = document.getElementById('chess-piece-info');
+        el.turnDot = document.getElementById('turn-dot');
+        el.mode = document.getElementById('chess-mode');
+        el.level = document.getElementById('chess-level');
+        el.color = document.getElementById('chess-color');
+        el.set = document.getElementById('chess-set');
+        el.setPreview = document.getElementById('chess-set-preview');
+        el.theme = document.getElementById('chess-board-theme');
+        el.fieldLevel = document.getElementById('field-level');
+        el.fieldColor = document.getElementById('field-color');
+        el.modeHint = document.getElementById('chess-mode-hint');
+        el.moves = document.getElementById('chess-moves');
+        el.capturedWhite = document.getElementById('captured-white');
+        el.capturedBlack = document.getElementById('captured-black');
+        el.promoOverlay = document.getElementById('promotion-overlay');
+        el.promoOptions = document.getElementById('promo-options');
+        el.gameoverOverlay = document.getElementById('gameover-overlay');
+        el.gameoverTitle = document.getElementById('gameover-title');
+        el.gameoverText = document.getElementById('gameover-text');
+        el.gameoverIcon = document.getElementById('gameover-icon');
+        el.confirmOverlay = document.getElementById('confirm-overlay');
+        el.confirmTitle = document.getElementById('confirm-title');
+        el.confirmText = document.getElementById('confirm-text');
+        el.playerTop = document.getElementById('player-top');
+        el.playerBottom = document.getElementById('player-bottom');
+        el.nameTop = document.getElementById('name-top');
+        el.nameBottom = document.getElementById('name-bottom');
+        el.dotTop = document.getElementById('dot-top');
+        el.dotBottom = document.getElementById('dot-bottom');
+        el.badgeTop = document.getElementById('badge-top');
+        el.badgeBottom = document.getElementById('badge-bottom');
+    }
+
+    function buildBoard() {
+        const frag = document.createDocumentFragment();
+        for (let vi = 0; vi < 64; vi++) {
+            const sq = document.createElement('div');
+            sq.className = 'chess-sq';
+            sq.dataset.visual = String(vi);
+            sq.setAttribute('role', 'gridcell');
+
+            const file = document.createElement('span');
+            file.className = 'coord coord-file';
+            const rank = document.createElement('span');
+            rank.className = 'coord coord-rank';
+            sq.appendChild(file);
+            sq.appendChild(rank);
+
+            G.squares.push(sq);
+            frag.appendChild(sq);
+        }
+        el.board.appendChild(frag);
+    }
+
+    /* ---------------------------- Preferencias ---------------------------- */
+
+    function loadPrefs() {
+        try {
+            const p = JSON.parse(localStorage.getItem(PREF_KEY) || '{}');
+            if (p.mode === 'ai' || p.mode === 'local') G.mode = p.mode;
+            if (LEVEL_LABEL[p.level]) G.level = p.level;
+            if (p.color === 1 || p.color === -1) G.playerColor = p.color;
+            if (p.setId) G.setId = String(p.setId);
+            if (['classic', 'emerald', 'ocean', 'night'].includes(p.theme)) G.theme = p.theme;
+        } catch (_) { /* preferencias corruptas: usar valores por defecto */ }
+    }
+
+    function savePrefs() {
+        try {
+            localStorage.setItem(PREF_KEY, JSON.stringify({
+                mode: G.mode,
+                level: G.level,
+                color: G.playerColor,
+                setId: G.setId,
+                theme: G.theme
+            }));
+        } catch (_) { /* almacenamiento lleno o bloqueado */ }
+    }
+
+    function applyUrlParams() {
+        const p = new URLSearchParams(location.search);
+        if (p.get('mode') === 'ai' || p.get('mode') === 'local') G.mode = p.get('mode');
+        if (LEVEL_LABEL[p.get('level')]) G.level = p.get('level');
+        const color = Number(p.get('color'));
+        if (color === 1 || color === -1) G.playerColor = color;
+        if (p.get('set')) {
+            G.setId = p.get('set');
+            G.pendingPurchaseSetId = p.get('set');
+        }
+        if (['classic', 'emerald', 'ocean', 'night'].includes(p.get('theme'))) G.theme = p.get('theme');
+    }
+
+    function syncControls() {
+        el.mode.value = G.mode;
+        el.level.value = G.level;
+        el.color.value = String(G.playerColor);
+        el.theme.value = G.theme;
+    }
+
+    /* ------------------------------- Eventos ------------------------------- */
+
+    function bindEvents() {
+        document.getElementById('btn-chess-flip').addEventListener('click', () => {
+            G.flipped = !G.flipped;
+            render();
+        });
+
+        document.getElementById('btn-chess-undo').addEventListener('click', undoMove);
+
+        document.getElementById('btn-chess-new').addEventListener('click', () => requestNewGame());
+
+        document.getElementById('btn-gameover-close').addEventListener('click', () => {
+            el.gameoverOverlay.hidden = true;
+        });
+
+        document.getElementById('btn-gameover-new').addEventListener('click', () => {
+            el.gameoverOverlay.hidden = true;
+            startNewGame({ force: true });
+        });
+
+        document.getElementById('btn-confirm-cancel').addEventListener('click', () => closeConfirm(false));
+        document.getElementById('btn-confirm-ok').addEventListener('click', () => closeConfirm(true));
+
+        el.mode.addEventListener('change', onModeChange);
+        el.level.addEventListener('change', onLevelChange);
+        el.color.addEventListener('change', onColorChange);
+        el.set.addEventListener('change', onSetChange);
+        el.theme.addEventListener('change', onThemeChange);
+
+        el.promoOptions.addEventListener('click', onPromotionChoice);
+
+        el.promoOverlay.addEventListener('click', (e) => {
+            if (e.target === el.promoOverlay) closePromotion();
+        });
+        el.gameoverOverlay.addEventListener('click', (e) => {
+            if (e.target === el.gameoverOverlay) el.gameoverOverlay.hidden = true;
+        });
+        el.confirmOverlay.addEventListener('click', (e) => {
+            if (e.target === el.confirmOverlay) closeConfirm(false);
+        });
+
+        el.board.addEventListener('pointerdown', onPointerDown);
+        el.board.addEventListener('pointermove', onPointerMove);
+        el.board.addEventListener('pointerup', onPointerUp);
+        el.board.addEventListener('pointercancel', onPointerCancel);
+        el.board.addEventListener('contextmenu', (e) => e.preventDefault());
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (!el.promoOverlay.hidden) closePromotion();
+                else if (!el.confirmOverlay.hidden) closeConfirm(false);
+                else if (!el.gameoverOverlay.hidden) el.gameoverOverlay.hidden = true;
+            }
+            if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+            if (e.key === 'u' || e.key === 'U') undoMove();
+            if (e.key === 'f' || e.key === 'F') {
+                G.flipped = !G.flipped;
+                render();
+            }
+        });
+
+        if (window.ResizeObserver) {
+            const ro = new ResizeObserver(() => setSquareSize());
+            ro.observe(el.board);
+        } else {
+            window.addEventListener('resize', setSquareSize);
+        }
+    }
+
+    function setSquareSize() {
+        const size = el.board.clientWidth / 8;
+        if (size > 0) el.board.style.setProperty('--sq', size + 'px');
+    }
+
+    /* ------------------------------- Partida ------------------------------- */
+
+    function startNewGame(opts = {}) {
+        cancelAI();
+        G.chess = C.createInitialState();
+        G.history = [];
+        G.snapshots = [];
+        G.keys = [C.positionKey(G.chess)];
+        G.selected = -1;
+        G.legal = [];
+        G.lastMove = null;
+        G.captured = { 1: [], '-1': [] };
+        G.over = false;
+        G.overText = '';
+        G.flipped = G.mode === 'ai' ? G.playerColor === -1 : false;
+        hideOverlays();
+        render();
+        if (G.mode === 'ai' && G.chess.turn !== G.playerColor) {
+            setTimeout(scheduleAI, 420);
+        }
+        if (!opts.silent) savePrefs();
+    }
+
+    function requestNewGame() {
+        if (!G.history.length || G.over) {
+            startNewGame({ force: true });
+            return;
+        }
+        showConfirm('¿Nueva partida?', 'Se perderá la partida actual.').then((ok) => {
+            if (ok) startNewGame({ force: true });
+        });
+    }
+
+    function performMove(move) {
+        if (G.over) return;
+        const mover = G.chess.turn;
+        const before = C.cloneState(G.chess);
+        const san = C.moveToSan(G.chess, move);
+        const captured = move.cap || 0;
+
+        C.makeMove(G.chess, move);
+
+        G.snapshots.push(before);
+        G.history.push({
+            move: { from: move.from, to: move.to, promo: move.promo || 0, flag: move.flag || '' },
+            san,
+            color: mover,
+            captured
+        });
+        if (captured) G.captured[C.pieceColor(captured)].push(captured);
+        G.lastMove = { from: move.from, to: move.to };
+        G.selected = -1;
+        G.legal = [];
+        G.keys.push(C.positionKey(G.chess));
+        render();
+
+        const status = C.getGameStatus(G.chess, repetitionCount());
+        if (status.over) {
+            finishGame(status);
+            return;
+        }
+        if (G.mode === 'ai' && G.chess.turn !== G.playerColor) scheduleAI();
+    }
+
+    function repetitionCount() {
+        const key = G.keys[G.keys.length - 1];
+        return G.keys.reduce((n, k) => (k === key ? n + 1 : n), 0);
+    }
+
+    function undoMove() {
+        if (G.thinking || !G.history.length) return;
+        el.gameoverOverlay.hidden = true;
+        G.over = false;
+        G.overText = '';
+
+        restoreOne();
+        if (G.mode === 'ai' && G.chess.turn !== G.playerColor && G.history.length) restoreOne();
+
+        G.selected = -1;
+        G.legal = [];
+        render();
+
+        if (G.mode === 'ai' && G.chess.turn !== G.playerColor) {
+            setTimeout(scheduleAI, 320);
+        }
+    }
+
+    function restoreOne() {
+        const snap = G.snapshots.pop();
+        const rec = G.history.pop();
+        if (!snap) return;
+        G.chess = snap;
+        G.keys.pop();
+        if (rec && rec.captured) {
+            const list = G.captured[C.pieceColor(rec.captured)];
+            const idx = list.lastIndexOf(rec.captured);
+            if (idx >= 0) list.splice(idx, 1);
+        }
+        const last = G.history[G.history.length - 1];
+        G.lastMove = last ? { from: last.move.from, to: last.move.to } : null;
+    }
+
+    function finishGame(status) {
+        G.over = true;
+        G.thinking = false;
+        clearTimeout(G.watchdog);
+        G.selected = -1;
+        G.legal = [];
+        render();
+
+        const white = 'las blancas';
+        const black = 'las negras';
+        let icon = '🤝';
+        let title = 'Tablas';
+        let text = '';
+
+        if (status.reason === 'checkmate') {
+            const winnerName = status.winner === 1 ? white : black;
+            icon = '👑';
+            title = '¡Jaque mate!';
+            text = 'Ganan ' + winnerName + '.';
+            if (G.mode === 'ai') {
+                text = status.winner === G.playerColor ? '¡Ganaste la partida!' : 'La IA gana esta vez.';
+            }
+        } else if (status.reason === 'stalemate') {
+            title = 'Tablas por ahogado';
+            text = 'El rey no está en jaque, pero no quedan jugadas legales.';
+        } else if (status.reason === 'fifty-move') {
+            title = 'Tablas';
+            text = 'Se alcanzaron 50 jugadas sin capturas ni movimientos de peón.';
+        } else if (status.reason === 'insufficient') {
+            title = 'Tablas';
+            text = 'No queda material suficiente para dar jaque mate.';
+        } else if (status.reason === 'repetition') {
+            title = 'Tablas';
+            text = 'La misma posición se repitió tres veces.';
+        }
+
+        G.overText = title;
+        el.gameoverIcon.textContent = icon;
+        el.gameoverTitle.textContent = title;
+        el.gameoverText.textContent = text;
+        el.gameoverOverlay.hidden = false;
+        renderStatus();
+    }
+
+    /* ------------------------------- Render -------------------------------- */
+
+    function render() {
+        renderBoard();
+        renderStatus();
+        renderMoves();
+        renderCaptured();
+        setSquareSize();
+    }
+
+    function renderBoard() {
+        const checkSq = C.isInCheck(G.chess, G.chess.turn)
+            ? G.chess.kings[G.chess.turn === 1 ? 0 : 1]
+            : -1;
+        const legalTargets = new Map();
+        G.legal.forEach((m) => legalTargets.set(m.to, m));
+
+        for (let vi = 0; vi < 64; vi++) {
+            const sq = G.squares[vi];
+            const bi = G.flipped ? 63 - vi : vi;
+            const file = C.fileOf(bi);
+            const rank = C.rankOf(bi);
+            const piece = G.chess.board[bi];
+
+            sq.dataset.index = String(bi);
+            sq.className = 'chess-sq ' + (((file + rank) & 1) ? 'light' : 'dark');
+
+            if (bi === G.selected) sq.classList.add('selected');
+            if (G.lastMove && (bi === G.lastMove.from || bi === G.lastMove.to)) sq.classList.add('last');
+            if (bi === checkSq) sq.classList.add('in-check');
+
+            const legalMove = legalTargets.get(bi);
+            if (legalMove) {
+                sq.classList.add('legal');
+                if (piece || legalMove.flag === 'ep') sq.classList.add('capture');
+            }
+
+            if (piece && !G.over && !G.thinking && C.pieceColor(piece) === G.chess.turn && canControl(C.pieceColor(piece))) {
+                sq.classList.add('own-piece');
+            }
+
+            const showFile = rank === (G.flipped ? 0 : 7);
+            const showRank = file === (G.flipped ? 7 : 0);
+            const fileEl = sq.querySelector('.coord-file');
+            const rankEl = sq.querySelector('.coord-rank');
+            fileEl.textContent = showFile ? 'abcdefgh'[file] : '';
+            rankEl.textContent = showRank ? String(8 - rank) : '';
+
+            updatePieceElement(sq, piece);
+        }
+    }
+
+    function updatePieceElement(sq, piece) {
+        let node = sq.querySelector('.piece');
+        if (!piece) {
+            if (node) node.remove();
+            return;
+        }
+        const code = pieceCode(piece);
+        const url = G.pieceMap[code] || '';
+        if (node && node.dataset.code === code && (node.dataset.src || '') === url) return;
+        if (node) node.remove();
+        sq.appendChild(makePiece(piece));
+    }
+
+    function makePiece(piece) {
+        const t = C.pieceType(piece);
+        const c = C.pieceColor(piece);
+        const code = pieceCode(piece);
+        const div = document.createElement('div');
+        div.className = 'piece ' + (c === 1 ? 'white' : 'black');
+        div.dataset.code = code;
+        div.dataset.set = G.setId;
+        div.title = NAMES[t] + ' ' + COLOR_NAME[c];
+
+        const url = G.pieceMap[code];
+        div.dataset.src = url || '';
+        if (url) {
+            const img = document.createElement('img');
+            img.src = optimizeImage(url, 180);
+            img.alt = NAMES[t] + ' ' + COLOR_NAME[c];
+            img.draggable = false;
+            img.addEventListener('error', () => {
+                img.remove();
+                div.appendChild(makeGlyph(t));
+            }, { once: true });
+            div.appendChild(img);
+        } else {
+            div.appendChild(makeGlyph(t));
+        }
+        return div;
+    }
+
+    function makeGlyph(type) {
+        const span = document.createElement('span');
+        span.className = 'glyph';
+        span.textContent = GLYPH[type];
+        return span;
+    }
+
+    function pieceCode(piece) {
+        const t = C.pieceType(piece);
+        const c = C.pieceColor(piece);
+        return (c === 1 ? 'w' : 'b') + 'PNBRQK'[t - 1];
+    }
+
+    function renderStatus() {
+        el.thinking.hidden = !G.thinking;
+
+        let text;
+        if (G.over) {
+            text = G.overText || 'Partida terminada';
+        } else if (G.thinking) {
+            text = 'La IA está pensando…';
+        } else {
+            const side = G.chess.turn === 1 ? 'blancas' : 'negras';
+            if (G.mode === 'ai') {
+                text = G.chess.turn === G.playerColor ? 'Tu turno · ' + side : 'Turno de la IA · ' + side;
+            } else {
+                text = 'Turno de las ' + side;
+            }
+            if (C.isInCheck(G.chess, G.chess.turn)) text += ' · Jaque';
+        }
+        el.statusText.textContent = text;
+        el.turnDot.classList.toggle('black', G.chess.turn === -1);
+
+        const topColor = G.flipped ? 1 : -1;
+        const bottomColor = G.flipped ? -1 : 1;
+        applyPlayerRow(el.playerTop, el.nameTop, el.dotTop, el.badgeTop, topColor);
+        applyPlayerRow(el.playerBottom, el.nameBottom, el.dotBottom, el.badgeBottom, bottomColor);
+    }
+
+    function applyPlayerRow(row, nameEl, dotEl, badgeEl, color) {
+        const active = !G.over && G.chess.turn === color;
+        const label = color === 1 ? 'Blancas' : 'Negras';
+        nameEl.textContent = label;
+        dotEl.classList.toggle('white', color === 1);
+        row.classList.toggle('active', active);
+
+        let badge = '';
+        if (G.thinking && active) badge = 'Pensando';
+        else if (G.mode === 'ai' && color === G.playerColor) badge = 'Tú';
+        else if (active) badge = 'Turno';
+
+        badgeEl.textContent = badge;
+        badgeEl.classList.toggle('always', badge === 'Tú');
+    }
+
+    function renderMoves() {
+        el.moves.innerHTML = '';
+        if (!G.history.length) {
+            const p = document.createElement('p');
+            p.className = 'chess-empty';
+            p.textContent = 'Sin jugadas todavía';
+            el.moves.appendChild(p);
+            return;
+        }
+
+        const lastIndex = G.history.length - 1;
+        for (let i = 0; i < G.history.length; i += 2) {
+            const row = document.createElement('div');
+            row.className = 'chess-move-row';
+
+            const num = document.createElement('span');
+            num.className = 'chess-move-num';
+            num.textContent = (i / 2 + 1) + '.';
+            row.appendChild(num);
+
+            for (let j = i; j < Math.min(i + 2, G.history.length); j++) {
+                const san = document.createElement('span');
+                san.className = 'chess-move-san' + (j === lastIndex ? ' latest' : '');
+                san.textContent = G.history[j].san;
+                san.title = 'Jugada ' + (j + 1);
+                row.appendChild(san);
+            }
+            el.moves.appendChild(row);
+        }
+        el.moves.scrollTop = el.moves.scrollHeight;
+    }
+
+    function renderCaptured() {
+        el.capturedWhite.innerHTML = '';
+        el.capturedBlack.innerHTML = '';
+
+        const byWhite = G.captured[-1].slice().sort((a, b) => C.PIECE_VALUE[C.pieceType(b)] - C.PIECE_VALUE[C.pieceType(a)]);
+        const byBlack = G.captured[1].slice().sort((a, b) => C.PIECE_VALUE[C.pieceType(b)] - C.PIECE_VALUE[C.pieceType(a)]);
+
+        byWhite.forEach((p) => el.capturedWhite.appendChild(makeCapturedPiece(p)));
+        byBlack.forEach((p) => el.capturedBlack.appendChild(makeCapturedPiece(p)));
+
+        if (!byWhite.length) el.capturedWhite.appendChild(emptyCaptured());
+        if (!byBlack.length) el.capturedBlack.appendChild(emptyCaptured());
+    }
+
+    function emptyCaptured() {
+        const span = document.createElement('span');
+        span.style.color = '#64748b';
+        span.style.fontSize = '0.68rem';
+        span.textContent = '—';
+        return span;
+    }
+
+    function makeCapturedPiece(piece) {
+        const t = C.pieceType(piece);
+        const c = C.pieceColor(piece);
+        const code = pieceCode(piece);
+        const wrap = document.createElement('span');
+        wrap.className = 'cap-piece ' + (c === 1 ? 'white' : 'black');
+        wrap.title = NAMES[t] + ' ' + COLOR_NAME[c];
+
+        const url = G.pieceMap[code];
+        if (url) {
+            const img = document.createElement('img');
+            img.src = optimizeImage(url, 90);
+            img.alt = NAMES[t];
+            img.addEventListener('error', () => {
+                img.remove();
+                wrap.textContent = GLYPH[t];
+            }, { once: true });
+            wrap.appendChild(img);
+        } else {
+            wrap.textContent = GLYPH[t];
+        }
+        return wrap;
+    }
+
+    function renderSetPreview() {
+        el.setPreview.innerHTML = '';
+        const codes = ['wK', 'wQ', 'wN', 'bK', 'bQ', 'bN'];
+        codes.forEach((code) => {
+            const isWhite = code[0] === 'w';
+            const span = document.createElement('span');
+            span.className = isWhite ? 'light-piece' : 'dark-piece';
+            const url = G.pieceMap[code];
+            if (url) {
+                const img = document.createElement('img');
+                img.src = optimizeImage(url, 90);
+                img.alt = code;
+                img.addEventListener('error', () => {
+                    img.remove();
+                    span.textContent = GLYPH[PNBRQK.indexOf(code[1]) + 1];
+                }, { once: true });
+                span.appendChild(img);
+            } else {
+                span.textContent = GLYPH[PNBRQK.indexOf(code[1]) + 1];
+            }
+            el.setPreview.appendChild(span);
+        });
+    }
+
+    const PNBRQK = 'PNBRQK';
+
+    function optimizeImage(url, width) {
+        if (!url) return url;
+        if (url.indexOf('/image/upload/') === -1) return url;
+        if (/\/image\/upload\/[^/]*(?:f_auto|q_auto|w_\d+)/.test(url)) return url;
+        return url.replace('/image/upload/', '/image/upload/f_auto,q_auto,w_' + width + ',c_limit/');
+    }
+
+    /* --------------------------- Selección y jugadas ------------------------ */
+
+    function canControl(color) {
+        if (G.over || G.thinking) return false;
+        if (G.mode === 'local') return true;
+        return color === G.playerColor;
+    }
+
+    function selectSquare(bi) {
+        G.selected = bi;
+        G.legal = C.legalMovesFrom(G.chess, bi);
+        render();
+    }
+
+    function tryMove(from, to) {
+        const options = G.legal.filter((m) => m.to === to);
+        if (!options.length) return false;
+        if (options[0].promo) {
+            showPromotion(options);
+            return true;
+        }
+        performMove(options[0]);
+        return true;
+    }
+
+    function onPointerDown(e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        if (G.promotionMoves) return;
+
+        const sq = e.target.closest ? e.target.closest('.chess-sq') : null;
+        if (!sq) return;
+        const bi = Number(sq.dataset.index);
+        const piece = G.chess.board[bi];
+
+        if (piece) {
+            showPieceToast(piece, sq);
+            updatePieceInfo(piece, bi);
+        }
+
+        if (G.thinking || G.over) return;
+
+        if (piece && C.pieceColor(piece) === G.chess.turn && canControl(C.pieceColor(piece))) {
+            selectSquare(bi);
+            G.press = { bi, x: e.clientX, y: e.clientY, moved: false, pointerId: e.pointerId };
+            try { el.board.setPointerCapture(e.pointerId); } catch (_) { /* navegador sin captura */ }
+            e.preventDefault();
+            return;
+        }
+
+        if (G.selected >= 0 && G.legal.some((m) => m.to === bi)) {
+            tryMove(G.selected, bi);
+            e.preventDefault();
+            return;
+        }
+
+        if (G.selected >= 0) {
+            G.selected = -1;
+            G.legal = [];
+            render();
+        }
+    }
+
+    function onPointerMove(e) {
+        if (!G.press) return;
+        const dx = e.clientX - G.press.x;
+        const dy = e.clientY - G.press.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (!G.press.moved && dist > 6) {
+            G.press.moved = true;
+            startDrag();
+        }
+        if (!G.press.moved) return;
+
+        updateGhost(e.clientX, e.clientY);
+        highlightDrop(e.clientX, e.clientY);
+        e.preventDefault();
+    }
+
+    function onPointerUp(e) {
+        if (!G.press) return;
+        const press = G.press;
+        G.press = null;
+        try { el.board.releasePointerCapture(press.pointerId); } catch (_) { /* ya liberado */ }
+
+        if (G.dragging) {
+            const target = squareAtPoint(e.clientX, e.clientY);
+            cleanupDrag();
+            if (target !== null && target !== press.bi) {
+                tryMove(press.bi, target);
+            } else {
+                render();
+            }
+        }
+    }
+
+    function onPointerCancel() {
+        G.press = null;
+        cleanupDrag();
+    }
+
+    function startDrag() {
+        const sq = el.board.querySelector('.chess-sq[data-index="' + G.press.bi + '"]');
+        const piece = sq && sq.querySelector('.piece');
+        if (!piece) return;
+
+        const rect = sq.getBoundingClientRect();
+        const ghost = piece.cloneNode(true);
+        ghost.classList.add('chess-drag-ghost');
+        ghost.style.width = rect.width + 'px';
+        ghost.style.height = rect.height + 'px';
+        const glyph = ghost.querySelector('.glyph');
+        if (glyph) glyph.style.fontSize = (rect.width * 0.84) + 'px';
+
+        document.body.appendChild(ghost);
+        sq.classList.add('dragging-source');
+        G.ghost = ghost;
+        G.ghostSize = rect.width;
+        G.dragging = true;
+        updateGhost(G.press.x, G.press.y);
+    }
+
+    function updateGhost(x, y) {
+        if (!G.ghost) return;
+        G.ghost.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%, -50%)';
+    }
+
+    function highlightDrop(x, y) {
+        const target = squareAtPoint(x, y);
+        if (target === G.hoverSq) return;
+        if (G.hoverSq >= 0) {
+            const prev = el.board.querySelector('.chess-sq[data-index="' + G.hoverSq + '"]');
+            if (prev) prev.classList.remove('drop-hover');
+        }
+        G.hoverSq = target;
+        if (target !== null && G.legal.some((m) => m.to === target)) {
+            const next = el.board.querySelector('.chess-sq[data-index="' + target + '"]');
+            if (next) next.classList.add('drop-hover');
+        }
+    }
+
+    function squareAtPoint(x, y) {
+        const node = document.elementFromPoint(x, y);
+        const sq = node && node.closest ? node.closest('.chess-sq') : null;
+        if (!sq || !el.board.contains(sq)) return null;
+        return Number(sq.dataset.index);
+    }
+
+    function cleanupDrag() {
+        if (G.ghost) {
+            G.ghost.remove();
+            G.ghost = null;
+        }
+        G.dragging = false;
+        if (G.hoverSq >= 0) {
+            const prev = el.board.querySelector('.chess-sq[data-index="' + G.hoverSq + '"]');
+            if (prev) prev.classList.remove('drop-hover');
+            G.hoverSq = -1;
+        }
+        el.board.querySelectorAll('.dragging-source').forEach((n) => n.classList.remove('dragging-source'));
+    }
+
+    function showPieceToast(piece, sq) {
+        const t = C.pieceType(piece);
+        const c = C.pieceColor(piece);
+        const code = pieceCode(piece);
+
+        el.toast.innerHTML = '';
+        const icon = document.createElement('span');
+        icon.className = 'toast-piece';
+        const url = G.pieceMap[code];
+        if (url) {
+            const img = document.createElement('img');
+            img.src = optimizeImage(url, 90);
+            img.alt = '';
+            icon.appendChild(img);
+        } else {
+            icon.textContent = GLYPH[t];
+            icon.style.color = c === 1 ? '#fcf8ee' : '#17181e';
+            icon.style.textShadow = c === 1 ? '0 0 2px #000' : '0 0 2px #fff';
+        }
+        const text = document.createElement('span');
+        text.textContent = NAMES[t] + ' ' + COLOR_NAME[c];
+
+        el.toast.appendChild(icon);
+        el.toast.appendChild(text);
+
+        const shell = el.board.parentElement;
+        const x = el.board.offsetLeft + sq.offsetLeft + sq.offsetWidth / 2;
+        let y = el.board.offsetTop + sq.offsetTop - 36;
+        if (y < 4) y = el.board.offsetTop + sq.offsetTop + sq.offsetHeight + 6;
+        const maxX = shell.clientWidth - 70;
+        el.toast.style.left = Math.max(70, Math.min(maxX, x)) + 'px';
+        el.toast.style.top = y + 'px';
+        el.toast.classList.add('show');
+
+        clearTimeout(G.toastTimer);
+        G.toastTimer = setTimeout(() => el.toast.classList.remove('show'), 1500);
+    }
+
+    function updatePieceInfo(piece, bi) {
+        const t = C.pieceType(piece);
+        const c = C.pieceColor(piece);
+        el.pieceInfo.textContent = NAMES[t] + ' ' + COLOR_NAME[c] + ' · ' + C.squareName(bi);
+        el.pieceInfo.classList.add('active');
+    }
+
+    /* ------------------------------ Promoción ------------------------------ */
+
+    function showPromotion(moves) {
+        G.promotionMoves = moves;
+        el.promoOptions.innerHTML = '';
+        const color = C.pieceColor(moves[0].p);
+        const types = [5, 4, 3, 2];
+
+        types.forEach((type) => {
+            const move = moves.find((m) => C.pieceType(m.promo) === type);
+            if (!move) return;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'promo-option' + (color === -1 ? ' black-piece' : '');
+            btn.dataset.promo = String(type);
+            btn.title = NAMES[type];
+
+            const code = (color === 1 ? 'w' : 'b') + 'PNBRQK'[type - 1];
+            const url = G.pieceMap[code];
+            if (url) {
+                const img = document.createElement('img');
+                img.src = optimizeImage(url, 160);
+                img.alt = NAMES[type];
+                btn.appendChild(img);
+            } else {
+                btn.textContent = GLYPH[type];
+            }
+            el.promoOptions.appendChild(btn);
+        });
+
+        el.promoOverlay.hidden = false;
+    }
+
+    function onPromotionChoice(e) {
+        const btn = e.target.closest('.promo-option');
+        if (!btn || !G.promotionMoves) return;
+        const type = Number(btn.dataset.promo);
+        const move = G.promotionMoves.find((m) => C.pieceType(m.promo) === type);
+        closePromotion();
+        if (move) performMove(move);
+    }
+
+    function closePromotion() {
+        G.promotionMoves = null;
+        el.promoOverlay.hidden = true;
+    }
+
+    /* --------------------------------- IA ---------------------------------- */
+
+    function scheduleAI() {
+        if (G.mode !== 'ai' || G.over || G.chess.turn === G.playerColor) return;
+        G.thinking = true;
+        render();
+
+        const id = ++G.aiReqId;
+        const worker = getWorker();
+        if (!worker) {
+            setTimeout(() => fallbackAI(id), 30);
+            return;
+        }
+
+        worker.postMessage({
+            cmd: 'search',
+            id,
+            state: C.serialize(G.chess),
+            level: G.level
+        });
+
+        clearTimeout(G.watchdog);
+        G.watchdog = setTimeout(() => {
+            if (G.aiReqId === id && G.thinking) {
+                cancelAI();
+                fallbackAI(++G.aiReqId);
+            }
+        }, 9000);
+    }
+
+    function getWorker() {
+        if (G.worker) return G.worker;
+        try {
+            G.worker = new Worker('js/chess-ai-worker.js');
+            G.worker.onmessage = (event) => onAIResponse(event.data);
+            G.worker.onerror = (err) => {
+                console.warn('IA no disponible:', err && err.message);
+                G.worker = null;
+                if (G.thinking) fallbackAI(G.aiReqId);
+            };
+        } catch (err) {
+            console.warn('No se pudo crear el worker de la IA:', err);
+            G.worker = null;
+        }
+        return G.worker;
+    }
+
+    function onAIResponse(msg) {
+        if (!msg || msg.id !== G.aiReqId) return;
+        clearTimeout(G.watchdog);
+        G.thinking = false;
+
+        if (msg.error || !msg.move) {
+            fallbackAI(++G.aiReqId);
+            return;
+        }
+        if (G.over || G.chess.turn === G.playerColor) {
+            render();
+            return;
+        }
+
+        const legal = C.genLegalMoves(G.chess).filter((m) =>
+            m.from === msg.move.from &&
+            m.to === msg.move.to &&
+            (m.promo || 0) === (msg.move.promo || 0)
+        );
+        if (!legal.length) {
+            fallbackAI(++G.aiReqId);
+            return;
+        }
+        performMove(legal[0]);
+    }
+
+    function fallbackAI(id) {
+        if (id !== G.aiReqId || G.over) return;
+        clearTimeout(G.watchdog);
+        const level = G.level === 'master' ? 'hard' : G.level;
+        const result = C.search(G.chess, level);
+        G.thinking = false;
+        if (result && result.move) performMove(result.move);
+        else render();
+    }
+
+    function cancelAI() {
+        G.aiReqId++;
+        G.thinking = false;
+        clearTimeout(G.watchdog);
+        if (G.worker) {
+            G.worker.terminate();
+            G.worker = null;
+        }
+    }
+
+    /* ------------------------------ Controles ------------------------------- */
+
+    function onModeChange() {
+        G.mode = el.mode.value === 'ai' ? 'ai' : 'local';
+        cancelAI();
+        updateModeUi();
+        savePrefs();
+        G.flipped = G.mode === 'ai' ? G.playerColor === -1 : G.flipped;
+        render();
+        if (G.mode === 'ai' && !G.over && G.chess.turn !== G.playerColor) scheduleAI();
+    }
+
+    function onLevelChange() {
+        G.level = LEVEL_LABEL[el.level.value] ? el.level.value : 'medium';
+        savePrefs();
+        if (G.thinking) {
+            cancelAI();
+            scheduleAI();
+        }
+    }
+
+    function onColorChange() {
+        const color = Number(el.color.value) === -1 ? -1 : 1;
+        if (color === G.playerColor) return;
+        G.playerColor = color;
+        savePrefs();
+        if (G.history.length && !G.over) {
+            showConfirm('¿Cambiar de color?', 'Se reiniciará la partida para jugar con las ' + (color === 1 ? 'blancas' : 'negras') + '.').then((ok) => {
+                if (ok) startNewGame({ force: true });
+                else el.color.value = String(G.playerColor === 1 ? -1 : 1);
+            });
+        } else {
+            startNewGame({ force: true });
+        }
+    }
+
+    function onThemeChange() {
+        G.theme = el.theme.value;
+        applyBoardTheme();
+        savePrefs();
+    }
+
+    function applyBoardTheme() {
+        el.board.classList.remove('theme-classic', 'theme-emerald', 'theme-ocean', 'theme-night');
+        el.board.classList.add('theme-' + G.theme);
+    }
+
+    function updateModeUi() {
+        const ai = G.mode === 'ai';
+        el.fieldLevel.hidden = !ai;
+        el.fieldColor.hidden = !ai;
+        el.modeHint.textContent = ai
+            ? 'Juegas contra la IA. Elige dificultad y color; puedes deshacer tus jugadas.'
+            : 'Controlas las piezas de los dos colores: ideal para jugar entre dos personas en el mismo dispositivo.';
+    }
+
+    /* ------------------------------- Sets ---------------------------------- */
+
+    async function initSets() {
+        const paidSetId = new URLSearchParams(location.search).get('chess_set_id');
+        if (window.TCGPurchase) {
+            try {
+                const user = currentUser();
+                if (user && user.id) await window.TCGPurchase.loadEntitlements(user);
+                await window.TCGPurchase.checkPostPaymentCallback({
+                    chess_set: () => setTimeout(loadSets, 300)
+                });
+            } catch (err) {
+                console.warn('No se pudo comprobar el pago:', err);
+            }
+        }
+        await loadSets();
+        if (paidSetId) applySetById(paidSetId);
+    }
+
+    async function loadSets() {
+        const sb = window._supabase;
+        if (!sb) return;
+        try {
+            const { data, error } = await sb
+                .from('chess_piece_sets')
+                .select('*')
+                .order('created_at', { ascending: true });
+            if (error) {
+                if (error.code !== '42P01' && error.code !== 'PGRST205') {
+                    console.warn('No se pudieron cargar los sets de ajedrez:', error.message);
+                }
+                return;
+            }
+            const admin = isAdmin();
+            G.sets = (data || []).filter((s) => admin || s.sale_status !== 'oculto');
+            populateSetSelect();
+
+            const pendingId = G.pendingPurchaseSetId;
+            G.pendingPurchaseSetId = '';
+            const pendingSet = pendingId && G.sets.find((s) => String(s.id) === String(pendingId));
+            if (pendingSet && !isSetAvailable(pendingSet)) {
+                applySetById('classic');
+                setTimeout(() => promptPurchase(pendingSet), 450);
+            } else {
+                applySetById(G.setId);
+            }
+        } catch (err) {
+            console.warn('Error cargando sets de ajedrez:', err);
+        }
+    }
+
+    function populateSetSelect() {
+        el.set.innerHTML = '';
+        const classic = document.createElement('option');
+        classic.value = 'classic';
+        classic.textContent = 'Clásico';
+        el.set.appendChild(classic);
+
+        G.sets.forEach((set) => {
+            const option = document.createElement('option');
+            option.value = String(set.id);
+            const locked = !isSetAvailable(set);
+            const price = Number(set.price_mxn) || 0;
+            option.textContent = set.name + (locked ? ' · 🔒 $' + price + ' MXN' : '');
+            option.dataset.locked = locked ? '1' : '0';
+            el.set.appendChild(option);
+        });
+        el.set.value = G.setId;
+    }
+
+    function onSetChange() {
+        const id = el.set.value;
+        if (id === 'classic') {
+            applySetById('classic');
+            return;
+        }
+        const set = G.sets.find((s) => String(s.id) === id);
+        if (!set) {
+            el.set.value = G.setId;
+            return;
+        }
+        if (!isSetAvailable(set)) {
+            el.set.value = G.setId;
+            promptPurchase(set);
+            return;
+        }
+        applySetById(id);
+    }
+
+    function applySetById(id) {
+        if (!id || id === 'classic') {
+            G.setId = 'classic';
+            G.pieceMap = {};
+        } else {
+            const set = G.sets.find((s) => String(s.id) === String(id));
+            if (!set || !isSetAvailable(set)) {
+                G.setId = 'classic';
+                G.pieceMap = {};
+            } else {
+                G.setId = String(id);
+                G.pieceMap = normalizePieces(set.pieces);
+            }
+        }
+        if (el.set.querySelector('option[value="' + G.setId + '"]')) el.set.value = G.setId;
+        renderSetPreview();
+        render();
+        savePrefs();
+    }
+
+    function normalizePieces(raw) {
+        let value = raw;
+        if (typeof value === 'string') {
+            try { value = JSON.parse(value); } catch (_) { value = {}; }
+        }
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+        const out = {};
+        SET_CODES.forEach((code) => {
+            if (value[code] && typeof value[code] === 'string') out[code] = value[code];
+        });
+        return out;
+    }
+
+    function currentUser() {
+        try {
+            return JSON.parse(localStorage.getItem('tcg_session') || 'null');
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function isAdmin() {
+        const user = currentUser();
+        const role = String((user && user.role) || '').toLowerCase();
+        return role === 'admin' || role === 'superadmin' || role === 'admin_store';
+    }
+
+    function isSetAvailable(set) {
+        if (!set) return false;
+        const user = currentUser();
+        const role = String((user && user.role) || 'starter').toLowerCase();
+        if (role === 'admin' || role === 'superadmin' || role === 'admin_store') return true;
+        if (userOwnsSet(set, user)) return true;
+
+        const status = set.sale_status || 'disponible';
+        if (status !== 'disponible') return false;
+
+        const roles = Array.isArray(set.target_roles)
+            ? set.target_roles
+            : String(set.target_roles || '').replace(/[{}"]/g, '').split(',').filter(Boolean);
+        return roles.length === 0 || roles.includes(role);
+    }
+
+    function userOwnsSet(set, user) {
+        if (!user) return false;
+        const csv = String(user.purchased_chess_set_ids || '')
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        if (csv.includes(String(set.id))) return true;
+        if (window.TCGPurchase && typeof window.TCGPurchase.hasUserPurchased === 'function') {
+            try {
+                return !!window.TCGPurchase.hasUserPurchased('chess_set', set.id, user);
+            } catch (_) { return false; }
+        }
+        return false;
+    }
+
+    function setPreviewUrl(set) {
+        if (!set) return '';
+        if (set.preview_url) return set.preview_url;
+        const pieces = normalizePieces(set.pieces);
+        return pieces.wK || pieces.wQ || pieces.wN || pieces.bK || '';
+    }
+
+    function promptPurchase(set) {
+        const user = currentUser();
+        if (!user || !user.id) {
+            Swal.fire({
+                title: 'Inicia sesión',
+                text: 'Necesitas una cuenta para comprar un set de piezas.',
+                icon: 'info',
+                background: '#0d1527',
+                color: '#fff',
+                confirmButtonColor: '#0891b2',
+                confirmButtonText: 'Ir al login'
+            }).then(() => {
+                const next = 'ajedrez.html' + window.location.search;
+                window.location.href = 'login.html?next=' + encodeURIComponent(next);
+            });
+            return;
+        }
+
+        const price = Number(set.price_mxn) || 0;
+        const image = setPreviewUrl(set);
+        Swal.fire({
+            title: 'Set de piezas de pago',
+            html: (image ? '<img src="' + optimizeImage(image, 320) + '" style="max-height:150px;max-width:80%;object-fit:contain;margin-bottom:12px;border-radius:12px;">' : '') +
+                '<div style="font-size:1.6rem;font-weight:900;color:#67e8f9;">$' + price + ' MXN</div>' +
+                '<p style="font-size:0.78rem;color:#94a3b8;margin:8px 0 0;">Desbloqueo permanente del set «' + escapeHtml(set.name) + '» en tu cuenta.</p>',
+            showCancelButton: true,
+            confirmButtonText: 'Comprar',
+            cancelButtonText: 'Cancelar',
+            background: '#0d1527',
+            color: '#fff',
+            confirmButtonColor: '#0891b2',
+            cancelButtonColor: '#475569'
+        }).then((res) => {
+            if (!res.isConfirmed) return;
+            if (!window.TCGPurchase) {
+                Swal.fire('No disponible', 'El sistema de compras no está cargado.', 'error');
+                return;
+            }
+            window.TCGPurchase.purchaseItemViaStripe('chess_set', Object.assign({}, set, {
+                image_url: image,
+                price_mxn: price
+            }));
+        });
+    }
+
+    function escapeHtml(value) {
+        return String(value || '').replace(/[&<>"']/g, (ch) => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    /* ------------------------------- Modales -------------------------------- */
+
+    function showConfirm(title, text) {
+        el.confirmTitle.textContent = title;
+        el.confirmText.textContent = text;
+        el.confirmOverlay.hidden = false;
+        return new Promise((resolve) => {
+            G.confirmResolve = resolve;
+        });
+    }
+
+    function closeConfirm(value) {
+        el.confirmOverlay.hidden = true;
+        const resolve = G.confirmResolve;
+        G.confirmResolve = null;
+        if (resolve) resolve(value);
+    }
+
+    function hideOverlays() {
+        el.promoOverlay.hidden = true;
+        el.gameoverOverlay.hidden = true;
+        el.confirmOverlay.hidden = true;
+        G.promotionMoves = null;
+        if (G.confirmResolve) {
+            const resolve = G.confirmResolve;
+            G.confirmResolve = null;
+            resolve(false);
+        }
+    }
+})();

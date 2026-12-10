@@ -6,7 +6,9 @@ $(document).ready(async function () {
   const TYPE_LABEL = {
     accessory: 'Accesorio',
     sticker: 'Sticker',
+    background: 'Fondo',
     spirit: 'Asistente 3D',
+    chess_set: 'Set de ajedrez',
     pack: 'Pack'
   };
 
@@ -201,7 +203,7 @@ $(document).ready(async function () {
     $panel.html(digital.map(row => {
       const snap = row.item_snapshot || {};
       const name = snap.name || snap.title || snap.card_name || `${TYPE_LABEL[row.item_type] || 'Artículo'}`;
-      const image = snap.image_url || snap.poster_url || snap.cover_image_url || '';
+      const image = snap.image_url || snap.preview_url || snap.poster_url || snap.cover_image_url || '';
       const typeLabel = TYPE_LABEL[row.item_type] || row.item_type;
       const sourceLabel = SOURCE_LABEL[row.source] || row.source;
       const isGift = row.source === 'gift';
