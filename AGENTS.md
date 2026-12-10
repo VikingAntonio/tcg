@@ -774,5 +774,6 @@ Vista nueva `docs/ajedrez.html` + `docs/js/ajedrez.js` + `docs/css/ajedrez.css`,
 - `ajedrez.html`: sin cabecera de marca (solo Volver + acciones). El nombre de la pieza ya no flota sobre el tablero: se muestra en `#chess-piece-info` dentro de `.chess-status`, debajo del tablero.
 - Panel (Partida/Jugadas/Capturadas): en `<=900px` va contraído por defecto (`#chess-panel.collapsed` + `#chess-panel-toggle`); en escritorio siempre visible. El toggle se maneja en `initPanel()` (`js/ajedrez.js`).
 - Sin emojis en la UI (se quitó el trofeo del gameover y el candado de los sets de pago).
-- Animación de movimientos: `animateMove()` / `animatePiece()` (Web Animations, 230 ms, FLIP). Para que se vea el recorrido entre casillas, `.chess-sq` debe tener `overflow: visible`; el recorte queda en `.chess-board` (`overflow:hidden`). Respeta `prefers-reduced-motion`.
-- `STATIC_CACHE` → `viking-static-v304`.
+- Animación de movimientos: `animateMove()` / `animatePiece()` (Web Animations, 300 ms, FLIP). Para que se vea el recorrido entre casillas, `.chess-sq` debe tener `overflow: visible`; el recorte queda en `.chess-board` (`overflow:hidden`). Respeta `prefers-reduced-motion`.
+- **Ritmo de la IA:** no responde en el mismo instante en que el jugador mueve. `scheduleAI()` muestra “IA pensando” y espera a que termine la animación del jugador + `AI_THINK_MS` (650 ms) antes de lanzar el worker (`startAI()`). `G.lastMoveAt`, `G.aiTimer` y `G.thinking` evitan respuestas instantáneas, dobles búsquedas y que una partida nueva herede un movimiento pendiente. La jugada de la IA también se anima 300 ms y queda marcada con `.last`.
+- `STATIC_CACHE` → `viking-static-v305`.
