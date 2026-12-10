@@ -339,7 +339,8 @@
                 sticker: 'purchased_sticker_ids',
                 background: 'purchased_background_ids',
                 spirit: 'purchased_spirit_ids',
-                pack: 'purchased_pack_ids'
+                pack: 'purchased_pack_ids',
+                chess_set: 'purchased_chess_set_ids'
             };
             const col = columns[type];
             if (!col) return false;
@@ -414,7 +415,7 @@
                 .map(e => {
                     const snap = Object.assign({}, e.item_snapshot);
                     const id = String(e.item_id);
-                    const image = snap.image_url || snap.url || snap.gltf_url || snap.poster_url || '';
+                    const image = snap.image_url || snap.url || snap.preview_url || snap.gltf_url || snap.poster_url || '';
                     return Object.assign(snap, {
                         id,
                         name: snap.name || snap.card_name || 'Artículo comprado',
@@ -459,6 +460,7 @@
             const table = type === 'accessory' ? 'accessories'
                 : type === 'sticker' ? 'stickers'
                 : type === 'background' ? 'slot_backgrounds'
+                : type === 'chess_set' ? 'chess_piece_sets'
                 : type === 'spirit' ? 'spirits' : null;
             if (!table) return [];
 
@@ -526,7 +528,8 @@
                 sticker: 'purchased_sticker_ids',
                 background: 'purchased_background_ids',
                 spirit: 'purchased_spirit_ids',
-                pack: 'purchased_pack_ids'
+                pack: 'purchased_pack_ids',
+                chess_set: 'purchased_chess_set_ids'
             };
 
             const cache = this._entitlements;
@@ -709,7 +712,7 @@
             const returnUrl = window.location.origin + window.location.pathname;
 
             // Confirm intent with a clean, pastel purple TCG modal
-            const displayImg = item.image_url || item.url || item.poster_url || '';
+            const displayImg = item.image_url || item.url || item.preview_url || item.poster_url || '';
             const { isConfirmed } = await Swal.fire({
                 title: `${isPack ? 'Comprar' : 'Desbloquear'} ${itemName}`,
                 html: `
@@ -759,6 +762,7 @@
                 else if (type === 'background') bodyPayload.background_id = item.id;
                 else if (type === 'spirit') bodyPayload.spirit_id = item.id;
                 else if (type === 'pack') bodyPayload.pack_id = item.id;
+                else if (type === 'chess_set') bodyPayload.chess_set_id = item.id;
 
                 const response = await fetch(`${SUPABASE_URL}/functions/v1/create-checkout-session`, {
                     method: 'POST',
@@ -923,6 +927,10 @@
                 itemId = params.get('pack_id');
                 itemCategory = 'Pack';
                 table = 'product_packs';
+            } else if (paymentType === 'chess_set') {
+                itemId = params.get('chess_set_id');
+                itemCategory = 'Set de ajedrez';
+                table = 'chess_piece_sets';
             }
 
             // Confirmar contra el servidor (nunca escribir compras desde aquí)
@@ -962,7 +970,7 @@
                 itemData = owned.find(it => String(it.id) === String(itemId)) || null;
             }
 
-            const displayImg = itemData?.image_url || itemData?.url || itemData?.poster_url || itemData?.gltf_url || '';
+            const displayImg = itemData?.image_url || itemData?.url || itemData?.preview_url || itemData?.poster_url || itemData?.gltf_url || '';
             const displayName = itemData?.name || `${itemCategory} Desbloqueado`;
 
             await this.playAcquisitionAnimation({

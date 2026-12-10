@@ -18,6 +18,7 @@
     <script src="js/cart.js"></script>
     <script src="js/model-optimizer.js"></script>
     <script src="js/media-upload.js"></script>
+    <script src="js/chess-sets-admin.js"></script>
     <style>
         * { box-sizing: border-box; }
         body {
@@ -863,6 +864,349 @@
             border-color: #00d2ff;
             box-shadow: 0 0 12px rgba(0, 210, 255, 0.25);
         }
+
+        /* -------- Sets de piezas de ajedrez (packages.html) -------- */
+        .chess-admin-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+        .chess-admin-sub {
+            margin: 6px 0 0;
+            color: #8892b0;
+            font-size: 0.86rem;
+            line-height: 1.5;
+            max-width: 720px;
+        }
+        .chess-set-editor {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            padding: 18px;
+            border: 1px solid rgba(0, 210, 255, 0.28);
+            border-radius: 16px;
+            background: rgba(0, 210, 255, 0.04);
+        }
+        .chess-set-editor[hidden] { display: none !important; }
+        .chess-editor-top {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+            gap: 12px;
+            align-items: end;
+        }
+        .chess-admin-field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            min-width: 0;
+        }
+        .chess-admin-field > span {
+            font-size: 0.66rem;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            font-weight: 800;
+        }
+        .chess-plan-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px 14px;
+            padding: 9px 10px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.2);
+        }
+        .chess-plan-row label,
+        .chess-quick-plans label {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.74rem;
+            font-weight: 700;
+            color: #cbd5e1;
+            cursor: pointer;
+        }
+        .chess-plan-row input,
+        .chess-quick-plans input { accent-color: #00d2ff; }
+        .chess-upload-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 10px;
+        }
+        .chess-upload-card {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 9px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: rgba(10, 18, 30, 0.7);
+        }
+        .chess-upload-card.duplicate {
+            border-color: rgba(251, 191, 36, 0.55);
+        }
+        .chess-upload-thumb {
+            width: 54px;
+            height: 54px;
+            flex: 0 0 auto;
+            display: grid;
+            place-items: center;
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.05);
+            overflow: hidden;
+        }
+        .chess-upload-thumb img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .chess-upload-body {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .chess-upload-body small {
+            color: #94a3b8;
+            font-size: 0.68rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .chess-upload-body em {
+            color: #fbbf24;
+            font-size: 0.66rem;
+            font-style: normal;
+        }
+        .chess-upload-select { width: 100%; padding: 6px 8px !important; font-size: 0.74rem !important; }
+        .chess-slots-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+            gap: 10px;
+        }
+        .chess-slot-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 10px 8px;
+            border-radius: 12px;
+            background: rgba(10, 18, 30, 0.65);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .chess-slot-card.filled {
+            border-color: rgba(0, 210, 255, 0.4);
+            box-shadow: inset 0 0 18px rgba(0, 210, 255, 0.06);
+        }
+        .chess-slot-card.empty {
+            border-style: dashed;
+        }
+        .chess-slot-preview {
+            width: 56px;
+            height: 56px;
+            display: grid;
+            place-items: center;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.04);
+            overflow: hidden;
+        }
+        .chess-slot-preview img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .chess-slot-preview span {
+            font-size: 2rem;
+            line-height: 1;
+        }
+        .chess-slot-preview .white-glyph { color: #f8f5ec; text-shadow: 0 0 2px #000; }
+        .chess-slot-preview .black-glyph { color: #17181e; text-shadow: 0 0 2px rgba(255, 255, 255, 0.55); }
+        .chess-slot-label {
+            font-size: 0.64rem;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            font-weight: 800;
+            text-align: center;
+        }
+        .chess-slot-actions {
+            display: flex;
+            gap: 5px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .chess-editor-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .chess-admin-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 14px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: rgba(255, 255, 255, 0.05);
+            color: #e2e8f0;
+            font-family: inherit;
+            font-size: 0.78rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+        }
+        .chess-admin-btn:hover {
+            background: rgba(0, 210, 255, 0.12);
+            border-color: rgba(0, 210, 255, 0.45);
+        }
+        .chess-admin-btn:active { transform: scale(0.97); }
+        .chess-admin-btn.small { padding: 7px 11px; font-size: 0.72rem; }
+        .chess-admin-btn.tiny { padding: 5px 8px; font-size: 0.66rem; }
+        .chess-admin-btn.danger { color: #fca5a5; border-color: rgba(248, 113, 113, 0.3); }
+        .chess-admin-btn.danger:hover { background: rgba(248, 113, 113, 0.15); border-color: rgba(248, 113, 113, 0.6); }
+        .chess-admin-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: #cbd5e1;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .chess-sets-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+            gap: 14px;
+        }
+        .chess-set-card {
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+            padding: 14px;
+            border-radius: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: linear-gradient(160deg, rgba(20, 32, 50, 0.9), rgba(10, 16, 27, 0.95));
+        }
+        .chess-set-card-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .chess-set-thumb {
+            width: 56px;
+            height: 56px;
+            flex: 0 0 auto;
+            display: grid;
+            place-items: center;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            color: #00d2ff;
+            font-size: 1.4rem;
+        }
+        .chess-set-thumb img { width: 100%; height: 100%; object-fit: contain; }
+        .chess-set-info {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+        .chess-set-info strong {
+            font-size: 0.92rem;
+            color: #fff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .chess-set-info small { color: #94a3b8; font-size: 0.68rem; font-weight: 700; }
+        .chess-set-status {
+            align-self: flex-start;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.6rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+        }
+        .chess-set-status.free { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+        .chess-set-status.paid { background: rgba(251, 191, 36, 0.16); color: #fcd34d; }
+        .chess-set-status.hidden { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+        .chess-set-pieces {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 6px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.22);
+        }
+        .chess-mini {
+            width: 30px;
+            height: 30px;
+            display: grid;
+            place-items: center;
+            border-radius: 7px;
+            background: rgba(255, 255, 255, 0.04);
+            font-size: 1.3rem;
+            line-height: 1;
+            color: #e2e8f0;
+        }
+        .chess-mini img { width: 100%; height: 100%; object-fit: contain; }
+        .chess-mini.empty { opacity: 0.35; }
+        .chess-set-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .chess-set-controls > label {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+            min-width: 0;
+        }
+        .chess-set-controls > label > span {
+            font-size: 0.6rem;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            font-weight: 800;
+        }
+        .chess-set-controls .clean-input { padding: 6px 8px !important; font-size: 0.74rem !important; }
+        .chess-quick-plans {
+            grid-column: 1 / -1;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 12px;
+        }
+        .chess-set-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+        .chess-admin-empty {
+            grid-column: 1 / -1;
+            text-align: center;
+            color: #8892b0;
+            font-size: 0.85rem;
+            padding: 26px 10px;
+            margin: 0;
+        }
+        .sticker-dropzone-modern.is-dragging {
+            border-color: #00d2ff;
+            background: rgba(0, 210, 255, 0.1);
+        }
+        @media (max-width: 640px) {
+            .chess-editor-top { grid-template-columns: 1fr 1fr; }
+            .chess-set-controls { grid-template-columns: 1fr; }
+        }
 </style>
 </head>
 <body>
@@ -1070,6 +1414,82 @@
                 <button type="button" class="btn-action-primary" id="btn-save-all-backgrounds" style="padding: 12px 28px; font-weight: 800;">
                     GUARDAR CAMBIOS DE FONDOS
                 </button>
+            </div>
+        </div>
+
+        <!-- SECTION 2.56: CHESS PIECE SETS (ADMIN ONLY) -->
+        <div class="section-box" id="section-chess-sets-manager">
+            <div class="chess-admin-head">
+                <div>
+                    <h2 class="section-title">Sets de Ajedrez</h2>
+                    <p class="chess-admin-sub">
+                        Sube las 12 imágenes (6 piezas × 2 colores), asigna a cada una su tipo y guárdalas como set.
+                        Los sets pueden ser gratis para ciertos planes, de pago u ocultos.
+                    </p>
+                </div>
+                <button type="button" id="btn-chess-new-set" class="btn-action-primary">
+                    <i class="fas fa-plus"></i> NUEVO SET
+                </button>
+            </div>
+
+            <div id="chess-set-editor" class="chess-set-editor" hidden>
+                <div class="chess-editor-top">
+                    <label class="chess-admin-field">
+                        <span>Nombre del set</span>
+                        <input type="text" id="chess-set-name" class="clean-input" maxlength="60" placeholder="Ej: Neón">
+                    </label>
+                    <label class="chess-admin-field">
+                        <span>Estado</span>
+                        <select id="chess-set-status" class="clean-input">
+                            <option value="oculto">Oculto</option>
+                            <option value="disponible">Disponible</option>
+                            <option value="de_paga">De paga</option>
+                        </select>
+                    </label>
+                    <label class="chess-admin-field">
+                        <span>Precio MXN</span>
+                        <input type="number" id="chess-set-price" class="clean-input" min="5" step="1" value="25">
+                    </label>
+                    <div class="chess-admin-field">
+                        <span>Planes</span>
+                        <div class="chess-plan-row">
+                            <label><input type="checkbox" class="chess-plan-chk" value="starter" checked> Starter</label>
+                            <label><input type="checkbox" class="chess-plan-chk" value="premium" checked> Premium</label>
+                            <label><input type="checkbox" class="chess-plan-chk" value="tienda" checked> Tienda</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sticker-dropzone-modern" id="chess-set-dropzone" style="margin: 0; min-height: 120px;">
+                    <i class="fas fa-chess-knight" style="font-size: 2.2rem; color: #00d2ff;"></i>
+                    <div style="font-weight: 800; color: #fff; font-size: 1.02rem;" id="chess-set-drop-label">
+                        Arrastra las imágenes de las piezas o haz clic para cargar
+                    </div>
+                    <div style="font-size: 0.8rem; color: #94a3b8;">
+                        Puedes soltar varias a la vez. El tipo se detecta por el nombre (white-king.png, peon-negro.png, wQ.png).
+                    </div>
+                    <input type="file" id="input-chess-set-files" accept="image/*" multiple style="display: none;">
+                </div>
+
+                <div class="chess-upload-list" id="chess-upload-list"></div>
+                <div class="chess-slots-grid" id="chess-slots-grid"></div>
+
+                <div class="chess-editor-actions">
+                    <button type="button" id="btn-chess-cancel" class="chess-admin-btn">Cancelar</button>
+                    <button type="button" id="btn-chess-save" class="btn-action-primary">GUARDAR SET</button>
+                </div>
+            </div>
+
+            <div class="chess-admin-bar">
+                <span>Catálogo de Sets (<span id="chess-sets-count">0</span>)</span>
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
+                    <input type="text" id="chess-set-search" class="clean-input" placeholder="Buscar set..." style="min-width: 190px;">
+                    <button type="button" id="btn-chess-save-catalog" class="btn-action-primary">GUARDAR CAMBIOS</button>
+                </div>
+            </div>
+
+            <div class="chess-sets-grid" id="chess-sets-grid">
+                <p class="chess-admin-empty">Cargando sets de ajedrez...</p>
             </div>
         </div>
 

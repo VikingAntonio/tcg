@@ -22,6 +22,7 @@ const CSV_COLUMN: Record<string, string> = {
   background: "purchased_background_ids",
   spirit: "purchased_spirit_ids",
   pack: "purchased_pack_ids",
+  chess_set: "purchased_chess_set_ids",
 };
 
 function normalizeItemType(raw: string | null | undefined): string | null {
@@ -31,6 +32,7 @@ function normalizeItemType(raw: string | null | undefined): string | null {
   if (v === "background" || v === "backgrounds" || v === "fondo" || v === "fondos") return "background";
   if (v === "spirit" || v === "spirits" || v === "assistant") return "spirit";
   if (v === "pack" || v === "packs") return "pack";
+  if (v === "chess_set" || v === "chess" || v === "ajedrez" || v === "chessset") return "chess_set";
   return null;
 }
 
@@ -120,6 +122,7 @@ async function fetchSnapshot(supabase: any, type: string, id: string): Promise<R
     : type === "background" ? "slot_backgrounds"
     : type === "spirit" ? "spirits"
     : type === "pack" ? "product_packs"
+    : type === "chess_set" ? "chess_piece_sets"
     : null;
   if (!table) return {};
   const { data } = await supabase.from(table).select("*").eq("id", id).maybeSingle();
@@ -338,8 +341,8 @@ async function applyPaidCheckoutSession(supabase: any, session: any): Promise<{ 
     return { granted: [] };
   }
 
-  // --- Artículo individual (accesorio / sticker / fondo / asistente 3D) ---
-  if (purchaseType === "accessory" || purchaseType === "sticker" || purchaseType === "background" || purchaseType === "spirit") {
+  // --- Artículo individual (accesorio / sticker / fondo / asistente 3D / set de ajedrez) ---
+  if (purchaseType === "accessory" || purchaseType === "sticker" || purchaseType === "background" || purchaseType === "spirit" || purchaseType === "chess_set") {
     const itemId = metadata[`${purchaseType}_id`];
     if (!itemId) return { granted: [] };
 

@@ -322,6 +322,46 @@
             filter: brightness(1.15);
         }
 
+        /* Chess mode card (no altera las tarjetas existentes) */
+        .mode-card.chess {
+            border-color: rgba(168, 85, 247, 0.28);
+        }
+        .mode-card.chess:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 20px 40px rgba(168, 85, 247, 0.18), 0 0 30px rgba(168, 85, 247, 0.06);
+            border-color: #a855f7;
+        }
+        .chess-config-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr auto;
+            gap: 16px;
+            align-items: end;
+        }
+        .chess-config-row .btn-play {
+            width: auto;
+            height: 46px;
+            padding: 0 26px;
+            white-space: nowrap;
+        }
+        .btn-play-chess {
+            background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+            color: #fff;
+            box-shadow: 0 4px 15px rgba(139, 92, 246, 0.35);
+        }
+        .btn-play-chess:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(139, 92, 246, 0.55);
+            filter: brightness(1.1);
+        }
+        @media (max-width: 850px) {
+            .chess-config-row {
+                grid-template-columns: 1fr;
+            }
+            .chess-config-row .btn-play {
+                width: 100%;
+            }
+        }
+
         /* Auth Locked UI */
         .auth-locked-container {
             display: flex;
@@ -923,6 +963,43 @@
                 </div>
             </div>
 
+            <!-- Chess Mode Column -->
+            <div class="mode-card chess" style="grid-column: 1 / -1;">
+                <div style="text-align: center;">
+                    <h2>Ajedrez</h2>
+                </div>
+                <p class="card-desc" style="text-align: center; min-height: 0; margin-top: -12px;">
+                    Tablero clásico con piezas originales o tus propios sets. Juega controlando ambos lados o contra la IA.
+                </p>
+                <div class="chess-config-row">
+                    <div class="form-group">
+                        <label>Modo de juego <span>*</span></label>
+                        <select id="chess-mode" class="select-input">
+                            <option value="local">1 Jugador (ambos lados)</option>
+                            <option value="ai">Contra la IA</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Dificultad <span>*</span></label>
+                        <select id="chess-level" class="select-input">
+                            <option value="easy">Fácil</option>
+                            <option value="medium" selected>Medio</option>
+                            <option value="hard">Difícil</option>
+                            <option value="master">Maestro</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Set de piezas <span>*</span></label>
+                        <select id="chess-set-select" class="select-input">
+                            <option value="classic">Clásico</option>
+                        </select>
+                    </div>
+                    <button id="btn-start-chess" class="btn-play btn-play-chess">
+                        <i class="fas fa-chess-knight"></i> JUGAR AJEDREZ
+                    </button>
+                </div>
+            </div>
+
         </section>
     </main>
 
@@ -1492,5 +1569,6 @@
 
         });
     </script>
+    <script src="js/chess-config.js"></script>
 </body>
 </html>
