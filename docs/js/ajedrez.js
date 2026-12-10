@@ -583,7 +583,7 @@
         div.dataset.src = url || '';
         if (url) {
             const img = document.createElement('img');
-            img.src = optimizeImage(url, 180);
+            img.src = optimizeImage(url, 240);
             img.alt = NAMES[t] + ' ' + COLOR_NAME[c];
             img.draggable = false;
             img.addEventListener('error', () => {
@@ -717,7 +717,7 @@
         const url = G.pieceMap[code];
         if (url) {
             const img = document.createElement('img');
-            img.src = optimizeImage(url, 90);
+            img.src = optimizeImage(url, 120);
             img.alt = NAMES[t];
             img.addEventListener('error', () => {
                 img.remove();
@@ -740,7 +740,7 @@
             const url = G.pieceMap[code];
             if (url) {
                 const img = document.createElement('img');
-                img.src = optimizeImage(url, 90);
+                img.src = optimizeImage(url, 120);
                 img.alt = code;
                 img.addEventListener('error', () => {
                     img.remove();
@@ -952,7 +952,7 @@
             const url = G.pieceMap[code];
             if (url) {
                 const img = document.createElement('img');
-                img.src = optimizeImage(url, 160);
+                img.src = optimizeImage(url, 240);
                 img.alt = NAMES[type];
                 btn.appendChild(img);
             } else {
