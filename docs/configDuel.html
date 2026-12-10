@@ -324,38 +324,57 @@
 
         /* Chess mode card (no altera las tarjetas existentes) */
         .mode-card.chess {
-            border-color: rgba(168, 85, 247, 0.28);
+            border-color: rgba(168, 85, 247, 0.35);
+            gap: 18px;
         }
         .mode-card.chess:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 20px 40px rgba(168, 85, 247, 0.18), 0 0 30px rgba(168, 85, 247, 0.06);
             border-color: #a855f7;
         }
+        .mode-card.chess h2 {
+            margin: 0;
+        }
         .chess-config-row {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1fr auto;
+            display: flex;
+            flex-wrap: wrap;
             gap: 16px;
-            align-items: end;
+            align-items: flex-end;
+        }
+        .chess-config-row .form-group {
+            flex: 1 1 170px;
+            min-width: 0;
+            margin-bottom: 0;
+        }
+        .chess-config-row .form-group[hidden] {
+            display: none;
         }
         .chess-config-row .btn-play {
+            flex: 0 0 auto;
             width: auto;
             height: 46px;
-            padding: 0 26px;
+            padding: 0 30px;
             white-space: nowrap;
         }
         .btn-play-chess {
-            background: linear-gradient(135deg, #8b5cf6, #6d28d9);
+            background: #a855f7;
+            border: 1px solid #a855f7;
             color: #fff;
-            box-shadow: 0 4px 15px rgba(139, 92, 246, 0.35);
+            box-shadow: none;
+            transition: none;
         }
         .btn-play-chess:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 25px rgba(139, 92, 246, 0.55);
-            filter: brightness(1.1);
+            background: #9333ea;
+            border-color: #9333ea;
+            box-shadow: none;
+            filter: none;
+            transform: none;
         }
         @media (max-width: 850px) {
             .chess-config-row {
-                grid-template-columns: 1fr;
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .chess-config-row .form-group {
+                flex: 0 0 auto;
             }
             .chess-config-row .btn-play {
                 width: 100%;
@@ -955,22 +974,17 @@
 
             <!-- Chess Mode Column -->
             <div class="mode-card chess" style="grid-column: 1 / -1;">
-                <div style="text-align: center;">
-                    <h2>Ajedrez</h2>
-                </div>
-                <p class="card-desc" style="text-align: center; min-height: 0; margin-top: -12px;">
-                    Tablero clásico con piezas originales o tus propios sets. Juega controlando ambos lados o contra la IA.
-                </p>
+                <h2>Ajedrez</h2>
                 <div class="chess-config-row">
                     <div class="form-group">
-                        <label>Modo de juego <span>*</span></label>
+                        <label>Modo</label>
                         <select id="chess-mode" class="select-input">
-                            <option value="local">1 Jugador (ambos lados)</option>
+                            <option value="local">1 jugador</option>
                             <option value="ai">Contra la IA</option>
                         </select>
                     </div>
-                    <div class="form-group">
-                        <label>Dificultad <span>*</span></label>
+                    <div class="form-group" id="chess-level-field">
+                        <label>Dificultad</label>
                         <select id="chess-level" class="select-input">
                             <option value="easy">Fácil</option>
                             <option value="medium" selected>Medio</option>
@@ -979,14 +993,12 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label>Set de piezas <span>*</span></label>
+                        <label>Set de piezas</label>
                         <select id="chess-set-select" class="select-input">
                             <option value="classic">Clásico</option>
                         </select>
                     </div>
-                    <button id="btn-start-chess" class="btn-play btn-play-chess">
-                        <i class="fas fa-chess-knight"></i> JUGAR AJEDREZ
-                    </button>
+                    <button type="button" id="btn-start-chess" class="btn-play btn-play-chess">Jugar</button>
                 </div>
             </div>
 

@@ -14,9 +14,10 @@
 
         const toggleLevel = () => {
             if (!level) return;
-            level.disabled = mode.value !== 'ai';
+            const isAI = mode.value === 'ai';
+            level.disabled = !isAI;
             const field = level.closest('.form-group');
-            if (field) field.style.opacity = level.disabled ? '0.5' : '1';
+            if (field) field.hidden = !isAI;
         };
         mode.addEventListener('change', toggleLevel);
         toggleLevel();
@@ -57,7 +58,7 @@
                     .map((s) => s.trim())
                     .includes(String(set.id));
                 const available = isAdmin || owned || free;
-                option.textContent = set.name + (available ? '' : ' · 🔒 $' + (Number(set.price_mxn) || 0));
+                option.textContent = set.name + (available ? '' : ' · $' + (Number(set.price_mxn) || 0));
                 select.appendChild(option);
             });
         } catch (_) { /* tabla aún no creada: se queda solo el set clásico */ }
