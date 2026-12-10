@@ -71,7 +71,8 @@ en varios decks cuenta una vez.
 | **Decks** | menú de decks, vista de deck, modo lista, **Probar Deck** → duelo |
 | **Wanted** | todas las listas con sus cartas y el popup |
 | **Inversiones** | menú de colecciones, álbum con flip, slide, lista, popup con precio |
-| **Asistente** | el modelo 3D de la esquina (el elegido por la tienda): se puede girar con el dedo, cambiar de tamaño y abrir el detalle. En sus opciones están **Jugar** (`configDuel.html`, el tablero según el dispositivo) y **Libre** (`configMagic.html`). El chat y el escaneo no se ofrecen porque necesitan la IA en línea. |
+| **Asistente** | el modelo 3D de la esquina (el elegido por la tienda): se puede girar con el dedo, cambiar de tamaño y abrir el detalle. En sus opciones están **Jugar** (`configDuel.html`, el tablero según el dispositivo), **Libre** (`configMagic.html`) y **Ajedrez** (`ajedrez.html`). El chat y el escaneo no se ofrecen porque necesitan la IA en línea. |
+| **Ajedrez** | partida local o contra la IA, con los sets de piezas que tenga la tienda. Los sets custom se descargan con sus imágenes y se pueden elegir sin conexión. |
 | **Fondos y stickers** | los que la tienda tenga publicados en sus slots: se ven en el inicio igual que con internet. |
 
 No incluye: carrito y pagos, subastas, preventas, productos sellados, claims,
@@ -106,6 +107,10 @@ el chat no hacen nada (no hay servidor).
 - **Fondos y stickers:** salen de `store_customizations` (ya se sincronizaba) y
   sus imágenes se bajan con el resto, en `w=450`, una sola vez. No se descarga
   el catálogo completo de fondos, solo los que la tienda tiene puestos.
+- **Ajedrez:** se guarda la tabla `chess_piece_sets` completa y sus imágenes
+  (`pieces` y `preview_url`). En la copia sin conexión los sets descargados se muestran
+  desbloqueados, porque es la biblioteca privada del dueño; el motor y el
+  worker de la IA van en el caparazón, así que también juega contra la IA.
 - **Optimización:** las imágenes se piden a un proxy con `w=400` + `webp` + `q=72`,
   así una carta pesa ~25-40 KB en vez de 200-400 KB. Con ~2000 imágenes el
   paquete ronda **60-90 MB**.
@@ -154,7 +159,7 @@ el chat no hacen nada (no hay servidor).
   ```
 
 - Después de tocar **cualquier** archivo de `offline/`, de `js/` o de `css/`,
-  sube el número en `offline/js/offline-version.js`. La próxima carga con
+  sube el número en `offline/js/offline-version.js` (ahora `v53`). La próxima carga con
   internet vuelve a llenar el caparazón encima del anterior; el viejo se
   conserva hasta que el nuevo esté completo, así abrir sin red no rompe el
   duelo ni el asistente.
@@ -171,6 +176,6 @@ el chat no hacen nada (no hay servidor).
   | `js/offline-sync.js` | descarga de datos + imágenes y estado de la copia |
   | `js/offline-db.js` | almacén local en IndexedDB (tablas, metadatos e imágenes) |
   | `js/offline-supabase.js` | cliente de datos compatible con las vistas |
-  | `js/offline-ui.js` | botón, panel de descarga, aviso "Sin conexión" y accesos a duelo/Magic |
+  | `js/offline-ui.js` | botón, panel de descarga, aviso "Sin conexión" y accesos a duelo/Magic/Ajedrez |
   | `offline.css` | estilos del panel y del aviso |
   | `js/offline-version.js` | versión del caparazón |

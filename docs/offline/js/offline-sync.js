@@ -559,6 +559,7 @@
             '/offline/magic.html',
             '/offline/magicMobile.html',
             '/offline/configMagic.html',
+            '/offline/ajedrez.html',
             '/offline/offline.css',
             '/offline/manifest.webmanifest',
             '/offline/js/offline-version.js',
@@ -622,6 +623,9 @@
             '/js/duel.js',
             '/js/duelmobile.js',
             '/js/magic.js',
+            '/js/chess-core.js',
+            '/js/chess-ai-worker.js',
+            '/js/ajedrez.js',
             '/css/style.css',
             '/css/cards.css',
             '/css/multiFoils.css',
@@ -636,7 +640,8 @@
             '/css/subastas_v2.css',
             '/css/duel.css',
             '/css/duelmobile.css',
-            '/css/magic.css'
+            '/css/magic.css',
+            '/css/ajedrez.css'
         ];
     }
 
@@ -771,6 +776,18 @@
         }
         tables.wishlist = wishlist;
 
+        // Sets de piezas de ajedrez: se guarda el catálogo visible para que
+        // las piezas custom estén disponibles sin conexión. Sus imágenes las
+        // recoge collectImageEntries() al recorrer `pieces` y `preview_url`.
+        let chessSets = [];
+        try {
+            onProgress({ phase: 'data', message: 'Descargando piezas de ajedrez…' });
+            chessSets = await fetchAll('chess_piece_sets', 'select=*&order=created_at.asc');
+        } catch (e) {
+            console.warn('Sets de ajedrez no disponibles para la copia:', e && e.message);
+        }
+        tables.chess_piece_sets = chessSets;
+
         // Opcionales: si la tabla no existe o no hay permisos, se ignora.
         try {
             tables.store_customizations = await fetchAll('store_customizations', `select=*&user_id=eq.${ownerId}`);
@@ -802,6 +819,7 @@
             albums: albums.length,
             albumCards: albumSlots.length,
             wishlist: wishlist.length,
+            chessSets: chessSets.length,
             assistant: hasAssistant ? 1 : 0
         };
 

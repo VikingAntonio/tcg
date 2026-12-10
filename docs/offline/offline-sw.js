@@ -293,7 +293,11 @@ self.addEventListener('fetch', event => {
     if (isShellRequest(url)) {
         // La sincronización pide los archivos con cache:'reload' para traer la
         // versión nueva; si se contestara desde aquí nunca se actualizaría.
-        const wantsFresh = request.cache === 'reload' || request.cache === 'no-store';
+        // Al recargar la página el navegador también marca los subrecursos
+        // como `reload`; sin conexión eso no puede saltarse la caché o la app
+        // abriría sin CSS/JS. Solo se busca red cuando hay conexión.
+        const wantsFresh = self.navigator.onLine &&
+            (request.cache === 'reload' || request.cache === 'no-store');
         event.respondWith((async () => {
             const cache = await caches.open(SHELL_CACHE);
             if (!wantsFresh) {

@@ -295,6 +295,16 @@
                 if (anchor && anchor.parentNode === menu) anchor.after(item);
                 else menu.insertBefore(item, menu.firstChild);
             }
+
+            if (!qs('#michatbot-opt-play-chess')) {
+                const item = document.createElement('div');
+                item.className = 'michatbot-menu-item';
+                item.id = 'michatbot-opt-play-chess';
+                item.innerHTML = '<i class="fas fa-chess"></i> Ajedrez';
+                const anchor = qs('#michatbot-opt-play-magic') || qs('#michatbot-opt-play-duel');
+                if (anchor && anchor.parentNode === menu) anchor.after(item);
+                else menu.insertBefore(item, menu.firstChild);
+            }
             return true;
         };
 
@@ -309,7 +319,7 @@
         // enlazado sus opciones (initMichatbot sale antes sin modelo) y para
         // que el handler propio de Jugar no navegue dos veces.
         document.addEventListener('click', e => {
-            const item = e.target.closest && e.target.closest('#michatbot-opt-play-duel, #michatbot-opt-play-magic');
+            const item = e.target.closest && e.target.closest('#michatbot-opt-play-duel, #michatbot-opt-play-magic, #michatbot-opt-play-chess');
             if (!item) return;
             e.preventDefault();
             e.stopPropagation();
@@ -318,6 +328,8 @@
             else if (menu) menu.style.display = 'none';
             if (item.id === 'michatbot-opt-play-magic') {
                 location.href = '/offline/configMagic.html';
+            } else if (item.id === 'michatbot-opt-play-chess') {
+                location.href = '/offline/ajedrez.html?from=offline';
             } else {
                 location.href = isMobileDevice() ? '/offline/configDuelMobile.html' : '/offline/configDuel.html';
             }
@@ -562,7 +574,7 @@
 
     // En los tableros de juego el botón estorba: se oculta y se actualiza
     // desde el menú.
-    const GAME_BOARD = /(duel|duelmobile|magic|magicMobile)\.html$/.test(location.pathname);
+    const GAME_BOARD = /(duel|duelmobile|magic|magicMobile|ajedrez)\.html$/.test(location.pathname);
 
     // La copia offline no escribe en el servidor. Cualquier aviso de "no se
     // pudo guardar" es ruido: el dato y la imagen ya se ven bien en local.

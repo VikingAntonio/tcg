@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<script>
+(function(){try{var p=new URLSearchParams(location.search);if(!p.get('store')&&!p.get('id')&&!p.get('user')){var s=localStorage.getItem('tcg_offline_store');if(s){p.set('store',s);history.replaceState(null,'',location.pathname+'?'+p.toString()+(location.hash||''));}}}catch(e){}})();
+</script>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#070b12">
+    <link rel="icon" type="image/png" href="/favi.png">
+    <title>Ajedrez</title>
+    <link rel="stylesheet" href="vendor/fa/all.min.css">
+    <link rel="stylesheet" href="vendor/fonts.css">
+    <link rel="stylesheet" href="/css/ajedrez.css">
+    <link rel="stylesheet" href="offline.css">
+</head>
+<body class="chess-body">
+    <div class="chess-bg" aria-hidden="true">
+        <span class="chess-blob chess-blob-1"></span>
+        <span class="chess-blob chess-blob-2"></span>
+    </div>
+
+    <header class="chess-header">
+        <a href="configDuel.html" id="chess-back" class="chess-back">
+            <i class="fas fa-arrow-left"></i><span>Volver</span>
+        </a>
+        <div class="chess-header-actions">
+            <button type="button" id="btn-chess-flip" class="chess-icon-btn" title="Girar tablero" aria-label="Girar tablero">
+                <i class="fas fa-arrows-rotate"></i>
+            </button>
+            <button type="button" id="btn-chess-undo" class="chess-icon-btn" title="Deshacer jugada" aria-label="Deshacer jugada">
+                <i class="fas fa-rotate-left"></i>
+            </button>
+            <button type="button" id="btn-chess-new" class="chess-btn primary small">
+                <i class="fas fa-plus"></i><span>Nueva</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="chess-main">
+        <section class="chess-board-col">
+            <div class="chess-player-row" id="player-top">
+                <span class="chess-player-dot" id="dot-top"></span>
+                <span class="chess-player-name" id="name-top">Negras</span>
+                <span class="chess-player-badge" id="badge-top"></span>
+            </div>
+
+            <div class="chess-board-shell">
+                <div id="chess-board" class="chess-board theme-classic" role="grid" aria-label="Tablero de ajedrez"></div>
+                <div id="chess-thinking" class="chess-thinking" hidden>
+                    <span class="chess-spinner"></span> IA pensando…
+                </div>
+            </div>
+
+            <div class="chess-player-row bottom" id="player-bottom">
+                <span class="chess-player-dot" id="dot-bottom"></span>
+                <span class="chess-player-name" id="name-bottom">Blancas</span>
+                <span class="chess-player-badge" id="badge-bottom"></span>
+            </div>
+
+            <div class="chess-status" id="chess-status">
+                <span class="chess-turn-dot" id="turn-dot"></span>
+                <span id="chess-status-text">Turno de las blancas</span>
+                <span id="chess-piece-info" class="chess-piece-info">Pulsa una pieza para ver su nombre</span>
+            </div>
+        </section>
+
+        <aside class="chess-panel" id="chess-panel">
+            <button type="button" class="chess-panel-toggle" id="chess-panel-toggle" aria-expanded="false" aria-controls="chess-panel-body">
+                <span>Panel</span>
+                <i class="fas fa-chevron-down"></i>
+            </button>
+            <div class="chess-panel-body" id="chess-panel-body">
+                <div class="chess-card">
+                    <h2>Partida</h2>
+
+                    <label class="chess-field">
+                        <span>Modo</span>
+                        <select id="chess-mode">
+                            <option value="local">1 jugador</option>
+                            <option value="ai">Contra la IA</option>
+                        </select>
+                    </label>
+
+                    <label class="chess-field" id="field-level">
+                        <span>Dificultad</span>
+                        <select id="chess-level">
+                            <option value="easy">Fácil</option>
+                            <option value="medium" selected>Medio</option>
+                            <option value="hard">Difícil</option>
+                            <option value="master">Maestro</option>
+                        </select>
+                    </label>
+
+                    <label class="chess-field" id="field-color">
+                        <span>Juegas con</span>
+                        <select id="chess-color">
+                            <option value="1">Blancas</option>
+                            <option value="-1">Negras</option>
+                        </select>
+                    </label>
+
+                    <label class="chess-field">
+                        <span>Set de piezas</span>
+                        <select id="chess-set">
+                            <option value="classic">Clásico</option>
+                        </select>
+                    </label>
+
+                    <div class="chess-set-preview" id="chess-set-preview" aria-hidden="true"></div>
+
+                    <label class="chess-field">
+                        <span>Tablero</span>
+                        <select id="chess-board-theme">
+                            <option value="classic">Clásico</option>
+                            <option value="emerald">Esmeralda</option>
+                            <option value="ocean">Océano</option>
+                            <option value="night">Nocturno</option>
+                        </select>
+                    </label>
+
+                </div>
+
+                <div class="chess-card">
+                    <h2>Jugadas</h2>
+                    <div class="chess-moves" id="chess-moves">
+                        <p class="chess-empty">Sin jugadas todavía</p>
+                    </div>
+                </div>
+
+                <div class="chess-card">
+                    <h2>Capturadas</h2>
+                    <div class="chess-captured-row">
+                        <span>Blancas capturaron</span>
+                        <div id="captured-white" class="chess-captured-list"></div>
+                    </div>
+                    <div class="chess-captured-row">
+                        <span>Negras capturaron</span>
+                        <div id="captured-black" class="chess-captured-list"></div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <div class="chess-overlay" id="promotion-overlay" hidden>
+        <div class="chess-dialog">
+            <h3>Elige la pieza</h3>
+            <p>Tu peón llega a la última fila.</p>
+            <div class="promo-options" id="promo-options"></div>
+        </div>
+    </div>
+
+    <div class="chess-overlay" id="gameover-overlay" hidden>
+        <div class="chess-dialog">
+            <h3 id="gameover-title">Fin de la partida</h3>
+            <p id="gameover-text"></p>
+            <div class="chess-dialog-actions">
+                <button type="button" id="btn-gameover-close" class="chess-btn ghost">Ver tablero</button>
+                <button type="button" id="btn-gameover-new" class="chess-btn primary">Nueva partida</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="chess-overlay" id="confirm-overlay" hidden>
+        <div class="chess-dialog">
+            <h3 id="confirm-title">¿Nueva partida?</h3>
+            <p id="confirm-text">Se perderá la partida actual.</p>
+            <div class="chess-dialog-actions">
+                <button type="button" id="btn-confirm-cancel" class="chess-btn ghost">Cancelar</button>
+                <button type="button" id="btn-confirm-ok" class="chess-btn primary">Continuar</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="vendor/jquery.min.js"></script>
+    <script src="vendor/sweetalert2.all.min.js"></script>
+    <script src="js/offline-version.js"></script>
+    <script src="js/offline-db.js"></script>
+    <script src="js/offline-supabase.js"></script>
+    <script src="js/offline-sync.js"></script>
+    <script src="/js/chess-core.js"></script>
+    <script src="/js/ajedrez.js"></script>
+    <script src="js/offline-ui.js"></script>
+</body>
+</html>
