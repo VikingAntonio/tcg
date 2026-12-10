@@ -1466,9 +1466,11 @@
                         Arrastra las imágenes de las piezas o haz clic para cargar
                     </div>
                     <div style="font-size: 0.8rem; color: #94a3b8;">
-                        Puedes soltar varias a la vez. El tipo se detecta por el nombre (white-king.png, peon-negro.png, wQ.png).
+                        PNG o WebP con transparencia, 512×512 px, pieza centrada con ~8% de margen.
+                        Puedes soltar varias a la vez; el tipo se detecta por el nombre (white-king.png, peon-negro.png, wQ.png).
+                        Se optimizan automáticamente al subirlas.
                     </div>
-                    <input type="file" id="input-chess-set-files" accept="image/*" multiple style="display: none;">
+                    <input type="file" id="input-chess-set-files" accept="image/png,image/webp" multiple style="display: none;">
                 </div>
 
                 <div class="chess-upload-list" id="chess-upload-list"></div>

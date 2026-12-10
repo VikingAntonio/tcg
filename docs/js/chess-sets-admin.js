@@ -15,6 +15,10 @@
         bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟'
     };
 
+    // 512 px es suficiente para el tablero a DPR 3; se fuerza el reescalado
+    // aunque el archivo pese poco, para no guardar originales de 2000 px.
+    const PIECE_UPLOAD = { maxDimension: 512, quality: 0.9, force: true };
+
     const state = {
         sets: [],
         pending: null,
@@ -390,9 +394,9 @@
 
     async function handleFiles(files) {
         if (!state.pending) openEditor(null);
-        const valid = Array.from(files || []).filter((f) => f.type && f.type.startsWith('image/'));
+        const valid = Array.from(files || []).filter((f) => /^image\/(png|webp)$/i.test(f.type || ''));
         if (!valid.length) {
-            Swal.fire('Formato no válido', 'Selecciona archivos de imagen (PNG, JPG o WebP).', 'warning');
+            Swal.fire('Formato no válido', 'Usa PNG o WebP con fondo transparente, 512×512 px.', 'warning');
             return;
         }
         if (!window.MediaUpload || !MediaUpload.uploadImage) {
@@ -403,7 +407,7 @@
         dom.dropLabel.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Subiendo ' + valid.length + ' imagen(es)...';
         try {
             for (const file of valid) {
-                const url = await MediaUpload.uploadImage(file, { maxDimension: 900 });
+                const url = await MediaUpload.uploadImage(file, PIECE_UPLOAD);
                 if (!url) continue;
                 state.pending.uploads.push({
                     id: 'u' + Date.now() + Math.random().toString(36).slice(2, 7),
@@ -508,7 +512,7 @@
                         '<button type="button" class="chess-admin-btn tiny" data-pick-slot="' + code + '"><i class="fas fa-upload"></i> ' + (url ? 'Cambiar' : 'Subir') + '</button>' +
                         (url ? '<button type="button" class="chess-admin-btn tiny danger" data-clear-slot="' + code + '" title="Quitar"><i class="fas fa-xmark"></i></button>' : '') +
                     '</div>' +
-                    '<input type="file" accept="image/*" data-slot-input="' + code + '" hidden>' +
+                    '<input type="file" accept="image/png,image/webp" data-slot-input="' + code + '" hidden>' +
                 '</div>';
         }).join('');
     }
@@ -537,13 +541,17 @@
         const file = (input.files || [])[0];
         input.value = '';
         if (!file) return;
+        if (!/^image\/(png|webp)$/i.test(file.type || '')) {
+            Swal.fire('Formato no válido', 'Usa PNG o WebP con fondo transparente, 512×512 px.', 'warning');
+            return;
+        }
         if (!window.MediaUpload || !MediaUpload.uploadImage) {
             Swal.fire('No disponible', 'El cargador de imágenes no está cargado.', 'error');
             return;
         }
         try {
             Swal.fire({ title: 'Subiendo pieza...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-            const url = await MediaUpload.uploadImage(file, { maxDimension: 900 });
+            const url = await MediaUpload.uploadImage(file, PIECE_UPLOAD);
             if (url) {
                 state.pending.pieces[code] = url;
                 renderSlots();
