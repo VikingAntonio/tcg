@@ -12,6 +12,8 @@
     }
 
     const GLYPH = { 1: '♟', 2: '♞', 3: '♝', 4: '♜', 5: '♛', 6: '♚' };
+    const MOVE_ANIM_MS = 300;
+    const AI_THINK_MS = 650;
     const NAMES = { 1: 'Peón', 2: 'Caballo', 3: 'Alfil', 4: 'Torre', 5: 'Dama', 6: 'Rey' };
     const COLOR_NAME = { 1: 'blanco', '-1': 'negro' };
     const LEVEL_LABEL = { easy: 'Fácil', medium: 'Medio', hard: 'Difícil', master: 'Maestro' };
@@ -41,7 +43,10 @@
         theme: 'classic',
         worker: null,
         aiReqId: 0,
+        aiTimer: null,
         watchdog: null,
+        lastMoveAt: 0,
+        activeAnims: [],
         press: null,
         dragging: false,
         ghost: null,
@@ -321,10 +326,12 @@
         G.over = false;
         G.overText = '';
         G.flipped = G.mode === 'ai' ? G.playerColor === -1 : false;
+        G.lastMoveAt = 0;
+        cancelAnimations();
         hideOverlays();
         render();
         if (G.mode === 'ai' && G.chess.turn !== G.playerColor) {
-            setTimeout(scheduleAI, 420);
+            setTimeout(scheduleAI, 300);
         }
         if (!opts.silent) savePrefs();
     }
@@ -360,6 +367,7 @@
         G.selected = -1;
         G.legal = [];
         G.keys.push(C.positionKey(G.chess));
+        G.lastMoveAt = performance.now();
         render();
         animateMove(move);
 
@@ -396,10 +404,24 @@
         const dy = a.top - b.top;
         if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
 
-        piece.animate(
+        piece.getAnimations().forEach((item) => item.cancel());
+        const anim = piece.animate(
             [{ transform: 'translate(' + dx + 'px, ' + dy + 'px)' }, { transform: 'translate(0, 0)' }],
-            { duration: 230, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' }
+            { duration: MOVE_ANIM_MS, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' }
         );
+        G.activeAnims.push(anim);
+        const cleanup = () => {
+            G.activeAnims = G.activeAnims.filter((item) => item !== anim);
+        };
+        anim.addEventListener('finish', cleanup, { once: true });
+        anim.addEventListener('cancel', cleanup, { once: true });
+    }
+
+    function cancelAnimations() {
+        G.activeAnims.forEach((anim) => {
+            try { anim.cancel(); } catch (_) { /* animación ya terminada */ }
+        });
+        G.activeAnims = [];
     }
 
     function undoMove() {
@@ -413,6 +435,8 @@
 
         G.selected = -1;
         G.legal = [];
+        G.lastMoveAt = 0;
+        cancelAnimations();
         render();
 
         if (G.mode === 'ai' && G.chess.turn !== G.playerColor) {
@@ -953,9 +977,23 @@
     /* --------------------------------- IA ---------------------------------- */
 
     function scheduleAI() {
-        if (G.mode !== 'ai' || G.over || G.chess.turn === G.playerColor) return;
+        if (G.mode !== 'ai' || G.over || G.thinking || G.chess.turn === G.playerColor) return;
         G.thinking = true;
-        render();
+        renderStatus();
+
+        clearTimeout(G.aiTimer);
+        const elapsed = G.lastMoveAt ? performance.now() - G.lastMoveAt : MOVE_ANIM_MS;
+        const wait = Math.max(0, MOVE_ANIM_MS - elapsed) + AI_THINK_MS;
+        G.aiTimer = setTimeout(startAI, wait);
+    }
+
+    function startAI() {
+        G.aiTimer = null;
+        if (!G.thinking || G.mode !== 'ai' || G.over || G.chess.turn === G.playerColor) {
+            G.thinking = false;
+            renderStatus();
+            return;
+        }
 
         const id = ++G.aiReqId;
         const worker = getWorker();
@@ -1036,6 +1074,8 @@
     function cancelAI() {
         G.aiReqId++;
         G.thinking = false;
+        clearTimeout(G.aiTimer);
+        G.aiTimer = null;
         clearTimeout(G.watchdog);
         if (G.worker) {
             G.worker.terminate();
