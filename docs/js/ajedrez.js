@@ -76,7 +76,11 @@
         if (el.back) {
             const from = new URLSearchParams(location.search).get('from');
             const mobile = window.matchMedia('(max-width: 768px)').matches;
-            el.back.href = from === 'admin' ? 'admin.html' : (mobile ? 'configDuelMobile.html' : 'configDuel.html');
+            el.back.href = from === 'admin'
+                ? 'admin.html'
+                : from === 'offline'
+                    ? '/offline/index.html'
+                    : (mobile ? 'configDuelMobile.html' : 'configDuel.html');
         }
 
         requestAnimationFrame(setSquareSize);
@@ -1170,7 +1174,8 @@
                 return;
             }
             const admin = isAdmin();
-            G.sets = (data || []).filter((s) => admin || s.sale_status !== 'oculto');
+            const offline = !!window.OFFLINE_MODE;
+            G.sets = (data || []).filter((s) => admin || offline || s.sale_status !== 'oculto');
             populateSetSelect();
 
             const pendingId = G.pendingPurchaseSetId;
@@ -1274,6 +1279,7 @@
 
     function isSetAvailable(set) {
         if (!set) return false;
+        if (window.OFFLINE_MODE) return true;
         const user = currentUser();
         const role = String((user && user.role) || 'starter').toLowerCase();
         if (role === 'admin' || role === 'superadmin' || role === 'admin_store') return true;

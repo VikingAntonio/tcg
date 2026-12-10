@@ -57,6 +57,9 @@ REMOVE_TAGS = [
     r'<script type="module" src="/js/loading3d\.js"></script>\s*',
     r'<script src="/js/michatbot-mobile3d\.js"></script>\s*',
     r'<script src="/js/michatbot\.js"></script>\s*',
+    # El ajedrez offline no compra sets: se quita el flujo de compra para no
+    # consultar Stripe ni entitlements que no existen en la copia.
+    r'<script src="/js/tcg-purchase-anim\.js"></script>\s*',
 ]
 
 SHIM = """<script src="js/offline-version.js"></script>
@@ -92,6 +95,7 @@ PAGES = {
     'magic.html': 'magic.html',
     'magicMobile.html': 'magicMobile.html',
     'configMagic.html': 'configMagic.html',
+    'ajedrez.html': 'ajedrez.html',
 }
 
 
