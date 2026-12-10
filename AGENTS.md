@@ -767,3 +767,12 @@ Vista nueva `docs/ajedrez.html` + `docs/js/ajedrez.js` + `docs/css/ajedrez.css`,
 - **Service Worker:** `STATIC_CACHE` → `viking-static-v303`; `ajedrez.html`, `css/ajedrez.css`, `js/ajedrez.js`, `js/chess-core.js`, `js/chess-ai-worker.js`, `js/chess-config.js` y `js/chess-sets-admin.js` están en `URLS_TO_CACHE`.
 - **Pruebas Playwright** (chromium del sistema, `serviceWorkers:'block'`): 34/34 en el juego (escritorio 1400 y móvil 390: 64 casillas, 32 piezas, sin overflow, clic/arrastre, deshacer, giro, tema, promoción, mate, IA en 2 turnos, sets con 32 imágenes y set de paga), 12/12 en `packages.html` (subida, detección, reasignación, aviso de set incompleto, POST/PATCH, catálogo) y 11/11 en configuradores (los 2 modos siguen, sin overflow, deep-link a `ajedrez.html` con modo/nivel). Para `packages.html` hay que simular la sesión de Supabase (`sb-ehszvqwftqgxjggnbcmt-auth-token`) y registrar las rutas específicas **después** de la genérica `**/rest/v1/**` (Playwright prioriza la última).
 - **Pendiente:** el ajedrez no se copia al modo offline (`docs/offline/`); si se quiere jugar sin conexión hay que añadir la vista, assets y el worker al shell offline.
+
+## Ajedrez — configurador y tablero (limpieza visual)
+- En `configDuel.html` / `configDuelMobile.html` la tarjeta Ajedrez muestra solo: título `Ajedrez`, `Modo` (`1 jugador` / `Contra la IA`), `Dificultad` (se oculta en 1 jugador), `Set de piezas` y botón `Jugar`. Sin descripción, sin paréntesis y sin iconos en el botón.
+- Botones de ajedrez (config y juego) en morado plano `#a855f7`, texto blanco, hover `#9333ea`, sin degradados, sombras ni transformaciones.
+- `ajedrez.html`: sin cabecera de marca (solo Volver + acciones). El nombre de la pieza ya no flota sobre el tablero: se muestra en `#chess-piece-info` dentro de `.chess-status`, debajo del tablero.
+- Panel (Partida/Jugadas/Capturadas): en `<=900px` va contraído por defecto (`#chess-panel.collapsed` + `#chess-panel-toggle`); en escritorio siempre visible. El toggle se maneja en `initPanel()` (`js/ajedrez.js`).
+- Sin emojis en la UI (se quitó el trofeo del gameover y el candado de los sets de pago).
+- Animación de movimientos: `animateMove()` / `animatePiece()` (Web Animations, 230 ms, FLIP). Para que se vea el recorrido entre casillas, `.chess-sq` debe tener `overflow: visible`; el recorte queda en `.chess-board` (`overflow:hidden`). Respeta `prefers-reduced-motion`.
+- `STATIC_CACHE` → `viking-static-v304`.

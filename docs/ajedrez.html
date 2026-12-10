@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#070b12">
     <link rel="icon" type="image/png" href="https://vikingtcg.xyz/favi.png">
-    <title>Ajedrez - Vikingdev TCG</title>
+    <title>Ajedrez</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/ajedrez.css">
@@ -20,13 +20,6 @@
         <a href="configDuel.html" id="chess-back" class="chess-back">
             <i class="fas fa-arrow-left"></i><span>Volver</span>
         </a>
-        <div class="chess-title">
-            <span class="chess-title-icon"><i class="fas fa-chess-knight"></i></span>
-            <div>
-                <h1>Ajedrez</h1>
-                <p>Vikingdev TCG</p>
-            </div>
-        </div>
         <div class="chess-header-actions">
             <button type="button" id="btn-chess-flip" class="chess-icon-btn" title="Girar tablero" aria-label="Girar tablero">
                 <i class="fas fa-arrows-rotate"></i>
@@ -50,7 +43,6 @@
 
             <div class="chess-board-shell">
                 <div id="chess-board" class="chess-board theme-classic" role="grid" aria-label="Tablero de ajedrez"></div>
-                <div id="chess-piece-toast" class="chess-piece-toast" aria-live="polite"></div>
                 <div id="chess-thinking" class="chess-thinking" hidden>
                     <span class="chess-spinner"></span> IA pensando…
                 </div>
@@ -69,74 +61,79 @@
             </div>
         </section>
 
-        <aside class="chess-panel">
-            <div class="chess-card">
-                <h2><i class="fas fa-sliders"></i> Partida</h2>
+        <aside class="chess-panel" id="chess-panel">
+            <button type="button" class="chess-panel-toggle" id="chess-panel-toggle" aria-expanded="false" aria-controls="chess-panel-body">
+                <span>Panel</span>
+                <i class="fas fa-chevron-down"></i>
+            </button>
+            <div class="chess-panel-body" id="chess-panel-body">
+                <div class="chess-card">
+                    <h2>Partida</h2>
 
-                <label class="chess-field">
-                    <span>Modo</span>
-                    <select id="chess-mode">
-                        <option value="local">1 jugador · controlo ambos lados</option>
-                        <option value="ai">Contra la IA</option>
-                    </select>
-                </label>
+                    <label class="chess-field">
+                        <span>Modo</span>
+                        <select id="chess-mode">
+                            <option value="local">1 jugador</option>
+                            <option value="ai">Contra la IA</option>
+                        </select>
+                    </label>
 
-                <label class="chess-field" id="field-level">
-                    <span>Dificultad de la IA</span>
-                    <select id="chess-level">
-                        <option value="easy">Fácil</option>
-                        <option value="medium" selected>Medio</option>
-                        <option value="hard">Difícil</option>
-                        <option value="master">Maestro</option>
-                    </select>
-                </label>
+                    <label class="chess-field" id="field-level">
+                        <span>Dificultad</span>
+                        <select id="chess-level">
+                            <option value="easy">Fácil</option>
+                            <option value="medium" selected>Medio</option>
+                            <option value="hard">Difícil</option>
+                            <option value="master">Maestro</option>
+                        </select>
+                    </label>
 
-                <label class="chess-field" id="field-color">
-                    <span>Juegas con</span>
-                    <select id="chess-color">
-                        <option value="1">Blancas</option>
-                        <option value="-1">Negras</option>
-                    </select>
-                </label>
+                    <label class="chess-field" id="field-color">
+                        <span>Juegas con</span>
+                        <select id="chess-color">
+                            <option value="1">Blancas</option>
+                            <option value="-1">Negras</option>
+                        </select>
+                    </label>
 
-                <label class="chess-field">
-                    <span>Set de piezas</span>
-                    <select id="chess-set">
-                        <option value="classic">Clásico</option>
-                    </select>
-                </label>
+                    <label class="chess-field">
+                        <span>Set de piezas</span>
+                        <select id="chess-set">
+                            <option value="classic">Clásico</option>
+                        </select>
+                    </label>
 
-                <div class="chess-set-preview" id="chess-set-preview" aria-hidden="true"></div>
+                    <div class="chess-set-preview" id="chess-set-preview" aria-hidden="true"></div>
 
-                <label class="chess-field">
-                    <span>Tablero</span>
-                    <select id="chess-board-theme">
-                        <option value="classic">Clásico</option>
-                        <option value="emerald">Esmeralda</option>
-                        <option value="ocean">Océano</option>
-                        <option value="night">Nocturno</option>
-                    </select>
-                </label>
+                    <label class="chess-field">
+                        <span>Tablero</span>
+                        <select id="chess-board-theme">
+                            <option value="classic">Clásico</option>
+                            <option value="emerald">Esmeralda</option>
+                            <option value="ocean">Océano</option>
+                            <option value="night">Nocturno</option>
+                        </select>
+                    </label>
 
-                <p class="chess-hint" id="chess-mode-hint">Controlas las piezas de los dos colores.</p>
-            </div>
-
-            <div class="chess-card">
-                <h2><i class="fas fa-list-ol"></i> Jugadas</h2>
-                <div class="chess-moves" id="chess-moves">
-                    <p class="chess-empty">Sin jugadas todavía</p>
                 </div>
-            </div>
 
-            <div class="chess-card">
-                <h2><i class="fas fa-skull"></i> Capturadas</h2>
-                <div class="chess-captured-row">
-                    <span>Blancas capturaron</span>
-                    <div id="captured-white" class="chess-captured-list"></div>
+                <div class="chess-card">
+                    <h2>Jugadas</h2>
+                    <div class="chess-moves" id="chess-moves">
+                        <p class="chess-empty">Sin jugadas todavía</p>
+                    </div>
                 </div>
-                <div class="chess-captured-row">
-                    <span>Negras capturaron</span>
-                    <div id="captured-black" class="chess-captured-list"></div>
+
+                <div class="chess-card">
+                    <h2>Capturadas</h2>
+                    <div class="chess-captured-row">
+                        <span>Blancas capturaron</span>
+                        <div id="captured-white" class="chess-captured-list"></div>
+                    </div>
+                    <div class="chess-captured-row">
+                        <span>Negras capturaron</span>
+                        <div id="captured-black" class="chess-captured-list"></div>
+                    </div>
                 </div>
             </div>
         </aside>
@@ -152,7 +149,6 @@
 
     <div class="chess-overlay" id="gameover-overlay" hidden>
         <div class="chess-dialog">
-            <div class="chess-gameover-icon" id="gameover-icon">🏆</div>
             <h3 id="gameover-title">Fin de la partida</h3>
             <p id="gameover-text"></p>
             <div class="chess-dialog-actions">
