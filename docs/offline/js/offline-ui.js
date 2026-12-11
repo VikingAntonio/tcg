@@ -329,7 +329,7 @@
             if (item.id === 'michatbot-opt-play-magic') {
                 location.href = '/offline/configMagic.html';
             } else if (item.id === 'michatbot-opt-play-chess') {
-                location.href = '/offline/ajedrez.html?from=offline';
+                location.href = '/offline/configAjedrez.html?from=offline';
             } else {
                 location.href = isMobileDevice() ? '/offline/configDuelMobile.html' : '/offline/configDuel.html';
             }

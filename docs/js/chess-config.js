@@ -16,7 +16,7 @@
             if (!level) return;
             const isAI = mode.value === 'ai';
             level.disabled = !isAI;
-            const field = level.closest('.form-group');
+            const field = level.closest('.form-group, .field');
             if (field) field.hidden = !isAI;
         };
         mode.addEventListener('change', toggleLevel);
@@ -27,7 +27,7 @@
             params.set('mode', mode.value === 'ai' ? 'ai' : 'local');
             if (level && mode.value === 'ai') params.set('level', level.value);
             if (setSelect && setSelect.value) params.set('set', setSelect.value);
-            params.set('from', 'config');
+            params.set('from', window.OFFLINE_MODE ? 'offline' : 'config');
             window.location.href = 'ajedrez.html?' + params.toString();
         });
 
@@ -46,9 +46,10 @@
             const user = currentUser();
             const role = String((user && user.role) || 'starter').toLowerCase();
             const isAdmin = ['admin', 'superadmin', 'admin_store'].includes(role);
+            const offline = !!window.OFFLINE_MODE;
 
             data.forEach((set) => {
-                if (set.sale_status === 'oculto' && !isAdmin) return;
+                if (set.sale_status === 'oculto' && !isAdmin && !offline) return;
                 const option = document.createElement('option');
                 option.value = String(set.id);
                 const roles = Array.isArray(set.target_roles) ? set.target_roles : [];
@@ -57,7 +58,7 @@
                     .split(',')
                     .map((s) => s.trim())
                     .includes(String(set.id));
-                const available = isAdmin || owned || free;
+                const available = offline || isAdmin || owned || free;
                 option.textContent = set.name + (available ? '' : ' · $' + (Number(set.price_mxn) || 0));
                 select.appendChild(option);
             });
