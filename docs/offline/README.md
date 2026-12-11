@@ -71,8 +71,8 @@ en varios decks cuenta una vez.
 | **Decks** | menú de decks, vista de deck, modo lista, **Probar Deck** → duelo |
 | **Wanted** | todas las listas con sus cartas y el popup |
 | **Inversiones** | menú de colecciones, álbum con flip, slide, lista, popup con precio |
-| **Asistente** | el modelo 3D de la esquina (el elegido por la tienda): se puede girar con el dedo, cambiar de tamaño y abrir el detalle. En sus opciones están **Jugar** (`configDuel.html`, el tablero según el dispositivo), **Libre** (`configMagic.html`) y **Ajedrez** (`ajedrez.html`). El chat y el escaneo no se ofrecen porque necesitan la IA en línea. |
-| **Ajedrez** | partida local o contra la IA, con los sets de piezas que tenga la tienda. Los sets custom se descargan con sus imágenes y se pueden elegir sin conexión. |
+| **Asistente** | el modelo 3D de la esquina (el elegido por la tienda): se puede girar con el dedo, cambiar de tamaño y abrir el detalle. En sus opciones están **Jugar** (`configDuel.html`, el tablero según el dispositivo), **Libre** (`configMagic.html`) y **Ajedrez** (`configAjedrez.html`, donde se elige modo, dificultad y set de piezas antes del tablero). El chat y el escaneo no se ofrecen porque necesitan la IA en línea. |
+| **Ajedrez** | configurador propio (`configAjedrez.html`): 1 jugador o contra la IA, dificultad y set de piezas; después abre `ajedrez.html`. Los sets custom se descargan con sus imágenes y se pueden elegir sin conexión. |
 | **Fondos y stickers** | los que la tienda tenga publicados en sus slots: se ven en el inicio igual que con internet. |
 
 No incluye: carrito y pagos, subastas, preventas, productos sellados, claims,
@@ -159,7 +159,7 @@ el chat no hacen nada (no hay servidor).
   ```
 
 - Después de tocar **cualquier** archivo de `offline/`, de `js/` o de `css/`,
-  sube el número en `offline/js/offline-version.js` (ahora `v54`). La próxima carga con
+  sube el número en `offline/js/offline-version.js` (ahora `v55`). La próxima carga con
   internet vuelve a llenar el caparazón encima del anterior; el viejo se
   conserva hasta que el nuevo esté completo, así abrir sin red no rompe el
   duelo ni el asistente.
