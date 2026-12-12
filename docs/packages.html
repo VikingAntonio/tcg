@@ -880,6 +880,69 @@
             line-height: 1.5;
             max-width: 720px;
         }
+        .chess-admin-tabs {
+            display: inline-flex;
+            gap: 6px;
+            margin-top: 10px;
+            padding: 4px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .chess-tab {
+            padding: 7px 14px;
+            border: 0;
+            border-radius: 9px;
+            background: transparent;
+            color: #94a3b8;
+            font-family: inherit;
+            font-size: 0.76rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .chess-tab.is-active {
+            background: rgba(0, 210, 255, 0.18);
+            color: #e0f7ff;
+        }
+        .chess-admin-field[hidden] { display: none !important; }
+        .chess-type-picker {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+        }
+        .chess-type-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1px;
+            padding: 5px 6px;
+            min-width: 42px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(0, 0, 0, 0.2);
+            color: #cbd5e1;
+            font-family: inherit;
+            cursor: pointer;
+        }
+        .chess-type-btn.is-active {
+            border-color: #00d2ff;
+            background: rgba(0, 210, 255, 0.16);
+            color: #fff;
+        }
+        .chess-type-glyph { font-size: 1.15rem; line-height: 1; }
+        .chess-type-name { font-size: 0.52rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; }
+        .chess-piece-glyph { font-size: 1.8rem; line-height: 1; color: #e2e8f0; }
+        .chess-type-badge {
+            align-self: flex-start;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 0.6rem;
+            font-weight: 900;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            background: rgba(0, 210, 255, 0.14);
+            color: #a5f3fc;
+        }
         .chess-set-editor {
             display: flex;
             flex-direction: column;
@@ -1421,11 +1484,11 @@
         <div class="section-box" id="section-chess-sets-manager">
             <div class="chess-admin-head">
                 <div>
-                    <h2 class="section-title">Sets de Ajedrez</h2>
-                    <p class="chess-admin-sub">
-                        Sube las 12 imágenes (6 piezas × 2 colores), asigna a cada una su tipo y guárdalas como set.
-                        Los sets pueden ser gratis para ciertos planes, de pago u ocultos.
-                    </p>
+                    <h2 class="section-title">Ajedrez</h2>
+                    <div class="chess-admin-tabs" id="chess-admin-tabs">
+                        <button type="button" class="chess-tab is-active" data-chess-tab="sets">Sets</button>
+                        <button type="button" class="chess-tab" data-chess-tab="pieces">Piezas individuales</button>
+                    </div>
                 </div>
                 <button type="button" id="btn-chess-new-set" class="btn-action-primary">
                     <i class="fas fa-plus"></i> NUEVO SET
@@ -1435,9 +1498,13 @@
             <div id="chess-set-editor" class="chess-set-editor" hidden>
                 <div class="chess-editor-top">
                     <label class="chess-admin-field">
-                        <span>Nombre del set</span>
-                        <input type="text" id="chess-set-name" class="clean-input" maxlength="60" placeholder="Ej: Neón">
+                        <span>Nombre</span>
+                        <input type="text" id="chess-set-name" class="clean-input" maxlength="60" placeholder="Ej: Héroes">
                     </label>
+                    <div class="chess-admin-field" id="chess-piece-type-field" hidden>
+                        <span>Pieza</span>
+                        <div class="chess-type-picker" id="chess-piece-type-picker"></div>
+                    </div>
                     <label class="chess-admin-field">
                         <span>Estado</span>
                         <select id="chess-set-status" class="clean-input">
@@ -1446,11 +1513,11 @@
                             <option value="de_paga">De paga</option>
                         </select>
                     </label>
-                    <label class="chess-admin-field">
+                    <label class="chess-admin-field" id="chess-set-price-field">
                         <span>Precio MXN</span>
                         <input type="number" id="chess-set-price" class="clean-input" min="5" step="1" value="25">
                     </label>
-                    <div class="chess-admin-field">
+                    <div class="chess-admin-field" id="chess-set-plans-field">
                         <span>Planes</span>
                         <div class="chess-plan-row">
                             <label><input type="checkbox" class="chess-plan-chk" value="starter" checked> Starter</label>
@@ -1463,12 +1530,10 @@
                 <div class="sticker-dropzone-modern" id="chess-set-dropzone" style="margin: 0; min-height: 120px;">
                     <i class="fas fa-chess-knight" style="font-size: 2.2rem; color: #00d2ff;"></i>
                     <div style="font-weight: 800; color: #fff; font-size: 1.02rem;" id="chess-set-drop-label">
-                        Arrastra las imágenes de las piezas o haz clic para cargar
+                        Arrastra las 6 imágenes o haz clic
                     </div>
-                    <div style="font-size: 0.8rem; color: #94a3b8;">
-                        PNG o WebP con transparencia, 512×512 px, pieza centrada con ~8% de margen.
-                        Puedes soltar varias a la vez; el tipo se detecta por el nombre (white-king.png, peon-negro.png, wQ.png).
-                        Se optimizan automáticamente al subirlas.
+                    <div style="font-size: 0.78rem; color: #94a3b8;">
+                        PNG o WebP · 512×512 · transparente
                     </div>
                     <input type="file" id="input-chess-set-files" accept="image/png,image/webp" multiple style="display: none;">
                 </div>
@@ -1478,20 +1543,20 @@
 
                 <div class="chess-editor-actions">
                     <button type="button" id="btn-chess-cancel" class="chess-admin-btn">Cancelar</button>
-                    <button type="button" id="btn-chess-save" class="btn-action-primary">GUARDAR SET</button>
+                    <button type="button" id="btn-chess-save" class="btn-action-primary">GUARDAR</button>
                 </div>
             </div>
 
             <div class="chess-admin-bar">
-                <span>Catálogo de Sets (<span id="chess-sets-count">0</span>)</span>
+                <span>Catálogo (<span id="chess-sets-count">0</span>)</span>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
-                    <input type="text" id="chess-set-search" class="clean-input" placeholder="Buscar set..." style="min-width: 190px;">
+                    <input type="text" id="chess-set-search" class="clean-input" placeholder="Buscar..." style="min-width: 190px;">
                     <button type="button" id="btn-chess-save-catalog" class="btn-action-primary">GUARDAR CAMBIOS</button>
                 </div>
             </div>
 
             <div class="chess-sets-grid" id="chess-sets-grid">
-                <p class="chess-admin-empty">Cargando sets de ajedrez...</p>
+                <p class="chess-admin-empty">Cargando piezas de ajedrez...</p>
             </div>
         </div>
 

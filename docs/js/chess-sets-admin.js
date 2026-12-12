@@ -1,19 +1,17 @@
 /**
- * chess-sets-admin.js — Administración de sets de piezas de ajedrez.
- * Se carga solo en packages.html. No toca stickers, fondos ni accesorios.
+ * chess-sets-admin.js — Sets de piezas y piezas individuales de ajedrez.
+ * Se carga solo en packages.html.
+ *
+ * Un set guarda 6 imágenes (una por tipo, sin color). Una pieza individual
+ * guarda una sola imagen y su tipo; sirve para reemplazar esa pieza en
+ * cualquier set durante una partida.
  */
 (function () {
     'use strict';
 
-    const CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'];
-    const LABELS = {
-        wK: 'Rey blanco', wQ: 'Dama blanca', wR: 'Torre blanca', wB: 'Alfil blanco', wN: 'Caballo blanco', wP: 'Peón blanco',
-        bK: 'Rey negro', bQ: 'Dama negra', bR: 'Torre negra', bB: 'Alfil negro', bN: 'Caballo negro', bP: 'Peón negro'
-    };
-    const GLYPH = {
-        wK: '♚', wQ: '♛', wR: '♜', wB: '♝', wN: '♞', wP: '♟',
-        bK: '♚', bQ: '♛', bR: '♜', bB: '♝', bN: '♞', bP: '♟'
-    };
+    const TYPES = ['K', 'Q', 'R', 'B', 'N', 'P'];
+    const TYPE_LABEL = { K: 'Rey', Q: 'Dama', R: 'Torre', B: 'Alfil', N: 'Caballo', P: 'Peón' };
+    const TYPE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 
     // 512 px es suficiente para el tablero a DPR 3; se fuerza el reescalado
     // aunque el archivo pese poco, para no guardar originales de 2000 px.
@@ -22,7 +20,8 @@
     const state = {
         sets: [],
         pending: null,
-        search: ''
+        search: '',
+        tab: 'sets'
     };
 
     let dom = {};
@@ -36,7 +35,11 @@
             name: document.getElementById('chess-set-name'),
             status: document.getElementById('chess-set-status'),
             price: document.getElementById('chess-set-price'),
+            priceField: document.getElementById('chess-set-price-field'),
+            plansField: document.getElementById('chess-set-plans-field'),
             planChecks: () => Array.from(document.querySelectorAll('.chess-plan-chk')),
+            typeField: document.getElementById('chess-piece-type-field'),
+            typePicker: document.getElementById('chess-piece-type-picker'),
             dropzone: document.getElementById('chess-set-dropzone'),
             dropLabel: document.getElementById('chess-set-drop-label'),
             fileInput: document.getElementById('input-chess-set-files'),
@@ -48,7 +51,8 @@
             grid: document.getElementById('chess-sets-grid'),
             count: document.getElementById('chess-sets-count'),
             search: document.getElementById('chess-set-search'),
-            saveCatalog: document.getElementById('btn-chess-save-catalog')
+            saveCatalog: document.getElementById('btn-chess-save-catalog'),
+            tabs: document.getElementById('chess-admin-tabs')
         };
         if (!dom.section || !dom.grid) return;
 
@@ -58,10 +62,18 @@
 
     function bind() {
         dom.newSet.addEventListener('click', () => openEditor(null));
-
         dom.cancel.addEventListener('click', closeEditor);
+        dom.save.addEventListener('click', savePending);
 
-        dom.save.addEventListener('click', savePendingSet);
+        if (dom.tabs) {
+            dom.tabs.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-chess-tab]');
+                if (!btn) return;
+                state.tab = btn.dataset.chessTab === 'pieces' ? 'pieces' : 'sets';
+                syncTabs();
+                renderCatalog();
+            });
+        }
 
         dom.dropzone.addEventListener('click', () => dom.fileInput.click());
         dom.dropzone.addEventListener('dragover', (e) => {
@@ -80,10 +92,11 @@
             handleFiles(files);
         });
 
-        dom.uploadList.addEventListener('change', onUploadCodeChange);
+        dom.uploadList.addEventListener('change', onUploadTypeChange);
         dom.uploadList.addEventListener('click', onUploadListClick);
         dom.slots.addEventListener('change', onSlotFileChange);
         dom.slots.addEventListener('click', onSlotClick);
+        dom.typePicker.addEventListener('click', onTypePickerClick);
 
         dom.search.addEventListener('input', () => {
             state.search = dom.search.value.trim().toLowerCase();
@@ -95,6 +108,16 @@
         dom.grid.addEventListener('click', onCatalogClick);
     }
 
+    function syncTabs() {
+        if (!dom.tabs) return;
+        dom.tabs.querySelectorAll('[data-chess-tab]').forEach((btn) => {
+            btn.classList.toggle('is-active', btn.dataset.chessTab === state.tab);
+        });
+        if (dom.newSet) {
+            dom.newSet.innerHTML = '<i class="fas fa-plus"></i> ' + (state.tab === 'pieces' ? 'NUEVA PIEZA' : 'NUEVO SET');
+        }
+    }
+
     /* ------------------------------ Catálogo -------------------------------- */
 
     async function loadSets() {
@@ -102,7 +125,7 @@
             dom.grid.innerHTML = '<p class="chess-admin-empty">Sin conexión a la base de datos.</p>';
             return;
         }
-        dom.grid.innerHTML = '<p class="chess-admin-empty">Cargando sets de ajedrez...</p>';
+        dom.grid.innerHTML = '<p class="chess-admin-empty">Cargando piezas de ajedrez...</p>';
         try {
             const { data, error } = await _supabase
                 .from('chess_piece_sets')
@@ -112,99 +135,149 @@
                 if (error.code === '42P01' || error.code === 'PGRST205') {
                     dom.grid.innerHTML = '<p class="chess-admin-empty">La tabla <b>chess_piece_sets</b> no existe todavía. Ejecuta <b>docs/U_add_chess_piece_sets.sql</b> en Supabase.</p>';
                 } else {
-                    dom.grid.innerHTML = '<p class="chess-admin-empty">No se pudieron cargar los sets: ' + escapeHtml(error.message) + '</p>';
+                    dom.grid.innerHTML = '<p class="chess-admin-empty">No se pudieron cargar las piezas: ' + escapeHtml(error.message) + '</p>';
                 }
                 return;
             }
             state.sets = data || [];
             renderCatalog();
         } catch (err) {
-            dom.grid.innerHTML = '<p class="chess-admin-empty">Error cargando sets: ' + escapeHtml(err.message) + '</p>';
+            dom.grid.innerHTML = '<p class="chess-admin-empty">Error cargando piezas: ' + escapeHtml(err.message) + '</p>';
         }
     }
 
+    function isPieceRow(row) {
+        return !!(row && TYPES.includes(String(row.piece_type || '').toUpperCase()));
+    }
+
     function renderCatalog() {
-        dom.count.textContent = String(state.sets.length);
         const term = state.search;
-        const list = state.sets.filter((s) => !term || String(s.name || '').toLowerCase().includes(term));
+        const list = state.sets.filter((row) => {
+            if ((state.tab === 'pieces') !== isPieceRow(row)) return false;
+            return !term || String(row.name || '').toLowerCase().includes(term);
+        });
+
+        dom.count.textContent = String(list.length);
 
         if (!list.length) {
-            dom.grid.innerHTML = '<p class="chess-admin-empty">' + (state.sets.length ? 'Ningún set coincide con la búsqueda.' : 'Todavía no hay sets. Pulsa "Nuevo set" para crear el primero.') + '</p>';
+            dom.grid.innerHTML = '<p class="chess-admin-empty">' +
+                (state.sets.length
+                    ? 'Nada coincide con la búsqueda.'
+                    : (state.tab === 'pieces' ? 'Todavía no hay piezas individuales.' : 'Todavía no hay sets.')) +
+                '</p>';
             return;
         }
 
-        dom.grid.innerHTML = list.map((set) => {
-            const pieces = normalizePieces(set.pieces);
-            const preview = set.preview_url || pieces.wK || pieces.wQ || pieces.wN || '';
-            const count = Object.keys(pieces).length;
-            const status = set.sale_status || 'oculto';
-            const roles = Array.isArray(set.target_roles) ? set.target_roles : [];
-            const statusClass = status === 'de_paga' ? 'paid' : status === 'disponible' ? 'free' : 'hidden';
-            const statusLabel = status === 'de_paga' ? 'De paga' : status === 'disponible' ? 'Disponible' : 'Oculto';
+        dom.grid.innerHTML = list.map((row) => (isPieceRow(row) ? pieceCard(row) : setCard(row))).join('');
+    }
 
-            const mini = ['wK', 'wQ', 'wN', 'bK', 'bQ', 'bN'].map((code) => {
-                const url = pieces[code];
-                return url
-                    ? '<span class="chess-mini"><img src="' + optimize(url, 120) + '" alt="' + code + '" loading="lazy"></span>'
-                    : '<span class="chess-mini empty">' + GLYPH[code] + '</span>';
-            }).join('');
+    function statusBadge(status, isPiece) {
+        const cls = status === 'de_paga' ? 'paid' : status === 'disponible' ? 'free' : 'hidden';
+        const label = status === 'de_paga' ? 'De paga' : status === 'disponible' ? (isPiece ? 'Visible' : 'Disponible') : 'Oculto';
+        return '<span class="chess-set-status ' + cls + '">' + label + '</span>';
+    }
 
-            return '' +
-                '<div class="chess-set-card" data-id="' + escapeHtml(set.id) + '">' +
-                    '<div class="chess-set-card-head">' +
-                        '<div class="chess-set-thumb">' + (preview ? '<img src="' + optimize(preview, 200) + '" alt="" loading="lazy">' : '<i class="fas fa-chess-knight"></i>') + '</div>' +
-                        '<div class="chess-set-info">' +
-                            '<strong>' + escapeHtml(set.name || 'Sin nombre') + '</strong>' +
-                            '<span class="chess-set-status ' + statusClass + '">' + statusLabel + '</span>' +
-                            '<small>' + count + ' / 12 piezas</small>' +
-                        '</div>' +
-                    '</div>' +
-                    '<div class="chess-set-pieces">' + mini + '</div>' +
-                    '<div class="chess-set-controls">' +
-                        '<label><span>Estado</span><select class="clean-input chess-quick-status">' +
-                            '<option value="oculto"' + (status === 'oculto' ? ' selected' : '') + '>Oculto</option>' +
-                            '<option value="disponible"' + (status === 'disponible' ? ' selected' : '') + '>Disponible</option>' +
-                            '<option value="de_paga"' + (status === 'de_paga' ? ' selected' : '') + '>De paga</option>' +
-                        '</select></label>' +
-                        '<label><span>Precio MXN</span><input type="number" min="5" step="1" class="clean-input chess-quick-price" value="' + (Number(set.price_mxn) || 25) + '"></label>' +
-                        '<div class="chess-quick-plans">' +
-                            ['starter', 'premium', 'tienda'].map((role) =>
-                                '<label><input type="checkbox" class="chess-quick-plan" value="' + role + '"' + (roles.includes(role) ? ' checked' : '') + '> ' + capitalize(role) + '</label>'
-                            ).join('') +
-                        '</div>' +
-                    '</div>' +
-                    '<div class="chess-set-actions">' +
-                        '<button type="button" class="chess-admin-btn small" data-action="edit"><i class="fas fa-pen"></i> Editar</button>' +
-                        '<button type="button" class="chess-admin-btn small danger" data-action="delete"><i class="fas fa-trash"></i> Eliminar</button>' +
-                    '</div>' +
-                '</div>';
+    function setCard(set) {
+        const pieces = normalizePieces(set.pieces);
+        const preview = set.preview_url || firstPieceUrl(pieces);
+        const count = TYPES.filter((t) => pieces[t]).length;
+        const status = set.sale_status || 'oculto';
+        const roles = Array.isArray(set.target_roles) ? set.target_roles : [];
+
+        const mini = TYPES.map((type) => {
+            const url = pieces[type];
+            return url
+                ? '<span class="chess-mini"><img src="' + optimize(url, 120) + '" alt="' + TYPE_LABEL[type] + '" loading="lazy"></span>'
+                : '<span class="chess-mini empty">' + TYPE_GLYPH[type] + '</span>';
         }).join('');
+
+        return '' +
+            '<div class="chess-set-card" data-id="' + escapeHtml(set.id) + '">' +
+                '<div class="chess-set-card-head">' +
+                    '<div class="chess-set-thumb">' + (preview ? '<img src="' + optimize(preview, 200) + '" alt="" loading="lazy">' : '<i class="fas fa-chess-knight"></i>') + '</div>' +
+                    '<div class="chess-set-info">' +
+                        '<strong>' + escapeHtml(set.name || 'Sin nombre') + '</strong>' +
+                        statusBadge(status, false) +
+                        '<small>' + count + ' / 6 piezas</small>' +
+                    '</div>' +
+                '</div>' +
+                '<div class="chess-set-pieces">' + mini + '</div>' +
+                '<div class="chess-set-controls">' +
+                    '<label><span>Estado</span><select class="clean-input chess-quick-status">' +
+                        '<option value="oculto"' + (status === 'oculto' ? ' selected' : '') + '>Oculto</option>' +
+                        '<option value="disponible"' + (status === 'disponible' ? ' selected' : '') + '>Disponible</option>' +
+                        '<option value="de_paga"' + (status === 'de_paga' ? ' selected' : '') + '>De paga</option>' +
+                    '</select></label>' +
+                    '<label><span>Precio MXN</span><input type="number" min="5" step="1" class="clean-input chess-quick-price" value="' + (Number(set.price_mxn) || 25) + '"></label>' +
+                    '<div class="chess-quick-plans">' +
+                        ['starter', 'premium', 'tienda'].map((role) =>
+                            '<label><input type="checkbox" class="chess-quick-plan" value="' + role + '"' + (roles.includes(role) ? ' checked' : '') + '> ' + capitalize(role) + '</label>'
+                        ).join('') +
+                    '</div>' +
+                '</div>' +
+                '<div class="chess-set-actions">' +
+                    '<button type="button" class="chess-admin-btn small" data-action="edit"><i class="fas fa-pen"></i> Editar</button>' +
+                    '<button type="button" class="chess-admin-btn small danger" data-action="delete"><i class="fas fa-trash"></i> Eliminar</button>' +
+                '</div>' +
+            '</div>';
+    }
+
+    function pieceCard(row) {
+        const type = String(row.piece_type || '').toUpperCase();
+        const pieces = normalizePieces(row.pieces);
+        const url = pieces[type] || row.preview_url || '';
+        const status = row.sale_status || 'oculto';
+
+        return '' +
+            '<div class="chess-set-card chess-piece-card" data-id="' + escapeHtml(row.id) + '">' +
+                '<div class="chess-set-card-head">' +
+                    '<div class="chess-set-thumb">' + (url ? '<img src="' + optimize(url, 200) + '" alt="" loading="lazy">' : '<span class="chess-piece-glyph">' + TYPE_GLYPH[type] + '</span>') + '</div>' +
+                    '<div class="chess-set-info">' +
+                        '<strong>' + escapeHtml(row.name || 'Sin nombre') + '</strong>' +
+                        '<span class="chess-type-badge">' + TYPE_GLYPH[type] + ' ' + TYPE_LABEL[type] + '</span>' +
+                        statusBadge(status, true) +
+                    '</div>' +
+                '</div>' +
+                '<div class="chess-set-controls">' +
+                    '<label><span>Estado</span><select class="clean-input chess-quick-status">' +
+                        '<option value="oculto"' + (status === 'oculto' ? ' selected' : '') + '>Oculto</option>' +
+                        '<option value="disponible"' + (status === 'disponible' ? ' selected' : '') + '>Visible</option>' +
+                    '</select></label>' +
+                '</div>' +
+                '<div class="chess-set-actions">' +
+                    '<button type="button" class="chess-admin-btn small" data-action="edit"><i class="fas fa-pen"></i> Editar</button>' +
+                    '<button type="button" class="chess-admin-btn small danger" data-action="delete"><i class="fas fa-trash"></i> Eliminar</button>' +
+                '</div>' +
+            '</div>';
     }
 
     async function saveCatalogChanges() {
         const cards = Array.from(dom.grid.querySelectorAll('.chess-set-card'));
         if (!cards.length) return;
 
-        Swal.fire({ title: 'Guardando sets...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
         try {
             for (const card of cards) {
                 const id = card.dataset.id;
+                const row = state.sets.find((s) => String(s.id) === String(id));
                 const status = card.querySelector('.chess-quick-status').value;
-                const price = Math.max(5, Number(card.querySelector('.chess-quick-price').value) || 25);
-                const roles = Array.from(card.querySelectorAll('.chess-quick-plan:checked')).map((c) => c.value);
+                const payload = { sale_status: status };
+
+                if (!isPieceRow(row)) {
+                    const priceInput = card.querySelector('.chess-quick-price');
+                    if (priceInput) payload.price_mxn = Math.max(5, Number(priceInput.value) || 25);
+                    if (card.querySelector('.chess-quick-plan')) {
+                        payload.target_roles = Array.from(card.querySelectorAll('.chess-quick-plan:checked')).map((c) => c.value);
+                    }
+                }
 
                 const { error } = await _supabase
                     .from('chess_piece_sets')
-                    .update({ sale_status: status, price_mxn: price, target_roles: roles })
+                    .update(payload)
                     .eq('id', id);
                 if (error) throw error;
 
-                const match = state.sets.find((s) => String(s.id) === String(id));
-                if (match) {
-                    match.sale_status = status;
-                    match.price_mxn = price;
-                    match.target_roles = roles;
-                }
+                if (row) Object.assign(row, payload);
             }
             renderCatalog();
             Swal.fire({ icon: 'success', title: 'Cambios guardados', toast: true, position: 'top-end', timer: 1800, showConfirmButton: false });
@@ -218,17 +291,18 @@
         if (!btn) return;
         const card = btn.closest('.chess-set-card');
         if (!card) return;
-        const set = state.sets.find((s) => String(s.id) === String(card.dataset.id));
-        if (!set) return;
+        const row = state.sets.find((s) => String(s.id) === String(card.dataset.id));
+        if (!row) return;
 
-        if (btn.dataset.action === 'edit') openEditor(set);
-        if (btn.dataset.action === 'delete') deleteSet(set);
+        if (btn.dataset.action === 'edit') openEditor(row);
+        if (btn.dataset.action === 'delete') deleteRow(row);
     }
 
-    async function deleteSet(set) {
+    async function deleteRow(row) {
+        const isPiece = isPieceRow(row);
         const { isConfirmed } = await Swal.fire({
-            title: '¿Eliminar set?',
-            text: 'Se borrarán el set y sus imágenes del catálogo.',
+            title: isPiece ? '¿Eliminar pieza?' : '¿Eliminar set?',
+            text: 'Se borrarán sus imágenes del catálogo.',
             icon: 'warning',
             showCancelButton: true,
             confirmButtonColor: '#ff4757',
@@ -237,55 +311,97 @@
         if (!isConfirmed) return;
 
         try {
-            const pieces = normalizePieces(set.pieces);
-            const urls = Object.values(pieces).filter(Boolean);
+            const urls = Object.values(normalizePieces(row.pieces)).filter(Boolean);
             if (urls.length && window.MediaUpload && MediaUpload.deleteImages) {
                 try {
-                    await MediaUpload.deleteImages(urls, { table: 'chess_piece_sets', id: set.id });
+                    await MediaUpload.deleteImages(urls, { table: 'chess_piece_sets', id: row.id });
                 } catch (imgErr) {
                     console.warn('No se pudieron borrar todas las imágenes:', imgErr);
                 }
             }
-            const { error } = await _supabase.from('chess_piece_sets').delete().eq('id', set.id);
+            const { error } = await _supabase.from('chess_piece_sets').delete().eq('id', row.id);
             if (error) throw error;
-            state.sets = state.sets.filter((s) => String(s.id) !== String(set.id));
+            state.sets = state.sets.filter((s) => String(s.id) !== String(row.id));
             renderCatalog();
-            Swal.fire({ icon: 'success', title: 'Set eliminado', toast: true, position: 'top-end', timer: 1600, showConfirmButton: false });
+            Swal.fire({ icon: 'success', title: 'Eliminado', toast: true, position: 'top-end', timer: 1600, showConfirmButton: false });
         } catch (err) {
-            Swal.fire('Error', 'No se pudo eliminar el set: ' + err.message, 'error');
+            Swal.fire('Error', 'No se pudo eliminar: ' + err.message, 'error');
         }
     }
 
     /* ------------------------------ Editor --------------------------------- */
 
-    function openEditor(set) {
-        state.pending = set ? {
-            id: set.id,
-            name: set.name || '',
-            status: set.sale_status || 'oculto',
-            price: Number(set.price_mxn) || 25,
-            roles: Array.isArray(set.target_roles) ? set.target_roles.slice() : ['starter', 'premium', 'tienda'],
-            pieces: normalizePieces(set.pieces),
-            uploads: []
-        } : {
-            id: null,
-            name: '',
-            status: 'oculto',
-            price: 25,
-            roles: ['starter', 'premium', 'tienda'],
-            pieces: {},
+    function openEditor(row) {
+        const isPiece = row ? isPieceRow(row) : state.tab === 'pieces';
+        const pieces = row ? normalizePieces(row.pieces) : {};
+
+        state.pending = {
+            id: row ? row.id : null,
+            kind: isPiece ? 'piece' : 'set',
+            name: row ? (row.name || '') : '',
+            status: row ? (row.sale_status || 'oculto') : (isPiece ? 'disponible' : 'oculto'),
+            price: row ? (Number(row.price_mxn) || 25) : 25,
+            roles: row && Array.isArray(row.target_roles) ? row.target_roles.slice() : ['starter', 'premium', 'tienda'],
+            pieceType: isPiece ? (row && TYPES.includes(String(row.piece_type || '').toUpperCase()) ? String(row.piece_type).toUpperCase() : 'K') : 'K',
+            pieces,
             uploads: []
         };
 
         dom.name.value = state.pending.name;
-        dom.status.value = state.pending.status;
         dom.price.value = state.pending.price;
+        fillStatusOptions(state.pending.kind, state.pending.status);
         dom.planChecks().forEach((chk) => { chk.checked = state.pending.roles.includes(chk.value); });
 
+        dom.typeField.hidden = state.pending.kind !== 'piece';
+        dom.priceField.hidden = state.pending.kind !== 'set';
+        dom.plansField.hidden = state.pending.kind !== 'set';
+        dom.name.placeholder = state.pending.kind === 'piece' ? 'Ej: Dragón' : 'Ej: Héroes';
+        dom.dropLabel.textContent = state.pending.kind === 'piece' ? 'Arrastra la imagen de la pieza o haz clic' : 'Arrastra las 6 imágenes o haz clic';
+        dom.fileInput.multiple = state.pending.kind !== 'piece';
+        dom.fileInput.value = '';
+
+        renderTypePicker();
         dom.editor.hidden = false;
         renderUploads();
         renderSlots();
         dom.editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function fillStatusOptions(kind, value) {
+        if (kind === 'piece') {
+            dom.status.innerHTML = '<option value="disponible">Visible</option><option value="oculto">Oculto</option>';
+            dom.status.value = value === 'oculto' ? 'oculto' : 'disponible';
+        } else {
+            dom.status.innerHTML = '<option value="oculto">Oculto</option><option value="disponible">Disponible</option><option value="de_paga">De paga</option>';
+            dom.status.value = ['oculto', 'disponible', 'de_paga'].includes(value) ? value : 'oculto';
+        }
+    }
+
+    function renderTypePicker() {
+        if (!state.pending) return;
+        dom.typePicker.innerHTML = TYPES.map((type) => {
+            const active = state.pending.pieceType === type;
+            return '<button type="button" class="chess-type-btn' + (active ? ' is-active' : '') + '" data-piece-type="' + type + '" title="' + TYPE_LABEL[type] + '">' +
+                '<span class="chess-type-glyph">' + TYPE_GLYPH[type] + '</span>' +
+                '<span class="chess-type-name">' + TYPE_LABEL[type] + '</span>' +
+            '</button>';
+        }).join('');
+    }
+
+    function onTypePickerClick(e) {
+        const btn = e.target.closest('[data-piece-type]');
+        if (!btn || !state.pending) return;
+        const next = btn.dataset.pieceType;
+        if (!TYPES.includes(next) || next === state.pending.pieceType) return;
+        const current = state.pending.pieces[state.pending.pieceType];
+        if (current) {
+            delete state.pending.pieces[state.pending.pieceType];
+            state.pending.pieces[next] = current;
+        }
+        state.pending.pieceType = next;
+        renderTypePicker();
+        renderUploads();
+        renderSlots();
     }
 
     function closeEditor() {
@@ -299,32 +415,42 @@
         if (!state.pending) return;
         state.pending.name = dom.name.value.trim();
         state.pending.status = dom.status.value;
-        state.pending.price = Math.max(5, Number(dom.price.value) || 25);
-        state.pending.roles = dom.planChecks().filter((c) => c.checked).map((c) => c.value);
+        if (state.pending.kind === 'set') {
+            state.pending.price = Math.max(5, Number(dom.price.value) || 25);
+            state.pending.roles = dom.planChecks().filter((c) => c.checked).map((c) => c.value);
+        }
     }
 
-    async function savePendingSet() {
+    async function savePending() {
         if (!state.pending) return;
         readEditorMeta();
 
+        const isPiece = state.pending.kind === 'piece';
         if (!state.pending.name) {
-            Swal.fire('Falta el nombre', 'Escribe un nombre para el set.', 'warning');
+            Swal.fire('Falta el nombre', 'Escribe un nombre.', 'warning');
             return;
         }
+
         const pieces = {};
-        Object.entries(state.pending.pieces).forEach(([code, url]) => {
-            if (CODES.includes(code) && url) pieces[code] = url;
+        TYPES.forEach((type) => {
+            if (state.pending.pieces[type]) pieces[type] = state.pending.pieces[type];
         });
-        if (!Object.keys(pieces).length) {
+
+        if (isPiece) {
+            if (!pieces[state.pending.pieceType]) {
+                Swal.fire('Falta la imagen', 'Sube la imagen de la pieza.', 'warning');
+                return;
+            }
+        } else if (!Object.keys(pieces).length) {
             Swal.fire('Faltan imágenes', 'Sube al menos una pieza antes de guardar.', 'warning');
             return;
         }
 
-        const missing = CODES.length - Object.keys(pieces).length;
+        const missing = isPiece ? 0 : TYPES.length - Object.keys(pieces).length;
         if (missing > 0) {
             const confirm = await Swal.fire({
                 title: 'Set incompleto',
-                text: 'Faltan ' + missing + ' pieza(s). Se usarán las piezas clásicas en esos casos. ¿Guardar igual?',
+                text: 'Faltan ' + missing + ' pieza(s). Se usarán las clásicas en esos casos. ¿Guardar igual?',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Guardar',
@@ -333,31 +459,40 @@
             if (!confirm.isConfirmed) return;
         }
 
-        const payload = {
-            name: state.pending.name,
-            pieces,
-            preview_url: pieces.wK || pieces.wQ || pieces.wN || pieces.bK || '',
-            sale_status: state.pending.status,
-            price_mxn: state.pending.price,
-            target_roles: state.pending.roles
-        };
+        const payload = isPiece
+            ? {
+                name: state.pending.name,
+                pieces: { [state.pending.pieceType]: pieces[state.pending.pieceType] },
+                preview_url: pieces[state.pending.pieceType],
+                sale_status: state.pending.status,
+                piece_type: state.pending.pieceType
+            }
+            : {
+                name: state.pending.name,
+                pieces,
+                preview_url: firstPieceUrl(pieces),
+                sale_status: state.pending.status,
+                price_mxn: state.pending.price,
+                target_roles: state.pending.roles
+            };
 
-        Swal.fire({ title: 'Guardando set...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+        Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
         const editingId = state.pending.id;
-        const previousSet = editingId ? state.sets.find((s) => String(s.id) === String(editingId)) : null;
-        const previousPieces = previousSet ? normalizePieces(previousSet.pieces) : {};
+        const previousRow = editingId ? state.sets.find((s) => String(s.id) === String(editingId)) : null;
+        const previousPieces = previousRow ? normalizePieces(previousRow.pieces) : {};
+
         try {
             let error;
-            if (state.pending.id) {
-                ({ error } = await _supabase.from('chess_piece_sets').update(payload).eq('id', state.pending.id));
+            if (editingId) {
+                ({ error } = await _supabase.from('chess_piece_sets').update(payload).eq('id', editingId));
             } else {
                 ({ error } = await _supabase.from('chess_piece_sets').insert([payload]));
             }
 
             if (error && /preview_url/i.test(error.message || '')) {
                 delete payload.preview_url;
-                if (state.pending.id) {
-                    ({ error } = await _supabase.from('chess_piece_sets').update(payload).eq('id', state.pending.id));
+                if (editingId) {
+                    ({ error } = await _supabase.from('chess_piece_sets').update(payload).eq('id', editingId));
                 } else {
                     ({ error } = await _supabase.from('chess_piece_sets').insert([payload]));
                 }
@@ -365,9 +500,12 @@
 
             if (error) {
                 const missingTable = error.code === '42P01' || error.code === 'PGRST205';
+                const missingColumn = error.code === '42703' || error.code === 'PGRST204' || /piece_type/i.test(error.message || '');
                 throw new Error(missingTable
                     ? 'La tabla chess_piece_sets no existe. Ejecuta docs/U_add_chess_piece_sets.sql en Supabase.'
-                    : error.message);
+                    : missingColumn && isPiece
+                        ? 'Falta la columna piece_type. Ejecuta docs/V_add_individual_chess_pieces.sql en Supabase.'
+                        : error.message);
             }
 
             if (editingId) {
@@ -382,21 +520,24 @@
                 }
             }
 
+            state.tab = isPiece ? 'pieces' : 'sets';
+            syncTabs();
             closeEditor();
             await loadSets();
-            Swal.fire({ icon: 'success', title: 'Set guardado', toast: true, position: 'top-end', timer: 1800, showConfirmButton: false });
+            Swal.fire({ icon: 'success', title: 'Guardado', toast: true, position: 'top-end', timer: 1800, showConfirmButton: false });
         } catch (err) {
-            Swal.fire('Error', 'No se pudo guardar el set: ' + err.message, 'error');
+            Swal.fire('Error', 'No se pudo guardar: ' + err.message, 'error');
         }
     }
 
     /* --------------------------- Subida de piezas --------------------------- */
 
     async function handleFiles(files) {
+        const fileList = Array.from(files || []);
         if (!state.pending) openEditor(null);
-        const valid = Array.from(files || []).filter((f) => /^image\/(png|webp)$/i.test(f.type || ''));
+        const valid = fileList.filter((f) => /^image\/(png|webp)$/i.test(f.type || ''));
         if (!valid.length) {
-            Swal.fire('Formato no válido', 'Usa PNG o WebP con fondo transparente, 512×512 px.', 'warning');
+            Swal.fire('Formato no válido', 'Usa PNG o WebP con fondo transparente.', 'warning');
             return;
         }
         if (!window.MediaUpload || !MediaUpload.uploadImage) {
@@ -404,39 +545,44 @@
             return;
         }
 
-        dom.dropLabel.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Subiendo ' + valid.length + ' imagen(es)...';
+        const queue = state.pending.kind === 'piece' ? valid.slice(0, 1) : valid;
+        dom.dropLabel.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Subiendo ' + queue.length + ' imagen(es)...';
         try {
-            for (const file of valid) {
+            for (const file of queue) {
                 const url = await MediaUpload.uploadImage(file, PIECE_UPLOAD);
                 if (!url) continue;
-                state.pending.uploads.push({
-                    id: 'u' + Date.now() + Math.random().toString(36).slice(2, 7),
-                    url,
-                    name: file.name.replace(/\.[^/.]+$/, ''),
-                    code: detectPieceCode(file.name)
-                });
+                if (state.pending.kind === 'piece') {
+                    state.pending.pieces[state.pending.pieceType] = url;
+                } else {
+                    state.pending.uploads.push({
+                        id: 'u' + Date.now() + Math.random().toString(36).slice(2, 7),
+                        url,
+                        name: file.name.replace(/\.[^/.]+$/, ''),
+                        type: detectPieceType(file.name)
+                    });
+                }
             }
-            assignUploadCodes();
+            assignUploadTypes();
             renderUploads();
             renderSlots();
         } catch (err) {
             Swal.fire('Error al subir', 'No se pudo subir una imagen: ' + err.message, 'error');
         } finally {
-            dom.dropLabel.textContent = 'Arrastra las imágenes de las piezas o haz clic para cargar';
+            dom.dropLabel.textContent = state.pending.kind === 'piece' ? 'Arrastra la imagen de la pieza o haz clic' : 'Arrastra las 6 imágenes o haz clic';
         }
     }
 
-    function assignUploadCodes() {
+    function assignUploadTypes() {
         if (!state.pending) return;
         const used = {};
         state.pending.uploads.forEach((up) => {
-            if (!up.code) return;
-            if (used[up.code]) {
+            if (!up.type) return;
+            if (used[up.type]) {
                 up.duplicate = true;
             } else {
-                used[up.code] = true;
+                used[up.type] = true;
                 up.duplicate = false;
-                state.pending.pieces[up.code] = up.url;
+                state.pending.pieces[up.type] = up.url;
             }
         });
     }
@@ -449,8 +595,8 @@
         }
 
         dom.uploadList.innerHTML = state.pending.uploads.map((up) => {
-            const options = ['<option value="">— Asignar pieza —</option>'].concat(
-                CODES.map((code) => '<option value="' + code + '"' + (up.code === code ? ' selected' : '') + '>' + LABELS[code] + '</option>')
+            const options = ['<option value="">— Pieza —</option>'].concat(
+                TYPES.map((type) => '<option value="' + type + '"' + (up.type === type ? ' selected' : '') + '>' + TYPE_LABEL[type] + '</option>')
             ).join('');
             return '' +
                 '<div class="chess-upload-card' + (up.duplicate ? ' duplicate' : '') + '" data-upload="' + up.id + '">' +
@@ -465,18 +611,18 @@
         }).join('');
     }
 
-    function onUploadCodeChange(e) {
+    function onUploadTypeChange(e) {
         const select = e.target.closest('.chess-upload-select');
         if (!select || !state.pending) return;
         const card = select.closest('.chess-upload-card');
         const up = state.pending.uploads.find((u) => u.id === card.dataset.upload);
         if (!up) return;
 
-        if (up.code && state.pending.pieces[up.code] === up.url) delete state.pending.pieces[up.code];
-        up.code = select.value;
-        if (up.code) state.pending.pieces[up.code] = up.url;
+        if (up.type && state.pending.pieces[up.type] === up.url) delete state.pending.pieces[up.type];
+        up.type = select.value;
+        if (up.type) state.pending.pieces[up.type] = up.url;
 
-        assignUploadCodes();
+        assignUploadTypes();
         renderUploads();
         renderSlots();
     }
@@ -486,33 +632,33 @@
         if (!btn || !state.pending) return;
         const id = btn.dataset.removeUpload;
         const up = state.pending.uploads.find((u) => u.id === id);
-        if (up && up.code && state.pending.pieces[up.code] === up.url) delete state.pending.pieces[up.code];
+        if (up && up.type && state.pending.pieces[up.type] === up.url) delete state.pending.pieces[up.type];
         state.pending.uploads = state.pending.uploads.filter((u) => u.id !== id);
-        assignUploadCodes();
+        assignUploadTypes();
         renderUploads();
         renderSlots();
     }
 
-    /* ------------------------- Slots de las 12 piezas ------------------------ */
+    /* ---------------------------- Slots de piezas --------------------------- */
 
     function renderSlots() {
         if (!state.pending) return;
-        dom.slots.innerHTML = CODES.map((code) => {
-            const url = state.pending.pieces[code];
-            const isWhite = code[0] === 'w';
+        const types = state.pending.kind === 'piece' ? [state.pending.pieceType] : TYPES;
+        dom.slots.innerHTML = types.map((type) => {
+            const url = state.pending.pieces[type];
             return '' +
-                '<div class="chess-slot-card' + (url ? ' filled' : ' empty') + '" data-slot="' + code + '">' +
+                '<div class="chess-slot-card' + (url ? ' filled' : ' empty') + '" data-slot="' + type + '">' +
                     '<div class="chess-slot-preview">' +
                         (url
-                            ? '<img src="' + optimize(url, 140) + '" alt="' + LABELS[code] + '" loading="lazy">'
-                            : '<span class="' + (isWhite ? 'white-glyph' : 'black-glyph') + '">' + GLYPH[code] + '</span>') +
+                            ? '<img src="' + optimize(url, 140) + '" alt="' + TYPE_LABEL[type] + '" loading="lazy">'
+                            : '<span class="white-glyph">' + TYPE_GLYPH[type] + '</span>') +
                     '</div>' +
-                    '<span class="chess-slot-label">' + LABELS[code] + '</span>' +
+                    '<span class="chess-slot-label">' + TYPE_LABEL[type] + '</span>' +
                     '<div class="chess-slot-actions">' +
-                        '<button type="button" class="chess-admin-btn tiny" data-pick-slot="' + code + '"><i class="fas fa-upload"></i> ' + (url ? 'Cambiar' : 'Subir') + '</button>' +
-                        (url ? '<button type="button" class="chess-admin-btn tiny danger" data-clear-slot="' + code + '" title="Quitar"><i class="fas fa-xmark"></i></button>' : '') +
+                        '<button type="button" class="chess-admin-btn tiny" data-pick-slot="' + type + '"><i class="fas fa-upload"></i> ' + (url ? 'Cambiar' : 'Subir') + '</button>' +
+                        (url ? '<button type="button" class="chess-admin-btn tiny danger" data-clear-slot="' + type + '" title="Quitar"><i class="fas fa-xmark"></i></button>' : '') +
                     '</div>' +
-                    '<input type="file" accept="image/png,image/webp" data-slot-input="' + code + '" hidden>' +
+                    '<input type="file" accept="image/png,image/webp" data-slot-input="' + type + '" hidden>' +
                 '</div>';
         }).join('');
     }
@@ -521,15 +667,14 @@
         if (!state.pending) return;
         const pick = e.target.closest('[data-pick-slot]');
         if (pick) {
-            const code = pick.dataset.pickSlot;
-            const input = dom.slots.querySelector('input[data-slot-input="' + code + '"]');
+            const type = pick.dataset.pickSlot;
+            const input = dom.slots.querySelector('input[data-slot-input="' + type + '"]');
             if (input) input.click();
             return;
         }
         const clear = e.target.closest('[data-clear-slot]');
         if (clear) {
-            const code = clear.dataset.clearSlot;
-            delete state.pending.pieces[code];
+            delete state.pending.pieces[clear.dataset.clearSlot];
             renderSlots();
         }
     }
@@ -537,12 +682,12 @@
     async function onSlotFileChange(e) {
         const input = e.target.closest('input[data-slot-input]');
         if (!input || !state.pending) return;
-        const code = input.dataset.slotInput;
+        const type = input.dataset.slotInput;
         const file = (input.files || [])[0];
         input.value = '';
         if (!file) return;
         if (!/^image\/(png|webp)$/i.test(file.type || '')) {
-            Swal.fire('Formato no válido', 'Usa PNG o WebP con fondo transparente, 512×512 px.', 'warning');
+            Swal.fire('Formato no válido', 'Usa PNG o WebP con fondo transparente.', 'warning');
             return;
         }
         if (!window.MediaUpload || !MediaUpload.uploadImage) {
@@ -553,7 +698,7 @@
             Swal.fire({ title: 'Subiendo pieza...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
             const url = await MediaUpload.uploadImage(file, PIECE_UPLOAD);
             if (url) {
-                state.pending.pieces[code] = url;
+                state.pending.pieces[type] = url;
                 renderSlots();
             }
             Swal.close();
@@ -564,7 +709,7 @@
 
     /* ------------------------------- Utilidades ----------------------------- */
 
-    function detectPieceCode(filename) {
+    function detectPieceType(filename) {
         const clean = String(filename || '')
             .replace(/\.[^/.]+$/, '')
             .toLowerCase()
@@ -574,22 +719,16 @@
             .trim();
         const tokens = clean.split(/\s+/).filter(Boolean);
 
-        const direct = tokens.find((t) => /^[wb][kqrbnp]$/.test(t));
-        if (direct) return direct;
+        const direct = tokens.find((t) => /^[wb]?[kqrbnp]$/.test(t));
+        if (direct) return direct.slice(-1).toUpperCase();
 
-        const isBlack = tokens.some((t) => ['black', 'negro', 'negra', 'b'].includes(t));
-        const isWhite = tokens.some((t) => ['white', 'blanco', 'blanca', 'w'].includes(t));
-        const color = isBlack && !isWhite ? 'b' : 'w';
-
-        let type = '';
-        if (tokens.some((t) => ['king', 'rey'].includes(t))) type = 'K';
-        else if (tokens.some((t) => ['queen', 'dama', 'reina'].includes(t))) type = 'Q';
-        else if (tokens.some((t) => ['rook', 'torre'].includes(t))) type = 'R';
-        else if (tokens.some((t) => ['bishop', 'alfil'].includes(t))) type = 'B';
-        else if (tokens.some((t) => ['knight', 'caballo', 'horse'].includes(t))) type = 'N';
-        else if (tokens.some((t) => ['pawn', 'peon'].includes(t))) type = 'P';
-
-        return type ? color + type : '';
+        if (tokens.some((t) => ['king', 'rey'].includes(t))) return 'K';
+        if (tokens.some((t) => ['queen', 'dama', 'reina'].includes(t))) return 'Q';
+        if (tokens.some((t) => ['rook', 'torre'].includes(t))) return 'R';
+        if (tokens.some((t) => ['bishop', 'alfil'].includes(t))) return 'B';
+        if (tokens.some((t) => ['knight', 'caballo', 'horse'].includes(t))) return 'N';
+        if (tokens.some((t) => ['pawn', 'peon'].includes(t))) return 'P';
+        return '';
     }
 
     function normalizePieces(raw) {
@@ -599,10 +738,18 @@
         }
         if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
         const out = {};
-        CODES.forEach((code) => {
-            if (value[code] && typeof value[code] === 'string') out[code] = value[code];
+        TYPES.forEach((type) => {
+            const url = value[type] || value['w' + type] || value['b' + type];
+            if (url && typeof url === 'string') out[type] = url;
         });
         return out;
+    }
+
+    function firstPieceUrl(pieces) {
+        for (const type of TYPES) {
+            if (pieces[type]) return pieces[type];
+        }
+        return '';
     }
 
     function optimize(url, width) {
