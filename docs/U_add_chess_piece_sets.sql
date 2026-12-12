@@ -1,16 +1,17 @@
 -- Migración: sets de piezas personalizados para el juego de Ajedrez.
 -- Ejecutar en el SQL Editor de Supabase. Es idempotente.
 --
--- Los sets se administran desde packages.html (sección "Sets de Ajedrez"):
--- se suben las 12 imágenes (6 piezas x 2 colores) y se asigna a cada una su
--- tipo. Pueden ser gratuitos para ciertos planes, de pago u ocultos.
+-- Los sets se administran desde packages.html (sección "Ajedrez"):
+-- se suben las 6 imágenes (una por tipo, sin color) y se asigna a cada una su
+-- tipo. El mismo set sirve para blancas y negras. Pueden ser gratuitos para
+-- ciertos planes, de pago u ocultos.
 -- El juego (docs/ajedrez.html) solo lee esta tabla; no toca ninguna otra.
 
 -- 1. Catálogo de sets de piezas
 CREATE TABLE IF NOT EXISTS public.chess_piece_sets (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     name TEXT NOT NULL,
-    pieces JSONB NOT NULL DEFAULT '{}'::jsonb, -- { wK, wQ, wR, wB, wN, wP, bK, bQ, bR, bB, bN, bP }
+    pieces JSONB NOT NULL DEFAULT '{}'::jsonb, -- { K, Q, R, B, N, P }; acepta el formato antiguo wK..bP
     preview_url TEXT DEFAULT '',
     sale_status TEXT DEFAULT 'oculto',         -- 'disponible' | 'de_paga' | 'oculto'
     price_mxn NUMERIC DEFAULT 25.00,
@@ -20,7 +21,7 @@ CREATE TABLE IF NOT EXISTS public.chess_piece_sets (
 );
 
 COMMENT ON TABLE public.chess_piece_sets IS 'Sets de piezas personalizados para el ajedrez; se administran desde packages.html';
-COMMENT ON COLUMN public.chess_piece_sets.pieces IS 'Mapa de código de pieza a URL: wK, wQ, wR, wB, wN, wP y sus equivalentes b*';
+COMMENT ON COLUMN public.chess_piece_sets.pieces IS 'Mapa de tipo de pieza a URL: K, Q, R, B, N, P. El formato antiguo wK..bP se sigue leyendo.';
 COMMENT ON COLUMN public.chess_piece_sets.sale_status IS 'disponible (incluido en el plan), de_paga (requiere compra) u oculto (no visible)';
 
 CREATE INDEX IF NOT EXISTS idx_chess_piece_sets_status

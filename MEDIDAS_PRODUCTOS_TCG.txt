@@ -109,13 +109,18 @@ tienda, tablero de duelo en PC y móvil).
   * La pieza debe ir centrada y ocupar aproximadamente el 90% del lienzo, dejando
     un margen transparente de 5–8% por lado. Así queda al mismo tamaño visual que
     las piezas clásicas, tanto en PC como en móvil.
-  * Usa el mismo encuadre y la misma línea de base en las 12 piezas (6 tipos × 2
-    colores). No recortes la base de peones, torres o reyes.
+  * Usa el mismo encuadre y la misma línea de base en las 6 piezas del set
+    (rey, dama, torre, alfil, caballo y peón). No recortes la base de peones,
+    torres o reyes.
+  * Un set sirve para blancas y negras: no hace falta duplicar las imágenes por
+    color. El color del jugador se muestra con un punto en la esquina de la
+    pieza, en el tablero.
   * Fondo totalmente transparente: sin cuadro, sin sombra rectangular y sin borde.
     El tablero ya aplica su propia sombra.
 - Subida:
-  * En packages.html se aceptan las 12 imágenes y se detecta el tipo por nombre
-    (white-king.png, peon-negro.png, wQ.png, etc.).
+  * En packages.html hay dos pestañas: Sets (6 imágenes, una por tipo) y Piezas
+    individuales (1 imagen + tipo elegido). En sets se detecta el tipo por nombre
+    (king.png, reina.png, peon-negro.png, wQ.png, etc.).
   * El navegador las reescala a 512 px y las convierte a WebP/PNG optimizado antes
     de subirlas. No se guardan originales de 2000 px.
   * En el tablero se piden variantes de 240 px, suficientes para pantallas retina.

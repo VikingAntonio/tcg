@@ -354,6 +354,204 @@
             padding: 0 30px;
             white-space: nowrap;
         }
+        .chess-sides {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 4px;
+        }
+        .chess-side {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px;
+            border-radius: 14px;
+            border: 1px solid rgba(168, 85, 247, 0.22);
+            background: rgba(2, 6, 23, 0.35);
+        }
+        .chess-side-head {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        .chess-side-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            flex: 0 0 auto;
+        }
+        .chess-side-dot.is-white {
+            background: #ffffff;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+        }
+        .chess-side-dot.is-black {
+            background: #0f172a;
+            border: 2px solid #ffffff;
+        }
+        .chess-side-name {
+            font-size: 0.72rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.6px;
+            color: #e2e8f0;
+            white-space: nowrap;
+        }
+        .chess-side-select {
+            margin-left: auto;
+            width: auto;
+            max-width: 62%;
+            height: 34px;
+            padding: 0 8px;
+            font-size: 0.72rem;
+            border-radius: 9px;
+        }
+        .chess-piece-strip {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 5px;
+        }
+        .chess-piece-btn {
+            position: relative;
+            aspect-ratio: 1;
+            min-width: 0;
+            display: grid;
+            place-items: center;
+            padding: 2px;
+            border-radius: 10px;
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            background: rgba(255, 255, 255, 0.04);
+            color: #e2e8f0;
+            font-size: 1.1rem;
+            cursor: pointer;
+            overflow: hidden;
+        }
+        .chess-piece-btn:hover {
+            border-color: rgba(168, 85, 247, 0.7);
+            background: rgba(168, 85, 247, 0.12);
+        }
+        .chess-piece-btn.is-override {
+            border-color: #a855f7;
+            box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.45);
+        }
+        .chess-piece-media {
+            width: 100%;
+            height: 100%;
+            display: grid;
+            place-items: center;
+        }
+        .chess-piece-media img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .chess-piece-badge {
+            position: absolute;
+            right: 1px;
+            bottom: 0;
+            font-size: 0.52rem;
+            line-height: 1;
+            color: #cbd5e1;
+            opacity: 0.75;
+            pointer-events: none;
+        }
+        body.chess-picker-open { overflow: hidden; }
+        .chess-picker[hidden] { display: none !important; }
+        .chess-picker {
+            position: fixed;
+            inset: 0;
+            z-index: 100000;
+            display: grid;
+            place-items: center;
+            padding: 16px;
+            background: rgba(2, 6, 23, 0.78);
+            backdrop-filter: blur(4px);
+        }
+        .chess-picker-card {
+            width: min(560px, 100%);
+            max-height: min(80vh, 620px);
+            display: flex;
+            flex-direction: column;
+            border-radius: 18px;
+            border: 1px solid rgba(168, 85, 247, 0.4);
+            background: #0d1527;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+        }
+        .chess-picker-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 12px 14px;
+            border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 0.86rem;
+        }
+        .chess-picker-close {
+            border: 0;
+            background: transparent;
+            color: #94a3b8;
+            font-size: 1.5rem;
+            line-height: 1;
+            cursor: pointer;
+        }
+        .chess-picker-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+            gap: 10px;
+            padding: 14px;
+            overflow-y: auto;
+        }
+        .chess-pick-tile {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 5px;
+            padding: 8px;
+            border-radius: 12px;
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            background: rgba(255, 255, 255, 0.04);
+            color: #cbd5e1;
+            font-family: inherit;
+            cursor: pointer;
+        }
+        .chess-pick-tile:hover {
+            border-color: rgba(168, 85, 247, 0.7);
+            background: rgba(168, 85, 247, 0.12);
+        }
+        .chess-pick-tile.is-active {
+            border-color: #a855f7;
+            box-shadow: 0 0 0 1px rgba(168, 85, 247, 0.5);
+        }
+        .chess-pick-media {
+            width: 54px;
+            height: 54px;
+            display: grid;
+            place-items: center;
+        }
+        .chess-pick-media img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .chess-pick-glyph {
+            font-size: 2rem;
+            line-height: 1;
+            color: #e2e8f0;
+        }
+        .chess-pick-label {
+            font-size: 0.64rem;
+            font-weight: 800;
+            text-align: center;
+            line-height: 1.15;
+            word-break: break-word;
+        }
+        @media (max-width: 850px) {
+            .chess-sides { grid-template-columns: 1fr; }
+        }
         .btn-play-chess {
             background: #a855f7;
             border: 1px solid #a855f7;
@@ -985,6 +1183,24 @@
             <!-- Chess Mode Column -->
             <div class="mode-card chess" style="grid-column: 1 / -1;">
                 <h2>Ajedrez</h2>
+                <div class="chess-sides" id="chess-sides">
+                    <div class="chess-side">
+                        <div class="chess-side-head">
+                            <span class="chess-side-dot is-white"></span>
+                            <span class="chess-side-name">Blancas</span>
+                            <select id="chess-white-set" class="select-input chess-side-select"></select>
+                        </div>
+                        <div class="chess-piece-strip" id="chess-white-strip"></div>
+                    </div>
+                    <div class="chess-side">
+                        <div class="chess-side-head">
+                            <span class="chess-side-dot is-black"></span>
+                            <span class="chess-side-name">Negras</span>
+                            <select id="chess-black-set" class="select-input chess-side-select"></select>
+                        </div>
+                        <div class="chess-piece-strip" id="chess-black-strip"></div>
+                    </div>
+                </div>
                 <div class="chess-config-row">
                     <div class="form-group">
                         <label>Modo</label>
@@ -1002,18 +1218,25 @@
                             <option value="master">Maestro</option>
                         </select>
                     </div>
-                    <div class="form-group">
-                        <label>Set de piezas</label>
-                        <select id="chess-set-select" class="select-input">
-                            <option value="classic">Clásico</option>
-                        </select>
-                    </div>
                     <button type="button" id="btn-start-chess" class="btn-play btn-play-chess">Jugar</button>
                 </div>
+
             </div>
 
         </section>
     </main>
+
+
+    <!-- Chess piece picker -->
+    <div id="chess-picker" class="chess-picker" hidden>
+        <div class="chess-picker-card">
+            <div class="chess-picker-head">
+                <span id="chess-picker-title"></span>
+                <button type="button" id="chess-picker-close" class="chess-picker-close" aria-label="Cerrar">&times;</button>
+            </div>
+            <div class="chess-picker-grid" id="chess-picker-grid"></div>
+        </div>
+    </div>
 
     <!-- Deck Picker Modal -->
     <div id="deck-picker-modal" class="modal-overlay">

@@ -18,7 +18,9 @@
     const COLOR_NAME = { 1: 'blanco', '-1': 'negro' };
     const LEVEL_LABEL = { easy: 'Fácil', medium: 'Medio', hard: 'Difícil', master: 'Maestro' };
     const PREF_KEY = 'tcg_chess_prefs';
-    const SET_CODES = ['wK', 'wQ', 'wR', 'wB', 'wN', 'wP', 'bK', 'bQ', 'bR', 'bB', 'bN', 'bP'];
+    const TYPES = ['K', 'Q', 'R', 'B', 'N', 'P'];
+    const TYPE_LABEL = { K: 'Rey', Q: 'Dama', R: 'Torre', B: 'Alfil', N: 'Caballo', P: 'Peón' };
+    const TYPE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 
     const G = {
         chess: C.createInitialState(),
@@ -37,9 +39,15 @@
         overText: '',
         thinking: false,
         sets: [],
-        setId: 'classic',
+        pieces: [],
+        whiteSetId: 'classic',
+        blackSetId: 'classic',
         pendingPurchaseSetId: '',
-        pieceMap: {},
+        pendingPurchaseSides: [],
+        pieceMaps: { 1: {}, '-1': {} },
+        overrides: { 1: {}, '-1': {} },
+        pendingOverrides: { 1: null, '-1': null },
+        picker: null,
         theme: 'classic',
         worker: null,
         aiReqId: 0,
@@ -128,8 +136,14 @@
         el.mode = document.getElementById('chess-mode');
         el.level = document.getElementById('chess-level');
         el.color = document.getElementById('chess-color');
-        el.set = document.getElementById('chess-set');
-        el.setPreview = document.getElementById('chess-set-preview');
+        el.whiteSet = document.getElementById('chess-white-set');
+        el.blackSet = document.getElementById('chess-black-set');
+        el.whiteStrip = document.getElementById('chess-white-strip');
+        el.blackStrip = document.getElementById('chess-black-strip');
+        el.pickerOverlay = document.getElementById('chess-picker-overlay');
+        el.pickerTitle = document.getElementById('chess-picker-title');
+        el.pickerGrid = document.getElementById('chess-picker-grid');
+        el.pickerClose = document.getElementById('chess-picker-close');
         el.theme = document.getElementById('chess-board-theme');
         el.fieldLevel = document.getElementById('field-level');
         el.fieldColor = document.getElementById('field-color');
@@ -203,7 +217,11 @@
             if (p.mode === 'ai' || p.mode === 'local') G.mode = p.mode;
             if (LEVEL_LABEL[p.level]) G.level = p.level;
             if (p.color === 1 || p.color === -1) G.playerColor = p.color;
-            if (p.setId) G.setId = String(p.setId);
+            const legacy = p.setId ? String(p.setId) : '';
+            G.whiteSetId = p.whiteSetId ? String(p.whiteSetId) : (legacy || 'classic');
+            G.blackSetId = p.blackSetId ? String(p.blackSetId) : (legacy || 'classic');
+            G.overrides[1] = cleanOverrides(p.whiteOverrides);
+            G.overrides[-1] = cleanOverrides(p.blackOverrides);
             if (['classic', 'emerald', 'ocean', 'night'].includes(p.theme)) G.theme = p.theme;
         } catch (_) { /* preferencias corruptas: usar valores por defecto */ }
     }
@@ -214,10 +232,25 @@
                 mode: G.mode,
                 level: G.level,
                 color: G.playerColor,
-                setId: G.setId,
+                whiteSetId: G.whiteSetId,
+                blackSetId: G.blackSetId,
+                whiteOverrides: G.overrides[1],
+                blackOverrides: G.overrides[-1],
                 theme: G.theme
             }));
         } catch (_) { /* almacenamiento lleno o bloqueado */ }
+    }
+
+    function cleanOverrides(raw) {
+        const out = {};
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+        TYPES.forEach((type) => {
+            const ov = raw[type];
+            if (!ov || typeof ov !== 'object') return;
+            if (ov.classic) out[type] = { classic: true };
+            else if (ov.url) out[type] = { id: ov.id ? String(ov.id) : '', url: String(ov.url), name: ov.name || '' };
+        });
+        return out;
     }
 
     function applyUrlParams() {
@@ -226,9 +259,20 @@
         if (LEVEL_LABEL[p.get('level')]) G.level = p.get('level');
         const color = Number(p.get('color'));
         if (color === 1 || color === -1) G.playerColor = color;
+        if (p.get('ws')) G.whiteSetId = p.get('ws');
+        if (p.get('bs')) G.blackSetId = p.get('bs');
+        const hasSetup = p.has('ws') || p.has('bs') || p.has('set');
         if (p.get('set')) {
-            G.setId = p.get('set');
+            G.whiteSetId = p.get('set');
+            G.blackSetId = p.get('set');
             G.pendingPurchaseSetId = p.get('set');
+        }
+        if (hasSetup) {
+            G.pendingOverrides[1] = p.get('wo') || '';
+            G.pendingOverrides[-1] = p.get('bo') || '';
+        } else {
+            G.pendingOverrides[1] = null;
+            G.pendingOverrides[-1] = null;
         }
         if (['classic', 'emerald', 'ocean', 'night'].includes(p.get('theme'))) G.theme = p.get('theme');
     }
@@ -267,7 +311,17 @@
         el.mode.addEventListener('change', onModeChange);
         el.level.addEventListener('change', onLevelChange);
         el.color.addEventListener('change', onColorChange);
-        el.set.addEventListener('change', onSetChange);
+        if (el.whiteSet) el.whiteSet.addEventListener('change', () => onSideSetChange(1));
+        if (el.blackSet) el.blackSet.addEventListener('change', () => onSideSetChange(-1));
+        if (el.whiteStrip) el.whiteStrip.addEventListener('click', onStripClick);
+        if (el.blackStrip) el.blackStrip.addEventListener('click', onStripClick);
+        if (el.pickerGrid) el.pickerGrid.addEventListener('click', onPickClick);
+        if (el.pickerClose) el.pickerClose.addEventListener('click', closePicker);
+        if (el.pickerOverlay) {
+            el.pickerOverlay.addEventListener('click', (e) => {
+                if (e.target === el.pickerOverlay) closePicker();
+            });
+        }
         el.theme.addEventListener('change', onThemeChange);
 
         el.promoOptions.addEventListener('click', onPromotionChoice);
@@ -290,7 +344,8 @@
 
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
-                if (!el.promoOverlay.hidden) closePromotion();
+                if (el.pickerOverlay && !el.pickerOverlay.hidden) closePicker();
+                else if (!el.promoOverlay.hidden) closePromotion();
                 else if (!el.confirmOverlay.hidden) closeConfirm(false);
                 else if (!el.gameoverOverlay.hidden) el.gameoverOverlay.hidden = true;
             }
@@ -563,7 +618,7 @@
             return;
         }
         const code = pieceCode(piece);
-        const url = G.pieceMap[code] || '';
+        const url = pieceUrl(piece) || '';
         if (node && node.dataset.code === code && (node.dataset.src || '') === url) return;
         if (node) node.remove();
         sq.appendChild(makePiece(piece));
@@ -576,10 +631,14 @@
         const div = document.createElement('div');
         div.className = 'piece ' + (c === 1 ? 'white' : 'black');
         div.dataset.code = code;
-        div.dataset.set = G.setId;
+        div.dataset.set = c === 1 ? G.whiteSetId : G.blackSetId;
         div.title = NAMES[t] + ' ' + COLOR_NAME[c];
 
-        const url = G.pieceMap[code];
+        const dot = document.createElement('span');
+        dot.className = 'side-dot ' + (c === 1 ? 'white' : 'black');
+        div.appendChild(dot);
+
+        const url = pieceUrl(piece);
         div.dataset.src = url || '';
         if (url) {
             const img = document.createElement('img');
@@ -714,7 +773,7 @@
         wrap.className = 'cap-piece ' + (c === 1 ? 'white' : 'black');
         wrap.title = NAMES[t] + ' ' + COLOR_NAME[c];
 
-        const url = G.pieceMap[code];
+        const url = pieceUrl(piece);
         if (url) {
             const img = document.createElement('img');
             img.src = optimizeImage(url, 120);
@@ -729,32 +788,6 @@
         }
         return wrap;
     }
-
-    function renderSetPreview() {
-        el.setPreview.innerHTML = '';
-        const codes = ['wK', 'wQ', 'wN', 'bK', 'bQ', 'bN'];
-        codes.forEach((code) => {
-            const isWhite = code[0] === 'w';
-            const span = document.createElement('span');
-            span.className = isWhite ? 'light-piece' : 'dark-piece';
-            const url = G.pieceMap[code];
-            if (url) {
-                const img = document.createElement('img');
-                img.src = optimizeImage(url, 120);
-                img.alt = code;
-                img.addEventListener('error', () => {
-                    img.remove();
-                    span.textContent = GLYPH[PNBRQK.indexOf(code[1]) + 1];
-                }, { once: true });
-                span.appendChild(img);
-            } else {
-                span.textContent = GLYPH[PNBRQK.indexOf(code[1]) + 1];
-            }
-            el.setPreview.appendChild(span);
-        });
-    }
-
-    const PNBRQK = 'PNBRQK';
 
     function optimizeImage(url, width) {
         if (!url) return url;
@@ -948,8 +981,7 @@
             btn.dataset.promo = String(type);
             btn.title = NAMES[type];
 
-            const code = (color === 1 ? 'w' : 'b') + 'PNBRQK'[type - 1];
-            const url = G.pieceMap[code];
+            const url = pieceUrlForType(color, 'PNBRQK'[type - 1]);
             if (url) {
                 const img = document.createElement('img');
                 img.src = optimizeImage(url, 240);
@@ -1156,12 +1188,23 @@
             }
         }
         await loadSets();
-        if (paidSetId) applySetById(paidSetId);
+        if (paidSetId) {
+            G.whiteSetId = paidSetId;
+            G.blackSetId = paidSetId;
+            applyAllSides();
+            renderSideStrips();
+        }
     }
 
     async function loadSets() {
         const sb = window._supabase;
-        if (!sb) return;
+        if (!sb) {
+            populateSetSelects();
+            resolvePendingOverrides();
+            applyAllSides();
+            renderSideStrips();
+            return;
+        }
         try {
             const { data, error } = await sb
                 .from('chess_piece_sets')
@@ -1169,98 +1212,360 @@
                 .order('created_at', { ascending: true });
             if (error) {
                 if (error.code !== '42P01' && error.code !== 'PGRST205') {
-                    console.warn('No se pudieron cargar los sets de ajedrez:', error.message);
+                    console.warn('No se pudieron cargar las piezas de ajedrez:', error.message);
                 }
+                populateSetSelects();
+                resolvePendingOverrides();
+                applyAllSides();
+                renderSideStrips();
                 return;
             }
             const admin = isAdmin();
             const offline = !!window.OFFLINE_MODE;
-            G.sets = (data || []).filter((s) => admin || offline || s.sale_status !== 'oculto');
-            populateSetSelect();
+            const visible = (data || []).filter((row) => admin || offline || row.sale_status !== 'oculto');
+            G.sets = visible.filter((row) => !TYPES.includes(String(row.piece_type || '').toUpperCase()));
+            G.pieces = visible.filter((row) => TYPES.includes(String(row.piece_type || '').toUpperCase()));
 
-            const pendingId = G.pendingPurchaseSetId;
-            G.pendingPurchaseSetId = '';
-            const pendingSet = pendingId && G.sets.find((s) => String(s.id) === String(pendingId));
-            if (pendingSet && !isSetAvailable(pendingSet)) {
-                applySetById('classic');
-                setTimeout(() => promptPurchase(pendingSet), 450);
-            } else {
-                applySetById(G.setId);
+            if (G.pendingPurchaseSetId) {
+                const pending = G.sets.find((s) => String(s.id) === String(G.pendingPurchaseSetId));
+                if (pending && isSetAvailable(pending)) {
+                    G.pendingPurchaseSides.forEach((side) => {
+                        if (side === 1) G.whiteSetId = String(pending.id);
+                        else G.blackSetId = String(pending.id);
+                    });
+                    G.pendingPurchaseSetId = '';
+                    G.pendingPurchaseSides = [];
+                }
+            }
+
+            const requested = [
+                { side: 1, id: G.whiteSetId },
+                { side: -1, id: G.blackSetId }
+            ];
+
+            populateSetSelects();
+            resolvePendingOverrides();
+            applyAllSides();
+            renderSideStrips();
+
+            if (!G.pendingPurchaseSetId) {
+                let lockedSet = null;
+                const lockedSides = [];
+                requested.forEach((req) => {
+                    if (!req.id || req.id === 'classic') return;
+                    const set = G.sets.find((s) => String(s.id) === String(req.id));
+                    if (set && !isSetAvailable(set)) {
+                        if (!lockedSet) lockedSet = set;
+                        lockedSides.push(req.side);
+                    }
+                });
+                if (lockedSet) {
+                    G.pendingPurchaseSetId = String(lockedSet.id);
+                    G.pendingPurchaseSides = lockedSides;
+                    setTimeout(() => promptPurchase(lockedSet), 450);
+                }
             }
         } catch (err) {
-            console.warn('Error cargando sets de ajedrez:', err);
+            console.warn('Error cargando piezas de ajedrez:', err);
         }
     }
 
-    function populateSetSelect() {
-        el.set.innerHTML = '';
+    function populateSetSelects() {
+        fillSideSelect(el.whiteSet, G.whiteSetId, 1);
+        fillSideSelect(el.blackSet, G.blackSetId, -1);
+    }
+
+    function fillSideSelect(select, value, side) {
+        if (!select) return;
+        select.innerHTML = '';
+
         const classic = document.createElement('option');
         classic.value = 'classic';
         classic.textContent = 'Clásico';
-        el.set.appendChild(classic);
+        select.appendChild(classic);
 
         G.sets.forEach((set) => {
             const option = document.createElement('option');
             option.value = String(set.id);
             const locked = !isSetAvailable(set);
             const price = Number(set.price_mxn) || 0;
-            option.textContent = set.name + (locked ? ' · 🔒 $' + price + ' MXN' : '');
+            option.textContent = set.name + (locked ? ' · $' + price : '');
             option.dataset.locked = locked ? '1' : '0';
-            el.set.appendChild(option);
+            select.appendChild(option);
         });
-        el.set.value = G.setId;
+
+        const exists = Array.from(select.options).some((o) => o.value === String(value));
+        if (!exists) {
+            if (side === 1) G.whiteSetId = 'classic';
+            else G.blackSetId = 'classic';
+        }
+        select.value = exists ? String(value) : 'classic';
     }
 
-    function onSetChange() {
-        const id = el.set.value;
-        if (id === 'classic') {
-            applySetById('classic');
-            return;
-        }
-        const set = G.sets.find((s) => String(s.id) === id);
-        if (!set) {
-            el.set.value = G.setId;
-            return;
-        }
-        if (!isSetAvailable(set)) {
-            el.set.value = G.setId;
-            promptPurchase(set);
-            return;
-        }
-        applySetById(id);
-    }
+    function onSideSetChange(side) {
+        const select = side === 1 ? el.whiteSet : el.blackSet;
+        if (!select) return;
+        const currentId = side === 1 ? G.whiteSetId : G.blackSetId;
+        const id = select.value || 'classic';
 
-    function applySetById(id) {
-        if (!id || id === 'classic') {
-            G.setId = 'classic';
-            G.pieceMap = {};
-        } else {
+        if (id !== 'classic') {
             const set = G.sets.find((s) => String(s.id) === String(id));
-            if (!set || !isSetAvailable(set)) {
-                G.setId = 'classic';
-                G.pieceMap = {};
-            } else {
-                G.setId = String(id);
-                G.pieceMap = normalizePieces(set.pieces);
+            if (!set) {
+                select.value = currentId;
+                return;
+            }
+            if (!isSetAvailable(set)) {
+                select.value = currentId;
+                G.pendingPurchaseSetId = String(set.id);
+                G.pendingPurchaseSides = [side];
+                promptPurchase(set);
+                return;
             }
         }
-        if (el.set.querySelector('option[value="' + G.setId + '"]')) el.set.value = G.setId;
-        renderSetPreview();
+
+        G.overrides[side] = {};
+        applySideById(side, id);
+        renderSideStrips();
         render();
         savePrefs();
     }
 
-    function normalizePieces(raw) {
+    function applyAllSides() {
+        applySideById(1, G.whiteSetId);
+        applySideById(-1, G.blackSetId);
+        render();
+        savePrefs();
+    }
+
+    function applySideById(side, id) {
+        let setId = 'classic';
+        let map = {};
+
+        if (id && id !== 'classic') {
+            const set = G.sets.find((s) => String(s.id) === String(id));
+            if (set && isSetAvailable(set)) {
+                setId = String(id);
+                map = sideMap(set, side);
+            }
+        }
+
+        if (side === 1) G.whiteSetId = setId;
+        else G.blackSetId = setId;
+        G.pieceMaps[side] = map;
+
+        const select = side === 1 ? el.whiteSet : el.blackSet;
+        if (select && select.querySelector('option[value="' + setId + '"]')) select.value = setId;
+    }
+
+    function sideMap(set, side) {
+        const pieces = parsePieces(set.pieces);
+        const map = {};
+        TYPES.forEach((type) => {
+            const url = side === 1
+                ? (pieces.white[type] || pieces.type[type] || pieces.black[type] || '')
+                : (pieces.black[type] || pieces.type[type] || pieces.white[type] || '');
+            if (url) map[type] = url;
+        });
+        return map;
+    }
+
+    function parsePieces(raw) {
         let value = raw;
         if (typeof value === 'string') {
             try { value = JSON.parse(value); } catch (_) { value = {}; }
         }
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-        const out = {};
-        SET_CODES.forEach((code) => {
-            if (value[code] && typeof value[code] === 'string') out[code] = value[code];
+        const out = { type: {}, white: {}, black: {} };
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+        TYPES.forEach((type) => {
+            if (value[type]) out.type[type] = value[type];
+            if (value['w' + type]) out.white[type] = value['w' + type];
+            if (value['b' + type]) out.black[type] = value['b' + type];
         });
         return out;
+    }
+
+    function resolvePendingOverrides() {
+        [1, -1].forEach((side) => {
+            const raw = G.pendingOverrides[side];
+            G.pendingOverrides[side] = null;
+            if (raw !== null) G.overrides[side] = parseOverrideParam(raw);
+        });
+    }
+
+    function parseOverrideParam(raw) {
+        const out = {};
+        String(raw).split(',').forEach((token) => {
+            const parts = token.split('.');
+            const type = parts[0];
+            if (!TYPES.includes(type)) return;
+            if (parts[1] === 'c') {
+                out[type] = { classic: true };
+                return;
+            }
+            if (parts[1] === 'i' && parts[2]) {
+                const piece = G.pieces.find((p) => String(p.id) === String(parts[2]) && String(p.piece_type || '').toUpperCase() === type);
+                if (!piece) return;
+                const pieces = parsePieces(piece.pieces);
+                const url = pieces.type[type] || piece.preview_url || '';
+                if (url) out[type] = { id: String(piece.id), url, name: piece.name || TYPE_LABEL[type] };
+            }
+        });
+        return out;
+    }
+
+    function pieceUrlForType(side, type) {
+        const ov = G.overrides[side][type];
+        if (ov) return ov.classic ? '' : (ov.url || '');
+        return G.pieceMaps[side][type] || '';
+    }
+
+    function pieceUrl(piece) {
+        const color = C.pieceColor(piece);
+        const type = 'PNBRQK'[C.pieceType(piece) - 1];
+        return pieceUrlForType(color, type);
+    }
+
+    /* --------------------------- Selector visual --------------------------- */
+
+    function renderSideStrips() {
+        renderSideStrip(1);
+        renderSideStrip(-1);
+    }
+
+    function renderSideStrip(side) {
+        const strip = side === 1 ? el.whiteStrip : el.blackStrip;
+        if (!strip) return;
+        strip.innerHTML = '';
+
+        TYPES.forEach((type) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'chess-piece-btn';
+            btn.dataset.side = String(side);
+            btn.dataset.type = type;
+            btn.title = TYPE_LABEL[type];
+            if (G.overrides[side][type]) btn.classList.add('is-override');
+
+            const media = document.createElement('span');
+            media.className = 'chess-piece-media';
+            const url = pieceUrlForType(side, type);
+            if (url) {
+                const img = document.createElement('img');
+                img.src = optimizeImage(url, 120);
+                img.alt = TYPE_LABEL[type];
+                img.loading = 'lazy';
+                img.addEventListener('error', () => {
+                    img.remove();
+                    media.textContent = TYPE_GLYPH[type];
+                }, { once: true });
+                media.appendChild(img);
+            } else {
+                media.textContent = TYPE_GLYPH[type];
+            }
+
+            const badge = document.createElement('span');
+            badge.className = 'chess-piece-badge';
+            badge.textContent = TYPE_GLYPH[type];
+
+            btn.appendChild(media);
+            btn.appendChild(badge);
+            strip.appendChild(btn);
+        });
+    }
+
+    function onStripClick(e) {
+        const btn = e.target.closest('.chess-piece-btn');
+        if (!btn) return;
+        openPiecePicker(Number(btn.dataset.side), btn.dataset.type);
+    }
+
+    function openPiecePicker(side, type) {
+        if (!el.pickerOverlay || !el.pickerGrid) return;
+        G.picker = { side, type };
+        el.pickerTitle.textContent = TYPE_LABEL[type] + ' · ' + (side === 1 ? 'Blancas' : 'Negras');
+
+        const current = G.overrides[side][type];
+        const options = [];
+        const setId = side === 1 ? G.whiteSetId : G.blackSetId;
+        const set = G.sets.find((s) => String(s.id) === String(setId));
+        const setUrl = G.pieceMaps[side][type] || '';
+
+        if (setUrl) {
+            options.push({
+                kind: 'set',
+                label: set ? set.name : 'Set',
+                url: setUrl,
+                active: !current
+            });
+        }
+        options.push({
+            kind: 'classic',
+            label: 'Clásico',
+            glyph: TYPE_GLYPH[type],
+            active: !current && !setUrl
+        });
+
+        G.pieces.filter((p) => String(p.piece_type || '').toUpperCase() === type).forEach((p) => {
+            const pieces = parsePieces(p.pieces);
+            const url = pieces.type[type] || p.preview_url || '';
+            if (!url) return;
+            options.push({
+                kind: 'piece',
+                id: String(p.id),
+                label: p.name || TYPE_LABEL[type],
+                url,
+                active: !!(current && !current.classic && String(current.id) === String(p.id))
+            });
+        });
+
+        el.pickerGrid.innerHTML = options.map((opt) => {
+            const media = opt.url
+                ? '<img src="' + optimizeImage(opt.url, 180) + '" alt="" loading="lazy">'
+                : '<span class="chess-pick-glyph">' + (opt.glyph || TYPE_GLYPH[type]) + '</span>';
+            return '' +
+                '<button type="button" class="chess-pick-tile' + (opt.active ? ' is-active' : '') + '"' +
+                    ' data-kind="' + opt.kind + '"' + (opt.id ? ' data-id="' + escapeHtml(opt.id) + '"' : '') + '>' +
+                    '<span class="chess-pick-media">' + media + '</span>' +
+                    '<span class="chess-pick-label">' + escapeHtml(opt.label) + '</span>' +
+                '</button>';
+        }).join('');
+
+        el.pickerOverlay.hidden = false;
+    }
+
+    function closePicker() {
+        if (el.pickerOverlay) el.pickerOverlay.hidden = true;
+        G.picker = null;
+    }
+
+    function onPickClick(e) {
+        const tile = e.target.closest('.chess-pick-tile');
+        if (!tile || !G.picker) return;
+        const side = G.picker.side;
+        const type = G.picker.type;
+        const kind = tile.dataset.kind;
+
+        if (kind === 'set') {
+            delete G.overrides[side][type];
+        } else if (kind === 'classic') {
+            G.overrides[side][type] = { classic: true };
+        } else if (kind === 'piece') {
+            const piece = G.pieces.find((p) => String(p.id) === String(tile.dataset.id));
+            if (!piece) return;
+            const pieces = parsePieces(piece.pieces);
+            const url = pieces.type[type] || piece.preview_url || '';
+            if (!url) return;
+            G.overrides[side][type] = {
+                id: String(piece.id),
+                url,
+                name: piece.name || TYPE_LABEL[type]
+            };
+        }
+
+        renderSideStrip(side);
+        render();
+        savePrefs();
+        closePicker();
     }
 
     function currentUser() {
@@ -1312,8 +1617,17 @@
     function setPreviewUrl(set) {
         if (!set) return '';
         if (set.preview_url) return set.preview_url;
-        const pieces = normalizePieces(set.pieces);
-        return pieces.wK || pieces.wQ || pieces.wN || pieces.bK || '';
+        const pieces = parsePieces(set.pieces);
+        for (const type of TYPES) {
+            if (pieces.type[type]) return pieces.type[type];
+        }
+        for (const type of TYPES) {
+            if (pieces.white[type]) return pieces.white[type];
+        }
+        for (const type of TYPES) {
+            if (pieces.black[type]) return pieces.black[type];
+        }
+        return '';
     }
 
     function promptPurchase(set) {
@@ -1389,6 +1703,7 @@
         el.promoOverlay.hidden = true;
         el.gameoverOverlay.hidden = true;
         el.confirmOverlay.hidden = true;
+        closePicker();
         G.promotionMoves = null;
         if (G.confirmResolve) {
             const resolve = G.confirmResolve;

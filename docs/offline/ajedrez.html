@@ -101,14 +101,24 @@
                         </select>
                     </label>
 
-                    <label class="chess-field">
-                        <span>Set de piezas</span>
-                        <select id="chess-set">
-                            <option value="classic">Clásico</option>
-                        </select>
-                    </label>
-
-                    <div class="chess-set-preview" id="chess-set-preview" aria-hidden="true"></div>
+                    <div class="chess-sides" id="chess-sides">
+                        <div class="chess-side">
+                            <div class="chess-side-head">
+                                <span class="chess-side-dot is-white"></span>
+                                <span class="chess-side-name">Blancas</span>
+                                <select id="chess-white-set" class="chess-side-select"></select>
+                            </div>
+                            <div class="chess-piece-strip" id="chess-white-strip"></div>
+                        </div>
+                        <div class="chess-side">
+                            <div class="chess-side-head">
+                                <span class="chess-side-dot is-black"></span>
+                                <span class="chess-side-name">Negras</span>
+                                <select id="chess-black-set" class="chess-side-select"></select>
+                            </div>
+                            <div class="chess-piece-strip" id="chess-black-strip"></div>
+                        </div>
+                    </div>
 
                     <label class="chess-field">
                         <span>Tablero</span>
@@ -170,6 +180,16 @@
             <div class="chess-dialog-actions">
                 <button type="button" id="btn-confirm-cancel" class="chess-btn ghost">Cancelar</button>
                 <button type="button" id="btn-confirm-ok" class="chess-btn primary">Continuar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="chess-overlay" id="chess-picker-overlay" hidden>
+        <div class="chess-dialog chess-picker-dialog">
+            <h3 id="chess-picker-title">Pieza</h3>
+            <div class="chess-picker-grid" id="chess-picker-grid"></div>
+            <div class="chess-dialog-actions">
+                <button type="button" id="chess-picker-close" class="chess-btn ghost">Cerrar</button>
             </div>
         </div>
     </div>
