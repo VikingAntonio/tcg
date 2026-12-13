@@ -4,8 +4,9 @@ GUÍA DE CONFIGURACIÓN Y DESPLIEGUE - PAGOS ONLINE Y SUSCRIPCIONES STRIPE
 
 1. NOMBRES EXACTOS DE LAS EDGE FUNCTIONS
 ------------------------------------------------------------------------------
-En la carpeta `supabase/functions/` se han creado dos Edge Functions:
+En la carpeta `supabase/functions/` se han creado tres Edge Functions:
   - create-checkout-session  (Genera la sesión de Stripe Checkout)
+  - verify-checkout-session  (Confirma el pago al volver del Checkout)
   - stripe-webhook           (Recibe las notificaciones automáticas de pago)
 
 
@@ -40,8 +41,13 @@ Abre la terminal en la raíz de tu proyecto e ingresa:
   # 2. Desplegar la función que crea la sesión de pago:
   supabase functions deploy create-checkout-session
 
-  # 3. Desplegar la función que procesa los webhooks de Stripe:
-  supabase functions deploy stripe-webhook
+  # 3. Desplegar la función que confirma el pago:
+  supabase functions deploy verify-checkout-session
+
+  # 4. Desplegar la función que procesa los webhooks de Stripe.
+  #    OJO: --no-verify-jwt es obligatorio. Stripe no manda JWT y sin esta
+  #    bandera el endpoint responde 401 y no se entrega ninguna compra.
+  supabase functions deploy stripe-webhook --no-verify-jwt
 
 
 4. CONFIGURACIÓN DEL WEBHOOK EN EL DASHBOARD DE STRIPE
@@ -75,4 +81,90 @@ Ejecuta el script SQL ubicado en `docs/add_stripe_subscriptions.sql` en el SQL E
 4. El Webhook actualiza `subscription_status = 'active'` en la tabla `usuarios` y activa el dominio del usuario en `widget_domains`.
 5. Todos los widgets (`vikingdev-chatbot`, `vikingdev-binder`, `vikingdev-subastas`, `vikingdev-claims`) insertados en su dominio funcionarán inmediatamente.
 6. Si el usuario deja de pagar o cancela la suscripción mensual, el Webhook cambiará el estado a `canceled` o `past_due`, y los widgets se bloquearán automáticamente mostrando un aviso de renovación de suscripción requerida.
+==============================================================================
+
+
+7. PASAR DE MODO PRUEBA A MODO LIVE
+==============================================================================
+Cambiar solo el secret NO alcanza: el webhook live tiene su propio secreto y
+los IDs guardados en la BD son del modo prueba. Orden correcto:
+
+PASO 1 - Activar la cuenta de Stripe
+  Dashboard -> "Activate account". Datos del negocio, sitio web y cuenta
+  bancaria. Con la cuenta sin activar, sk_live_ crea sesiones pero no cobra.
+  Los cobros son en MXN, así que la cuenta debe estar en un país que lo soporte
+  (México).
+
+PASO 2 - Limpiar los datos de prueba en la BD
+  Ejecutar docs/T_reset_stripe_test_data.sql en el SQL Editor.
+  Borra stripe_customer_id, stripe_subscription_id, subscription_status y
+  subscription_end de todos los usuarios. Es obligatorio: un cus_ de test no
+  existe en live y Stripe rechazaría el checkout de esos usuarios con
+  "No such customer". También evita que una suscripción de prueba siga
+  desbloqueando el plan Premium.
+  El archivo es de un solo uso (marca public.stripe_live_cutover): si se
+  ejecuta otra vez no toca nada, así no puede borrar suscripciones reales.
+
+PASO 3 - Secrets de Live
+  supabase secrets set STRIPE_SECRET_KEY=sk_live_...
+  No hace falta la pk_live_: el pago usa Stripe Checkout alojado y el
+  navegador nunca ve una clave publicable.
+
+PASO 4 - Webhook NUEVO en modo Live
+  Los endpoints de test y de live son independientes: el whsec_ de test no
+  valida eventos live. Crear el endpoint en modo Live con la misma URL
+  (https://<REF>.supabase.co/functions/v1/stripe-webhook) y los mismos eventos:
+    checkout.session.completed
+    customer.subscription.updated
+    customer.subscription.deleted
+    invoice.payment_succeeded
+    invoice.payment_failed
+  Luego:
+  supabase secrets set STRIPE_WEBHOOK_SECRET=whsec_...   (el del endpoint LIVE)
+  El endpoint de test empezará a responder 400 de firma. Es normal.
+
+PASO 5 - Redesplegar las 3 funciones
+  supabase functions deploy create-checkout-session
+  supabase functions deploy verify-checkout-session
+  supabase functions deploy stripe-webhook --no-verify-jwt
+  (Los secrets se leen en cada invocación, pero el redespliegue deja todo
+   alineado; el --no-verify-jwt del webhook es obligatorio.)
+
+PASO 6 - Revisar los stripe_price_id de la BD
+  Solo se usan cuando la fila tiene price_mxn en 0. Si guardan un price_ de
+  test, la función ahora los descarta y cae al precio de la BD, pero conviene
+  limpiarlos:
+    SELECT id, name, price_mxn, stripe_price_id FROM spirits     WHERE COALESCE(price_mxn,0) = 0 AND stripe_price_id IS NOT NULL;
+    SELECT id, name, price_mxn, stripe_price_id FROM stickers    WHERE COALESCE(price_mxn,0) = 0 AND stripe_price_id IS NOT NULL;
+    SELECT id, name, price_mxn, stripe_price_id FROM accessories WHERE COALESCE(price_mxn,0) = 0 AND stripe_price_id IS NOT NULL;
+  Lo mismo con el secret STRIPE_PRICE_ID del plan Premium: solo se usa si
+  package_configs.premium.price_mxn está en 0.
+
+PASO 7 - Métodos de pago
+  En live Stripe activa los métodos habilitados en el Dashboard. Si solo se
+  quieren tarjetas, desactivar OXXO/SPEI en Settings -> Payment methods: esos
+  flujos confirman el pago después y verify-checkout-session los vería como
+  pendientes.
+
+PASO 8 - Prueba real
+  Comprar algo barato con tarjeta real y comprobar: webhook en 200 en el
+  Dashboard, entitlement entregado y correo de Stripe. Luego reembolsar.
+
+PASO 9 - Qué NO hay que tocar
+  - No se necesitan Price IDs ni STRIPE_PRICE_ID: el cobro se arma con
+    price_data a partir de price_mxn de la BD.
+  - No hay claves ni SDK de Stripe en el frontend.
+  - No hay que cambiar success_url ni CORS: se calculan del origen de la
+    petición.
+
+PROTECCIONES YA EN EL CÓDIGO
+  - create-checkout-session comprueba que el cus_ guardado exista en el modo
+    actual; si no, crea uno nuevo y lo guarda. Igual con los price_.
+  - stripe-webhook descarta los eventos cuyo livemode no coincide con la clave
+    configurada (una compra de prueba no puede entregar artículos en live).
+
+LIMITACIÓN CONOCIDA
+  Solo hay un STRIPE_SECRET_KEY por proyecto, así que al pasar a live se deja
+  de poder pagar con tarjetas de prueba en producción. Para seguir probando,
+  usar otro proyecto de Supabase.
 ==============================================================================
