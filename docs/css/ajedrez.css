@@ -228,6 +228,7 @@
 
 .chess-player-badge {
     margin-left: auto;
+    min-height: 19px;
     font-size: 0.64rem;
     letter-spacing: 1.2px;
     text-transform: uppercase;
@@ -921,13 +922,13 @@
 .chess-moves {
     max-height: 220px;
     overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     font-variant-numeric: tabular-nums;
 }
 
-.chess-moves::-webkit-scrollbar { width: 6px; }
-.chess-moves::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 6px; }
+.chess-moves::-webkit-scrollbar { display: none; }
 
 .chess-move-row {
     display: grid;
@@ -1256,6 +1257,7 @@
         grid-template-rows: auto auto auto;
         gap: 22px 26px;
         padding: 4px 20px 24px;
+        position: relative;
     }
 
     .chess-board-col {
@@ -1297,6 +1299,7 @@
         grid-row: 2;
         align-self: center;
         width: 100%;
+        min-height: 106px;
         margin-top: 0;
         padding: 14px;
         gap: 8px 9px;
@@ -1313,8 +1316,40 @@
         line-height: 1.35;
     }
 
+    /* Fuera del flujo: el panel nunca cambia el alto del tablero ni de la página */
     .chess-panel {
-        grid-column: 3;
-        grid-row: 1 / span 3;
+        position: absolute;
+        top: 4px;
+        bottom: 24px;
+        right: 20px;
+        width: 340px;
+        min-height: 0;
+    }
+
+    .chess-panel-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    .chess-panel-body::-webkit-scrollbar {
+        display: none;
+    }
+
+    /* La tarjeta de jugadas se queda con el alto libre y scrollea por dentro */
+    .chess-panel-body > .chess-card:nth-child(2) {
+        flex: 1 1 auto;
+        min-height: 150px;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .chess-panel-body > .chess-card:nth-child(2) .chess-moves {
+        flex: 1 1 auto;
+        min-height: 0;
+        max-height: none;
     }
 }
