@@ -82,9 +82,9 @@
             margin: 0 0 8px 0;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            background: linear-gradient(135deg, #ffffff 30%, #00d2ff 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            color: #ffffff;
+            background: none;
+            -webkit-text-fill-color: #ffffff;
         }
 
         .hero-title-group p {
@@ -240,6 +240,67 @@
 
         .deluxe-acc-card.is-locked:hover .acc-card-image-box img {
             filter: grayscale(0.5) opacity(0.85) contrast(1.1);
+        }
+
+        /* Los fondos y las piezas de ajedrez se muestran a todo color */
+        .deluxe-acc-card.is-preview.is-locked .acc-card-image-box img {
+            filter: none;
+        }
+
+        .deluxe-acc-card.is-preview:hover .acc-card-image-box img {
+            transform: none;
+        }
+
+        .acc-bg-box {
+            padding: 12px;
+        }
+
+        .acc-chess-strip,
+        .acc-chess-zoom-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            width: 100%;
+            height: 100%;
+            align-content: center;
+        }
+
+        .acc-chess-strip img,
+        .acc-chess-zoom-grid img {
+            width: 100%;
+            height: 100%;
+            max-width: 100%;
+            max-height: 100%;
+            min-height: 0;
+            object-fit: contain;
+            border-radius: 6px;
+            box-shadow: none;
+        }
+
+        .acc-chess-piece-box img {
+            max-width: 70%;
+            max-height: 85%;
+        }
+
+        .acc-piece-type {
+            display: inline-block;
+            margin-top: 4px;
+            font-size: 0.7rem;
+            font-weight: 800;
+            color: #00d2ff;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .acc-chess-zoom-grid {
+            gap: 12px;
+            max-height: 70vh;
+        }
+
+        @media (max-width: 640px) {
+            .acc-chess-strip {
+                grid-template-columns: repeat(2, 1fr);
+            }
         }
 
         .acc-card-top-badges {
@@ -570,7 +631,7 @@
                 <button type="button" class="tab-filter-btn" data-category="token">Tokens</button>
                 <button type="button" class="tab-filter-btn" data-category="mats">Playmat</button>
                 <button type="button" class="tab-filter-btn" data-category="backgrounds">Fondos</button>
-                <button type="button" class="tab-filter-btn" data-category="bundles">Ofertas y Bundles</button>
+                <button type="button" class="tab-filter-btn" data-category="chess">Ajedrez</button>
             </div>
 
             <div class="search-box-wrapper">
@@ -604,7 +665,6 @@
         let activeCategory = 'all';
         let storePromotions = [];
         let storeGifts = [];
-        let storePacks = [];
 
         $(document).ready(async function() {
             initThemes();
@@ -616,19 +676,11 @@
             // Check if returning from a successful Stripe purchase
             if (window.TCGPurchase) {
                 await window.TCGPurchase.checkPostPaymentCallback({
-                    accessory: (acc) => {
-                        const cached = localStorage.getItem('tcg_session');
-                        if (cached) {
-                            try { currentUser = JSON.parse(cached); } catch(_) {}
-                        }
-                        loadCatalogAccessories();
-                    },
+                    accessory: () => refreshCatalogAfterPurchase(),
+                    background: () => refreshCatalogAfterPurchase(),
+                    chess_set: () => refreshCatalogAfterPurchase(),
                     pack: () => {
-                        const cached = localStorage.getItem('tcg_session');
-                        if (cached) {
-                            try { currentUser = JSON.parse(cached); } catch(_) {}
-                        }
-                        loadCatalogAccessories();
+                        refreshCatalogAfterPurchase();
                         fetchPromosAndPacks();
                     }
                 });
@@ -636,13 +688,17 @@
 
             // Realtime listener when an accessory/item is unlocked without reload
             window.addEventListener('tcg_item_unlocked', (e) => {
-                const cached = localStorage.getItem('tcg_session');
-                if (cached) {
-                    try { currentUser = JSON.parse(cached); } catch(_) {}
-                }
-                renderCatalogGrid();
+                refreshCatalogAfterPurchase();
             });
         });
+
+        function refreshCatalogAfterPurchase() {
+            const cached = localStorage.getItem('tcg_session');
+            if (cached) {
+                try { currentUser = JSON.parse(cached); } catch (_) {}
+            }
+            loadCatalogAccessories();
+        }
 
         function initThemes() {
             const savedTheme = localStorage.getItem('tcg_theme') || 'theme-dark';
@@ -723,6 +779,78 @@
             }
         }
 
+        const CHESS_TYPES = ['K', 'Q', 'R', 'B', 'N', 'P'];
+        const CHESS_TYPE_LABEL = { K: 'Rey', Q: 'Dama', R: 'Torre', B: 'Alfil', N: 'Caballo', P: 'Peón' };
+
+        function parseRoles(raw) {
+            if (Array.isArray(raw)) {
+                return raw.map(r => String(r).trim().toLowerCase()).filter(Boolean);
+            }
+            return String(raw || '')
+                .replace(/[{}"]/g, '')
+                .split(',')
+                .map(r => r.trim().toLowerCase())
+                .filter(Boolean);
+        }
+
+        function isAdminUser(user) {
+            const role = String(user?.role || '').toLowerCase();
+            return role === 'admin' || role === 'superadmin' || role === 'admin_store';
+        }
+
+        function parseChessPieces(raw) {
+            let value = raw;
+            if (typeof value === 'string') {
+                try { value = JSON.parse(value); } catch (_) { value = {}; }
+            }
+            const out = {};
+            if (!value || typeof value !== 'object' || Array.isArray(value)) return out;
+            CHESS_TYPES.forEach(type => {
+                const url = value[type] || value['w' + type] || value['b' + type];
+                if (url && typeof url === 'string') out[type] = url;
+            });
+            return out;
+        }
+
+        function firstChessPieceUrl(raw) {
+            const pieces = parseChessPieces(raw);
+            for (const type of CHESS_TYPES) {
+                if (pieces[type]) return pieces[type];
+            }
+            return '';
+        }
+
+        // El admin tiene acceso a todo en el editor, pero aquí debe verse si
+        // realmente compró el artículo para no mostrar "En tu colección" de más.
+        function isItemOwned(purchaseType, item, user) {
+            if (!item || !window.TCGPurchase || !user) return false;
+            const role = String(user.role || '').toLowerCase();
+            const safeUser = Object.assign({}, user, {
+                role: (role === 'admin' || role === 'superadmin' || role === 'admin_store') ? 'user' : (user.role || 'starter')
+            });
+            try {
+                return !!window.TCGPurchase.hasUserPurchased(purchaseType, item.id, safeUser);
+            } catch (_) {
+                return false;
+            }
+        }
+
+        function backgroundImage(item, width) {
+            const url = item.image_url || item.url || '';
+            const optimize = window.optBg || window.optImg;
+            return optimize ? optimize(url, width) : url;
+        }
+
+        function isChessVisible(row) {
+            if (!row) return false;
+            if (isAdminUser(currentUser)) return true;
+            if (row.sale_status === 'oculto') return false;
+            if (row.sale_status === 'de_paga') return true;
+            const roles = parseRoles(row.target_roles);
+            const role = String(currentUser?.role || 'starter').toLowerCase();
+            return roles.length === 0 || roles.includes(role);
+        }
+
         async function loadCatalogAccessories() {
             try {
                 // 1. Catálogo vivo
@@ -760,6 +888,8 @@
                     });
                 }
 
+                live = live.map(a => Object.assign({}, a, { _kind: 'accessory', _purchase_type: 'accessory' }));
+
                 // 2. Sumar lo que el usuario ya pagó (sobrevive al borrado del catálogo)
                 if (window.TCGPurchase) {
                     await window.TCGPurchase.loadEntitlements(currentUser);
@@ -775,19 +905,55 @@
                         .select('*')
                         .order('created_at', { ascending: false });
 
-                    let bgLive = (!bgRes.error && bgRes.data) ? bgRes.data : [];
-                    const normalizeBg = (arr) => (arr || []).map(b => Object.assign({}, b, {
-                        category: 'backgrounds',
-                        _purchase_type: 'background'
-                    }));
+                    const normalizeBg = (arr) => (arr || []).map(b => {
+                        const url = b.url || b.image_url || '';
+                        return Object.assign({}, b, {
+                            url,
+                            image_url: url,
+                            category: 'backgrounds',
+                            _kind: 'background',
+                            _purchase_type: 'background'
+                        });
+                    });
 
-                    bgLive = normalizeBg(bgLive);
+                    let bgLive = normalizeBg((!bgRes.error && bgRes.data) ? bgRes.data : []);
                     if (window.TCGPurchase) {
                         bgLive = normalizeBg(window.TCGPurchase.mergeOwnedIntoCatalog(bgLive, 'background', currentUser));
                     }
                     allAccessories = allAccessories.concat(bgLive);
                 } catch (bgErr) {
                     console.warn('Notice loading slot backgrounds:', bgErr);
+                }
+
+                // 4. Sets y piezas individuales de ajedrez
+                try {
+                    const chessRes = await _supabase
+                        .from('chess_piece_sets')
+                        .select('*')
+                        .order('created_at', { ascending: false });
+
+                    const normalizeChess = (arr) => (arr || []).map(row => {
+                        const type = String(row.piece_type || '').toUpperCase();
+                        const isPiece = CHESS_TYPES.includes(type);
+                        const image = row.preview_url || firstChessPieceUrl(row.pieces) || '';
+                        return Object.assign({}, row, {
+                            category: 'chess',
+                            _kind: isPiece ? 'chess_piece' : 'chess_set',
+                            _piece_type: isPiece ? type : '',
+                            image_url: image,
+                            _purchase_type: 'chess_set'
+                        });
+                    });
+
+                    let chessLive = (chessRes && !chessRes.error && chessRes.data) ? chessRes.data : [];
+                    chessLive = chessLive.filter(isChessVisible);
+                    chessLive = normalizeChess(chessLive);
+                    if (window.TCGPurchase) {
+                        chessLive = normalizeChess(window.TCGPurchase.mergeOwnedIntoCatalog(chessLive, 'chess_set', currentUser));
+                    }
+                    allAccessories = allAccessories.concat(chessLive);
+                } catch (chessErr) {
+                    console.warn('Notice loading chess sets:', chessErr);
                 }
             } catch (err) {
                 console.warn('Error loading accessories catalog:', err);
@@ -797,7 +963,30 @@
                 if (window.TCGPurchase) {
                     allAccessories = allAccessories.concat(
                         window.TCGPurchase.getOwnedSnapshots('background', currentUser)
-                            .map(b => Object.assign({}, b, { category: 'backgrounds', _purchase_type: 'background' }))
+                            .map(b => {
+                                const url = b.url || b.image_url || '';
+                                return Object.assign({}, b, {
+                                    url,
+                                    image_url: url,
+                                    category: 'backgrounds',
+                                    _kind: 'background',
+                                    _purchase_type: 'background'
+                                });
+                            })
+                    );
+                    allAccessories = allAccessories.concat(
+                        window.TCGPurchase.getOwnedSnapshots('chess_set', currentUser)
+                            .map(row => {
+                                const type = String(row.piece_type || '').toUpperCase();
+                                const isPiece = CHESS_TYPES.includes(type);
+                                return Object.assign({}, row, {
+                                    category: 'chess',
+                                    _kind: isPiece ? 'chess_piece' : 'chess_set',
+                                    _piece_type: isPiece ? type : '',
+                                    image_url: row.preview_url || firstChessPieceUrl(row.pieces) || row.image_url || '',
+                                    _purchase_type: 'chess_set'
+                                });
+                            })
                     );
                 }
             }
@@ -810,12 +999,11 @@
             $grid.empty();
 
             const userRole = (currentUser?.role || 'starter').toLowerCase();
-            const isAdmin = userRole === 'admin';
+            const isAdmin = isAdminUser(currentUser);
 
             // Filter items based on active category & visibility
             const filtered = allAccessories.filter(item => {
-                // Hide 'oculto' items unless admin
-                if (item.sale_status === 'oculto' && !isAdmin) return false;
+                if (item.sale_status === 'oculto' && !isAdmin && !item._owned_snapshot) return false;
 
                 if (activeCategory === 'all') return true;
                 return (item.category || '').toLowerCase() === activeCategory;
@@ -832,17 +1020,23 @@
             }
 
             filtered.forEach(item => {
+                const kind = item._kind || 'accessory';
+                const category = (item.category || 'sleeves').toLowerCase();
+                const purchaseType = item._purchase_type
+                    || (kind === 'background' ? 'background' : kind.indexOf('chess') === 0 ? 'chess_set' : 'accessory');
+                const isOwned = isItemOwned(purchaseType, item, currentUser);
                 const isPaid = (item.sale_status === 'de_paga');
-                const purchaseType = item._purchase_type || 'accessory';
-                const isOwned = window.TCGPurchase?.hasUserPurchased(purchaseType, item.id, currentUser);
-                const roles = item.target_roles || ['starter', 'premium', 'tienda'];
-                const isIncludedInPlan = roles.includes(userRole) || isAdmin;
+                const roles = parseRoles(item.target_roles);
+                if (roles.length === 0) roles.push('starter', 'premium', 'tienda');
+                const isIncludedInPlan = roles.includes(userRole);
+                const isChess = kind === 'chess_set' || kind === 'chess_piece';
 
                 // An item is accessible if owned OR (included in plan AND not paid)
-                const canUse = isOwned || (isIncludedInPlan && !isPaid);
+                const canUse = isOwned || (!isPaid && (isIncludedInPlan || isAdmin));
                 const isLocked = !canUse;
-                const basePrice = Math.max(5, Number(item.price_mxn) || 25);
-                const category = (item.category || 'sleeves').toLowerCase();
+                const basePrice = isChess
+                    ? Math.max(0, Number(item.price_mxn) || 0)
+                    : Math.max(5, Number(item.price_mxn) || 25);
 
                 // Resolve real-time pricing hierarchy (Gift -> Promo -> Base)
                 const pricing = window.TCGPurchase?.resolveProductPricing({
@@ -863,16 +1057,23 @@
                 else if (category === 'token') catLabel = 'Token';
                 else if (category === 'mats') catLabel = 'Playmat';
                 else if (category === 'backgrounds') catLabel = 'Fondo';
+                else if (category === 'chess') catLabel = 'Ajedrez';
 
-                // Status badge logic
+                const pieceLabel = CHESS_TYPE_LABEL[item._piece_type] || '';
+                let cardTitle = item.name || 'Accesorio';
+                if (kind === 'chess_set') cardTitle = item.name || 'Set de ajedrez';
+                else if (kind === 'chess_piece') cardTitle = (item.name && item.name !== pieceLabel) ? item.name : (pieceLabel || 'Pieza de ajedrez');
+
+                // Status badge logic. Si ya es suyo no se muestra insignia:
+                // el único indicador es "En tu colección" (o solo la imagen en fondos).
                 let statusBadgeHtml = '';
                 if (isOwned) {
-                    statusBadgeHtml = `<span class="acc-status-badge badge-owned"><i class="fas fa-check-circle"></i> Adquirido</span>`;
+                    statusBadgeHtml = '';
                 } else if (pricing.isGift) {
                     statusBadgeHtml = `<span class="acc-status-badge" style="background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4);"><i class="fas fa-gift"></i> Regalo</span>`;
                 } else if (pricing.hasPromo) {
                     statusBadgeHtml = `<span class="acc-status-badge" style="background: rgba(0, 210, 255, 0.2); color: #00d2ff; border: 1px solid rgba(0, 210, 255, 0.4);"><i class="fas fa-tag"></i> Promo -${pricing.discountPercent}%</span>`;
-                } else if (!isPaid && isIncludedInPlan) {
+                } else if (!isPaid && (isIncludedInPlan || isAdmin)) {
                     statusBadgeHtml = `<span class="acc-status-badge badge-included"><i class="fas fa-check-circle"></i> Desbloqueado</span>`;
                 } else {
                     statusBadgeHtml = `<span class="acc-status-badge badge-paid"><i class="fas fa-lock"></i> De Paga</span>`;
@@ -880,7 +1081,13 @@
 
                 // Action button logic
                 let actionBtnHtml = '';
-                if (isLocked) {
+                if (isOwned) {
+                    actionBtnHtml = `
+                        <div class="btn-card-action btn-action-owned">
+                            <i class="fas fa-check"></i> En tu Colección
+                        </div>
+                    `;
+                } else if (isLocked) {
                     if (pricing.isGift) {
                         actionBtnHtml = `
                             <button type="button" class="btn-card-action btn-action-buy btn-claim-gift-direct" data-campaign-id="${pricing.giftCampaign?.id || ''}" style="background: linear-gradient(135deg, #a855f7 0%, #7c3aed 100%); color: #fff; border: none; font-weight: 800;">
@@ -894,12 +1101,6 @@
                             </button>
                         `;
                     }
-                } else if (isOwned) {
-                    actionBtnHtml = `
-                        <div class="btn-card-action btn-action-owned">
-                            <i class="fas fa-check"></i> En tu Colección
-                        </div>
-                    `;
                 } else {
                     actionBtnHtml = `
                         <div class="btn-card-action btn-action-use">
@@ -908,72 +1109,137 @@
                     `;
                 }
 
-                const $card = $(`
-                    <div class="deluxe-acc-card ${isLocked ? 'is-locked' : ''}" data-id="${item.id}" data-name="${escapeHtml(item.name || '')}" data-category="${category}">
-                        <div class="acc-card-top-badges">
+                // Media (fondo, set/pieza de ajedrez o accesorio normal)
+                let mediaHtml = '';
+                let zoomHtml = '';
+                let zoomTitle = item.name || '';
+
+                if (kind === 'background') {
+                    const src = backgroundImage(item, 720);
+                    zoomTitle = '';
+                    mediaHtml = `
+                        <div class="acc-card-image-box acc-bg-box" title="Ver en grande">
+                            <img src="${src}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://vikingtcg.xyz/favi.png'">
+                            <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
+                        </div>
+                    `;
+                    zoomHtml = `<img src="${backgroundImage(item, 1200)}" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;">`;
+                } else if (kind === 'chess_set') {
+                    const pieces = parseChessPieces(item.pieces);
+                    const urls = CHESS_TYPES.map(t => pieces[t]).filter(Boolean);
+                    if (urls.length === 0 && item.image_url) urls.push(item.image_url);
+                    zoomTitle = cardTitle;
+                    mediaHtml = `
+                        <div class="acc-card-image-box acc-chess-box" title="Ver en grande">
+                            <div class="acc-chess-strip">
+                                ${urls.map(u => `<img src="${window.optImg(u, 200)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async">`).join('')}
+                            </div>
+                            <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
+                        </div>
+                    `;
+                    zoomHtml = urls.length
+                        ? `<div class="acc-chess-zoom-grid">${urls.map(u => `<img src="${window.optImg(u, 300)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async">`).join('')}</div>`
+                        : '';
+                } else if (kind === 'chess_piece') {
+                    const pieces = parseChessPieces(item.pieces);
+                    const url = pieces[item._piece_type] || item.image_url || item.preview_url || '';
+                    zoomTitle = cardTitle;
+                    mediaHtml = `
+                        <div class="acc-card-image-box acc-chess-piece-box" title="Ver en grande">
+                            <img src="${window.optImg(url, 300)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://vikingtcg.xyz/favi.png'">
+                            <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
+                        </div>
+                    `;
+                    zoomHtml = url
+                        ? `<img src="${window.optImg(url, 400)}" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;">`
+                        : '';
+                } else {
+                    let isMulti = false;
+                    let faces = [];
+                    if (item.image_url && item.image_url.trim().startsWith('{')) {
+                        try {
+                            const parsed = JSON.parse(item.image_url);
+                            if (parsed.heads || parsed.tails) {
+                                isMulti = true;
+                                if (parsed.heads) faces.push({ label: 'Cara', url: parsed.heads });
+                                if (parsed.tails) faces.push({ label: 'Cruz', url: parsed.tails });
+                            } else {
+                                const ks = Object.keys(parsed).sort();
+                                if (ks.length > 0) {
+                                    isMulti = true;
+                                    ks.forEach(k => faces.push({ label: 'Cara ' + k, url: parsed[k] }));
+                                }
+                            }
+                        } catch (e) {}
+                    }
+
+                    if (isMulti && faces.length > 0) {
+                        mediaHtml = `
+                            <div class="acc-card-image-box ${category === 'coin' || category === 'dice' ? 'type-coin' : ''} acc-slider-container" data-faces='${JSON.stringify(faces).replace(/'/g, "&apos;")}' title="Ver en grande" style="position: relative;">
+                                <img src="${window.optImg(faces[0].url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" class="acc-slider-current-img" style="width: 100%; height: 100%; object-fit: contain; transition: transform 0.25s ease;">
+                                <div class="acc-in-image-controls" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 6px; pointer-events: none; z-index: 6;">
+                                    <button type="button" class="btn-acc-card-slide-prev in-image-arrow" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0, 210, 255, 0.3); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; cursor: pointer; backdrop-filter: blur(4px); opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-left"></i></button>
+                                    <button type="button" class="btn-acc-card-slide-next in-image-arrow" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0, 210, 255, 0.3); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; cursor: pointer; backdrop-filter: blur(4px); opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-right"></i></button>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        mediaHtml = `
+                            <div class="acc-card-image-box ${category === 'coin' ? 'type-coin' : (category === 'counters' ? 'type-counters' : '')}" data-url="${item.image_url}" title="Ver en grande">
+                                <img src="${window.optImg(item.image_url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" onerror="this.onerror=null;this.src='https://vikingtcg.xyz/favi.png'">
+                                <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
+                            </div>
+                        `;
+                    }
+                }
+
+                // En los fondos solo se muestra la imagen; si ya es suyo, no se
+                // muestra ni precio ni la etiqueta "En tu colección".
+                const showBody = !(kind === 'background' && isOwned);
+                const titleHtml = (kind === 'background')
+                    ? ''
+                    : `<h3 class="acc-card-title">${escapeHtml(cardTitle)}</h3>${kind === 'chess_piece' && pieceLabel ? `<span class="acc-piece-type">${pieceLabel}</span>` : ''}`;
+
+                let metaHtml = '';
+                if (!isOwned) {
+                    if (pricing.isGift) {
+                        metaHtml = `
+                            <span class="acc-price-tag" style="text-decoration: line-through; opacity: 0.6; font-size: 0.75rem;">$${basePrice} MXN</span>
+                            <span class="acc-free-tag" style="background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4);">GRATIS</span>
+                        `;
+                    } else if (isPaid) {
+                        metaHtml = pricing.hasPromo
+                            ? `<span class="acc-price-tag" style="text-decoration: line-through; opacity: 0.6; font-size: 0.75rem;">$${basePrice} MXN</span>
+                               <span class="acc-price-tag" style="color: #00ff88; font-weight: 900;">$${pricing.effectivePrice} MXN</span>`
+                            : `<span class="acc-price-tag">$${pricing.effectivePrice} MXN</span>`;
+                    } else {
+                        metaHtml = `<span class="acc-free-tag">Incluido</span>`;
+                    }
+                }
+
+                const searchName = [item.name, catLabel, pieceLabel].filter(Boolean).join(' ');
+                const previewClass = (kind === 'background' || isChess) ? 'is-preview' : '';
+                const topBadgesHtml = kind === 'background'
+                    ? ''
+                    : `<div class="acc-card-top-badges">
                             <span class="acc-category-pill">${catLabel}</span>
                             ${statusBadgeHtml}
-                        </div>
+                        </div>`;
 
-                        ${(() => {
-                            let isMulti = false;
-                            let faces = [];
-                            if (item.image_url && item.image_url.trim().startsWith('{')) {
-                                try {
-                                    const parsed = JSON.parse(item.image_url);
-                                    if (parsed.heads || parsed.tails) {
-                                        isMulti = true;
-                                        if (parsed.heads) faces.push({ label: 'Cara', url: parsed.heads });
-                                        if (parsed.tails) faces.push({ label: 'Cruz', url: parsed.tails });
-                                    } else {
-                                        const ks = Object.keys(parsed).sort();
-                                        if (ks.length > 0) {
-                                            isMulti = true;
-                                            ks.forEach(k => faces.push({ label: 'Cara ' + k, url: parsed[k] }));
-                                        }
-                                    }
-                                } catch(e) {}
-                            }
+                const $card = $(`
+                    <div class="deluxe-acc-card ${isLocked ? 'is-locked' : ''} ${previewClass}" data-id="${item.id}" data-name="${escapeHtml(searchName)}" data-category="${category}">
+                        ${topBadgesHtml}
 
-                            if (isMulti && faces.length > 0) {
-                                return `
-                                    <div class="acc-card-image-box ${category === 'coin' || category === 'dice' ? 'type-coin' : ''} acc-slider-container" data-faces='${JSON.stringify(faces).replace(/'/g, "&apos;")}' title="Ver en grande" style="position: relative;">
-                                        <img src="${window.optImg(faces[0].url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" class="acc-slider-current-img" style="width: 100%; height: 100%; object-fit: contain; transition: transform 0.25s ease;">
-                                        <div class="acc-in-image-controls" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 6px; pointer-events: none; z-index: 6;">
-                                            <button type="button" class="btn-acc-card-slide-prev in-image-arrow" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0, 210, 255, 0.3); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; cursor: pointer; backdrop-filter: blur(4px); opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-left"></i></button>
-                                            <button type="button" class="btn-acc-card-slide-next in-image-arrow" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0, 210, 255, 0.3); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; cursor: pointer; backdrop-filter: blur(4px); opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-right"></i></button>
-                                        </div>
-                                    </div>
-                                `;
-                            } else {
-                                return `
-                                    <div class="acc-card-image-box ${category === 'coin' ? 'type-coin' : (category === 'counters' ? 'type-counters' : '')}" data-url="${item.image_url}" title="Ver en grande">
-                                        <img src="${window.optImg(item.image_url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" onerror="this.src='https://via.placeholder.com/200?text=Accesorio'">
-                                        <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
-                                    </div>
-                                `;
-                            }
-                        })()}
+                        ${mediaHtml}
 
+                        ${showBody ? `
                         <div class="acc-card-body">
-                            <div>
-                                <h3 class="acc-card-title">${escapeHtml(item.name || 'Accesorio')}</h3>
-                            </div>
+                            ${titleHtml ? `<div>${titleHtml}</div>` : ''}
 
-                            <div class="acc-card-meta-line">
-                                ${isPaid ? `
-                                    ${pricing.isGift ? `
-                                        <span class="acc-price-tag" style="text-decoration: line-through; opacity: 0.6; font-size: 0.75rem;">$${basePrice} MXN</span>
-                                        <span class="acc-free-tag" style="background: rgba(168, 85, 247, 0.2); color: #c084fc; border: 1px solid rgba(168, 85, 247, 0.4);">GRATIS</span>
-                                    ` : pricing.hasPromo ? `
-                                        <span class="acc-price-tag" style="text-decoration: line-through; opacity: 0.6; font-size: 0.75rem;">$${basePrice} MXN</span>
-                                        <span class="acc-price-tag" style="color: #00ff88; font-weight: 900;">$${pricing.effectivePrice} MXN</span>
-                                    ` : `<span class="acc-price-tag">$${basePrice} MXN</span>`}
-                                ` : `<span class="acc-free-tag">Incluido</span>`}
-                            </div>
+                            ${metaHtml ? `<div class="acc-card-meta-line">${metaHtml}</div>` : ''}
 
                             ${actionBtnHtml}
-                        </div>
+                        </div>` : ''}
                     </div>
                 `);
 
@@ -982,7 +1248,7 @@
                 if ($sliderBox.length > 0) {
                     const rawFaces = $sliderBox.attr('data-faces');
                     let facesData = [];
-                    try { facesData = JSON.parse(rawFaces); } catch(err) {}
+                    try { facesData = JSON.parse(rawFaces); } catch (err) {}
 
                     if (facesData.length > 1) {
                         let curFaceIdx = 0;
@@ -1007,13 +1273,16 @@
                     if ($(e.target).closest('button').length > 0) return;
                     e.stopPropagation();
                     const curImgSrc = $(this).find('img').attr('src') || item.image_url;
+                    const html = zoomHtml || (curImgSrc
+                        ? `<img src="${curImgSrc}" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;">`
+                        : '');
 
                     Swal.fire({
-                        title: item.name,
-                        imageUrl: curImgSrc,
-                        imageAlt: item.name,
+                        title: zoomTitle || undefined,
+                        html: html || undefined,
                         showConfirmButton: false,
                         showCloseButton: true,
+                        width: kind === 'chess_set' ? 'min(620px, 92vw)' : undefined,
                         background: '#0a101f',
                         color: '#fff'
                     });
@@ -1023,7 +1292,10 @@
                 $card.find('.btn-buy-accessory').on('click', async function(e) {
                     e.stopPropagation();
                     if (window.TCGPurchase) {
-                        await window.TCGPurchase.purchaseItemViaStripe(item._purchase_type || 'accessory', Object.assign({}, item, { price_mxn: pricing.effectivePrice }));
+                        await window.TCGPurchase.purchaseItemViaStripe(purchaseType, Object.assign({}, item, {
+                            price_mxn: pricing.effectivePrice,
+                            image_url: item.image_url || item.preview_url || item.url || ''
+                        }));
                     }
                 });
 
@@ -1071,62 +1343,19 @@
             });
         }
 
-        // Load Promotions, Gifts, and Packs in Store
+        // Load Promotions and Gifts in Store
         async function fetchPromosAndPacks() {
             try {
-                const [pRes, pkRes, gRes] = await Promise.all([
+                const [pRes, gRes] = await Promise.all([
                     _supabase.from('product_promotions').select('*').eq('status', 'active'),
-                    _supabase.from('product_packs').select('*').eq('status', 'published'),
                     _supabase.from('gift_campaigns').select('*').eq('status', 'active')
                 ]);
                 storePromotions = pRes.data || [];
-                storePacks = pkRes.data || [];
                 storeGifts = gRes.data || [];
             } catch (e) {
-                console.warn('Error loading store promos/packs/gifts:', e);
+                console.warn('Error loading store promos/gifts:', e);
             }
         }
-
-        // Inspection modal for Packs
-        window.openPackModal = function(packId) {
-            const pack = storePacks.find(p => String(p.id) === String(packId));
-            if (!pack) return;
-            const items = Array.isArray(pack.items) ? pack.items : [];
-            const itemsHtml = items.map(it => `
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.05); padding:8px 12px; border-radius:8px; margin-bottom:6px;">
-                    <div style="display:flex; align-items:center; gap:10px;">
-                        <img src="${window.optImg(it.image_url, 200) || 'https://vikingtcg.xyz/favi.png'}" style="width:36px; height:36px; object-fit:cover; border-radius:6px;">
-                        <span><b>${it.quantity}x</b> ${escapeHtml(it.name)} (${it.category})</span>
-                    </div>
-                    <span style="color:#00ff88; font-weight:700;">$${Number(it.price_mxn || 0).toFixed(2)}</span>
-                </div>
-            `).join('');
-
-            Swal.fire({
-                title: pack.name,
-                html: `
-                    <div style="text-align:left; font-size:0.9rem;">
-                        <img src="${window.optImg(pack.image_url, 400)}" style="width:100%; max-height:200px; object-fit:cover; border-radius:8px; margin-bottom:12px;">
-                        <p style="color:#cbd5e1; margin-bottom:12px;">${escapeHtml(pack.description || '')}</p>
-                        <h4 style="color:#00d2ff; margin-bottom:8px;">Artículos Incluidos:</h4>
-                        <div style="max-height:180px; overflow-y:auto;">
-                            ${itemsHtml}
-                        </div>
-                        <div style="margin-top:14px; text-align:right;">
-                            <span style="font-size:1.3rem; font-weight:800; color:#ffd700;">$${Number(pack.promo_price || pack.normal_price).toFixed(2)} MXN</span>
-                        </div>
-                    </div>
-                `,
-                showCancelButton: true,
-                confirmButtonText: 'Comprar Pack',
-                cancelButtonText: 'Cerrar'
-            }).then(res => {
-                if (res.isConfirmed) {
-                    // El precio real lo resuelve el servidor (product_packs)
-                    window.TCGPurchase.purchaseItemViaStripe('pack', pack);
-                }
-            });
-        };
 
 </script>
 </body>
