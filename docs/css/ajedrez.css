@@ -1123,6 +1123,27 @@
     object-fit: contain;
 }
 
+/* En escritorio el menú de coronación ocupa el ancho disponible: las piezas
+   se ven grandes sin pasar del tamaño real de la variante w_200. */
+@media (min-width: 641px) {
+    #promotion-overlay .chess-dialog {
+        width: min(92vw, 1280px);
+        padding: 30px 26px 26px;
+    }
+
+    #promotion-overlay .promo-options {
+        gap: 14px;
+    }
+
+    #promotion-overlay .promo-option {
+        width: 100%;
+        max-width: 300px;
+        aspect-ratio: 4 / 5;
+        justify-self: center;
+        font-size: clamp(4rem, 13vw, 14rem);
+    }
+}
+
 .promo-option:hover {
     background: rgba(168, 85, 247, 0.14);
     border-color: rgba(168, 85, 247, 0.6);
