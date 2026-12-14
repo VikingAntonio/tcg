@@ -13,7 +13,6 @@
     <script src="js/utils.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.3.0/model-viewer.min.js"></script>
     <script src="js/supabase-config.js"></script>
     <script src="js/cart.js"></script>
     <script src="js/tcg-purchase-anim.js"></script>
@@ -853,11 +852,16 @@
 
         async function loadCatalogAccessories() {
             try {
-                // 1. Catálogo vivo
-                const res = await _supabase
-                    .from('accessories')
-                    .select('*')
-                    .order('created_at', { ascending: false });
+                // 1. Catálogo vivo. Las tres consultas salen en paralelo para
+                // que el estado "Cargando..." dure lo mínimo.
+                const [accResult, bgResult, chessResult] = await Promise.allSettled([
+                    _supabase.from('accessories').select('*').order('created_at', { ascending: false }),
+                    _supabase.from('slot_backgrounds').select('*').order('created_at', { ascending: false }),
+                    _supabase.from('chess_piece_sets').select('*').order('created_at', { ascending: false })
+                ]);
+                const res = accResult.status === 'fulfilled' ? accResult.value : { error: true, data: [] };
+                const bgRes = bgResult.status === 'fulfilled' ? bgResult.value : { error: true, data: [] };
+                const chessRes = chessResult.status === 'fulfilled' ? chessResult.value : { error: true, data: [] };
 
                 let live = (!res.error && res.data) ? res.data : [];
 
@@ -900,11 +904,6 @@
 
                 // 3. Fondos de slots (mismo catálogo de personalización)
                 try {
-                    const bgRes = await _supabase
-                        .from('slot_backgrounds')
-                        .select('*')
-                        .order('created_at', { ascending: false });
-
                     const normalizeBg = (arr) => (arr || []).map(b => {
                         const url = b.url || b.image_url || '';
                         return Object.assign({}, b, {
@@ -927,11 +926,6 @@
 
                 // 4. Sets y piezas individuales de ajedrez
                 try {
-                    const chessRes = await _supabase
-                        .from('chess_piece_sets')
-                        .select('*')
-                        .order('created_at', { ascending: false });
-
                     const normalizeChess = (arr) => (arr || []).map(row => {
                         const type = String(row.piece_type || '').toUpperCase();
                         const isPiece = CHESS_TYPES.includes(type);
@@ -1115,7 +1109,7 @@
                 let zoomTitle = item.name || '';
 
                 if (kind === 'background') {
-                    const src = backgroundImage(item, 720);
+                    const src = backgroundImage(item, 480);
                     zoomTitle = '';
                     mediaHtml = `
                         <div class="acc-card-image-box acc-bg-box" title="Ver en grande">
@@ -1123,7 +1117,7 @@
                             <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
                         </div>
                     `;
-                    zoomHtml = `<img src="${backgroundImage(item, 1200)}" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;">`;
+                    zoomHtml = `<img src="${backgroundImage(item, 1200)}" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;" decoding="async">`;
                 } else if (kind === 'chess_set') {
                     const pieces = parseChessPieces(item.pieces);
                     const urls = CHESS_TYPES.map(t => pieces[t]).filter(Boolean);
@@ -1132,7 +1126,7 @@
                     mediaHtml = `
                         <div class="acc-card-image-box acc-chess-box" title="Ver en grande">
                             <div class="acc-chess-strip">
-                                ${urls.map(u => `<img src="${window.optImg(u, 200)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async">`).join('')}
+                                ${urls.map(u => `<img src="${window.optImg(u, 120)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async">`).join('')}
                             </div>
                             <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
                         </div>
@@ -1146,12 +1140,12 @@
                     zoomTitle = cardTitle;
                     mediaHtml = `
                         <div class="acc-card-image-box acc-chess-piece-box" title="Ver en grande">
-                            <img src="${window.optImg(url, 300)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://vikingtcg.xyz/favi.png'">
+                            <img src="${window.optImg(url, 200)}" alt="${escapeHtml(cardTitle)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://vikingtcg.xyz/favi.png'">
                             <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
                         </div>
                     `;
                     zoomHtml = url
-                        ? `<img src="${window.optImg(url, 400)}" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;">`
+                        ? `<img src="${window.optImg(url, 400)}" style="max-width:100%;max-height:70vh;border-radius:12px;object-fit:contain;" decoding="async">`
                         : '';
                 } else {
                     let isMulti = false;
@@ -1176,7 +1170,7 @@
                     if (isMulti && faces.length > 0) {
                         mediaHtml = `
                             <div class="acc-card-image-box ${category === 'coin' || category === 'dice' ? 'type-coin' : ''} acc-slider-container" data-faces='${JSON.stringify(faces).replace(/'/g, "&apos;")}' title="Ver en grande" style="position: relative;">
-                                <img src="${window.optImg(faces[0].url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" class="acc-slider-current-img" style="width: 100%; height: 100%; object-fit: contain; transition: transform 0.25s ease;">
+                                <img src="${window.optImg(faces[0].url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" class="acc-slider-current-img" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: contain; transition: transform 0.25s ease;">
                                 <div class="acc-in-image-controls" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 6px; pointer-events: none; z-index: 6;">
                                     <button type="button" class="btn-acc-card-slide-prev in-image-arrow" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0, 210, 255, 0.3); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; cursor: pointer; backdrop-filter: blur(4px); opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-left"></i></button>
                                     <button type="button" class="btn-acc-card-slide-next in-image-arrow" style="pointer-events: auto; background: rgba(15, 23, 42, 0.5); border: 1px solid rgba(0, 210, 255, 0.3); color: #fff; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.7rem; cursor: pointer; backdrop-filter: blur(4px); opacity: 0.7; transition: opacity 0.2s;"><i class="fas fa-chevron-right"></i></button>
@@ -1186,7 +1180,7 @@
                     } else {
                         mediaHtml = `
                             <div class="acc-card-image-box ${category === 'coin' ? 'type-coin' : (category === 'counters' ? 'type-counters' : '')}" data-url="${item.image_url}" title="Ver en grande">
-                                <img src="${window.optImg(item.image_url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" onerror="this.onerror=null;this.src='https://vikingtcg.xyz/favi.png'">
+                                <img src="${window.optImg(item.image_url, 320)}" alt="${escapeHtml(item.name || 'Accesorio')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://vikingtcg.xyz/favi.png'">
                                 <div class="acc-card-zoom-hint"><i class="fas fa-search-plus"></i></div>
                             </div>
                         `;
