@@ -182,7 +182,11 @@ async function matchImage(cache, rawUrl) {
         const blob = await readImageBlob(key);
         if (blob) {
             return new Response(blob, {
-                headers: { 'Content-Type': blob.type || 'image/webp', 'Cache-Control': 'no-store' }
+                headers: {
+                    'Content-Type': blob.type || 'image/webp',
+                    'Cache-Control': 'no-store',
+                    'Access-Control-Allow-Origin': '*'
+                }
             });
         }
     }

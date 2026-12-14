@@ -10,6 +10,7 @@
     'use strict';
 
     const TYPES = ['K', 'Q', 'R', 'B', 'N', 'P'];
+    const ALL_ROLES = ['starter', 'premium', 'tienda'];
     const TYPE_LABEL = { K: 'Rey', Q: 'Dama', R: 'Torre', B: 'Alfil', N: 'Caballo', P: 'Peón' };
     const TYPE_GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 
@@ -33,7 +34,9 @@
             section: document.getElementById('section-chess-sets-manager'),
             editor: document.getElementById('chess-set-editor'),
             name: document.getElementById('chess-set-name'),
-            status: document.getElementById('chess-set-status'),
+            statusPicker: document.getElementById('chess-set-status-picker'),
+            accessField: document.getElementById('chess-set-access-field'),
+            accessPicker: document.getElementById('chess-set-access-picker'),
             price: document.getElementById('chess-set-price'),
             priceField: document.getElementById('chess-set-price-field'),
             plansField: document.getElementById('chess-set-plans-field'),
@@ -51,7 +54,6 @@
             grid: document.getElementById('chess-sets-grid'),
             count: document.getElementById('chess-sets-count'),
             search: document.getElementById('chess-set-search'),
-            saveCatalog: document.getElementById('btn-chess-save-catalog'),
             tabs: document.getElementById('chess-admin-tabs')
         };
         if (!dom.section || !dom.grid) return;
@@ -98,12 +100,27 @@
         dom.slots.addEventListener('click', onSlotClick);
         dom.typePicker.addEventListener('click', onTypePickerClick);
 
+        dom.statusPicker.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-status]');
+            if (!btn || !state.pending) return;
+            state.pending.status = btn.dataset.status;
+            if (state.pending.status === 'de_paga') state.pending.access = 'all';
+            renderStatusPicker();
+            syncEditorFields();
+        });
+
+        dom.accessPicker.addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-access]');
+            if (!btn || !state.pending) return;
+            state.pending.access = btn.dataset.access;
+            renderAccessPicker();
+            syncEditorFields();
+        });
+
         dom.search.addEventListener('input', () => {
             state.search = dom.search.value.trim().toLowerCase();
             renderCatalog();
         });
-
-        if (dom.saveCatalog) dom.saveCatalog.addEventListener('click', saveCatalogChanges);
 
         dom.grid.addEventListener('click', onCatalogClick);
     }
@@ -173,8 +190,28 @@
 
     function statusBadge(status, isPiece) {
         const cls = status === 'de_paga' ? 'paid' : status === 'disponible' ? 'free' : 'hidden';
-        const label = status === 'de_paga' ? 'De paga' : status === 'disponible' ? (isPiece ? 'Visible' : 'Disponible') : 'Oculto';
+        const label = status === 'de_paga' ? 'De paga' : status === 'disponible' ? (isPiece ? 'Visible' : 'Público') : 'Oculto';
         return '<span class="chess-set-status ' + cls + '">' + label + '</span>';
+    }
+
+    function normalizeRoles(raw) {
+        const list = Array.isArray(raw)
+            ? raw
+            : String(raw || '').replace(/[{}"]/g, '').split(',');
+        return list.map((role) => String(role).trim().toLowerCase()).filter((role) => ALL_ROLES.includes(role));
+    }
+
+    function accessSummary(set) {
+        const status = set.sale_status || 'oculto';
+        if (status === 'oculto') return '';
+        const roles = normalizeRoles(set.target_roles);
+        const isAll = roles.length === 0 || roles.length === ALL_ROLES.length;
+        if (status === 'de_paga') {
+            return 'Todos los paquetes · $' + (Number(set.price_mxn) || 0);
+        }
+        if (isAll) return 'Todos los paquetes';
+        const names = { starter: 'Starter', premium: 'Premium', tienda: 'Tienda' };
+        return 'Solo ' + roles.map((role) => names[role] || capitalize(role)).join(', ');
     }
 
     function setCard(set) {
@@ -182,7 +219,7 @@
         const preview = set.preview_url || firstPieceUrl(pieces);
         const count = TYPES.filter((t) => pieces[t]).length;
         const status = set.sale_status || 'oculto';
-        const roles = Array.isArray(set.target_roles) ? set.target_roles : [];
+        const access = accessSummary(set);
 
         const mini = TYPES.map((type) => {
             const url = pieces[type];
@@ -199,22 +236,10 @@
                         '<strong>' + escapeHtml(set.name || 'Sin nombre') + '</strong>' +
                         statusBadge(status, false) +
                         '<small>' + count + ' / 6 piezas</small>' +
+                        (access ? '<small class="chess-set-access">' + escapeHtml(access) + '</small>' : '') +
                     '</div>' +
                 '</div>' +
                 '<div class="chess-set-pieces">' + mini + '</div>' +
-                '<div class="chess-set-controls">' +
-                    '<label><span>Estado</span><select class="clean-input chess-quick-status">' +
-                        '<option value="oculto"' + (status === 'oculto' ? ' selected' : '') + '>Oculto</option>' +
-                        '<option value="disponible"' + (status === 'disponible' ? ' selected' : '') + '>Disponible</option>' +
-                        '<option value="de_paga"' + (status === 'de_paga' ? ' selected' : '') + '>De paga</option>' +
-                    '</select></label>' +
-                    '<label><span>Precio MXN</span><input type="number" min="5" step="1" class="clean-input chess-quick-price" value="' + (Number(set.price_mxn) || 25) + '"></label>' +
-                    '<div class="chess-quick-plans">' +
-                        ['starter', 'premium', 'tienda'].map((role) =>
-                            '<label><input type="checkbox" class="chess-quick-plan" value="' + role + '"' + (roles.includes(role) ? ' checked' : '') + '> ' + capitalize(role) + '</label>'
-                        ).join('') +
-                    '</div>' +
-                '</div>' +
                 '<div class="chess-set-actions">' +
                     '<button type="button" class="chess-admin-btn small" data-action="edit"><i class="fas fa-pen"></i> Editar</button>' +
                     '<button type="button" class="chess-admin-btn small danger" data-action="delete"><i class="fas fa-trash"></i> Eliminar</button>' +
@@ -238,52 +263,11 @@
                         statusBadge(status, true) +
                     '</div>' +
                 '</div>' +
-                '<div class="chess-set-controls">' +
-                    '<label><span>Estado</span><select class="clean-input chess-quick-status">' +
-                        '<option value="oculto"' + (status === 'oculto' ? ' selected' : '') + '>Oculto</option>' +
-                        '<option value="disponible"' + (status === 'disponible' ? ' selected' : '') + '>Visible</option>' +
-                    '</select></label>' +
-                '</div>' +
                 '<div class="chess-set-actions">' +
                     '<button type="button" class="chess-admin-btn small" data-action="edit"><i class="fas fa-pen"></i> Editar</button>' +
                     '<button type="button" class="chess-admin-btn small danger" data-action="delete"><i class="fas fa-trash"></i> Eliminar</button>' +
                 '</div>' +
             '</div>';
-    }
-
-    async function saveCatalogChanges() {
-        const cards = Array.from(dom.grid.querySelectorAll('.chess-set-card'));
-        if (!cards.length) return;
-
-        Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-        try {
-            for (const card of cards) {
-                const id = card.dataset.id;
-                const row = state.sets.find((s) => String(s.id) === String(id));
-                const status = card.querySelector('.chess-quick-status').value;
-                const payload = { sale_status: status };
-
-                if (!isPieceRow(row)) {
-                    const priceInput = card.querySelector('.chess-quick-price');
-                    if (priceInput) payload.price_mxn = Math.max(5, Number(priceInput.value) || 25);
-                    if (card.querySelector('.chess-quick-plan')) {
-                        payload.target_roles = Array.from(card.querySelectorAll('.chess-quick-plan:checked')).map((c) => c.value);
-                    }
-                }
-
-                const { error } = await _supabase
-                    .from('chess_piece_sets')
-                    .update(payload)
-                    .eq('id', id);
-                if (error) throw error;
-
-                if (row) Object.assign(row, payload);
-            }
-            renderCatalog();
-            Swal.fire({ icon: 'success', title: 'Cambios guardados', toast: true, position: 'top-end', timer: 1800, showConfirmButton: false });
-        } catch (err) {
-            Swal.fire('Error', 'No se pudieron guardar los cambios: ' + err.message, 'error');
-        }
     }
 
     function onCatalogClick(e) {
@@ -335,13 +319,24 @@
         const isPiece = row ? isPieceRow(row) : state.tab === 'pieces';
         const pieces = row ? normalizePieces(row.pieces) : {};
 
+        const rowStatus = row ? (row.sale_status || 'oculto') : null;
+        const status = isPiece
+            ? (rowStatus === 'oculto' ? 'oculto' : 'disponible')
+            : (['disponible', 'de_paga', 'oculto'].includes(rowStatus) ? rowStatus : 'disponible');
+        const rowRoles = row ? normalizeRoles(row.target_roles) : [];
+        const roles = rowRoles.length ? rowRoles : ALL_ROLES.slice();
+        const access = !isPiece && status === 'disponible' && rowRoles.length > 0 && rowRoles.length < ALL_ROLES.length
+            ? 'plans'
+            : 'all';
+
         state.pending = {
             id: row ? row.id : null,
             kind: isPiece ? 'piece' : 'set',
             name: row ? (row.name || '') : '',
-            status: row ? (row.sale_status || 'oculto') : (isPiece ? 'disponible' : 'oculto'),
+            status,
+            access,
             price: row ? (Number(row.price_mxn) || 25) : 25,
-            roles: row && Array.isArray(row.target_roles) ? row.target_roles.slice() : ['starter', 'premium', 'tienda'],
+            roles,
             pieceType: isPiece ? (row && TYPES.includes(String(row.piece_type || '').toUpperCase()) ? String(row.piece_type).toUpperCase() : 'K') : 'K',
             pieces,
             uploads: []
@@ -349,32 +344,50 @@
 
         dom.name.value = state.pending.name;
         dom.price.value = state.pending.price;
-        fillStatusOptions(state.pending.kind, state.pending.status);
         dom.planChecks().forEach((chk) => { chk.checked = state.pending.roles.includes(chk.value); });
 
         dom.typeField.hidden = state.pending.kind !== 'piece';
-        dom.priceField.hidden = state.pending.kind !== 'set';
-        dom.plansField.hidden = state.pending.kind !== 'set';
         dom.name.placeholder = state.pending.kind === 'piece' ? 'Ej: Dragón' : 'Ej: Héroes';
         dom.dropLabel.textContent = state.pending.kind === 'piece' ? 'Arrastra la imagen de la pieza o haz clic' : 'Arrastra las 6 imágenes o haz clic';
         dom.fileInput.multiple = state.pending.kind !== 'piece';
         dom.fileInput.value = '';
 
         renderTypePicker();
+        renderStatusPicker();
+        renderAccessPicker();
+        syncEditorFields();
         dom.editor.hidden = false;
         renderUploads();
         renderSlots();
         dom.editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    function fillStatusOptions(kind, value) {
-        if (kind === 'piece') {
-            dom.status.innerHTML = '<option value="disponible">Visible</option><option value="oculto">Oculto</option>';
-            dom.status.value = value === 'oculto' ? 'oculto' : 'disponible';
-        } else {
-            dom.status.innerHTML = '<option value="oculto">Oculto</option><option value="disponible">Disponible</option><option value="de_paga">De paga</option>';
-            dom.status.value = ['oculto', 'disponible', 'de_paga'].includes(value) ? value : 'oculto';
-        }
+    function renderStatusPicker() {
+        if (!state.pending) return;
+        const isPiece = state.pending.kind === 'piece';
+        const options = isPiece
+            ? [{ value: 'disponible', label: 'Visible' }, { value: 'oculto', label: 'Oculto' }]
+            : [{ value: 'disponible', label: 'Público' }, { value: 'de_paga', label: 'De paga' }, { value: 'oculto', label: 'Oculto' }];
+        dom.statusPicker.innerHTML = options.map((opt) =>
+            '<button type="button" class="chess-status-btn' + (state.pending.status === opt.value ? ' is-active' : '') + '" data-status="' + opt.value + '">' + opt.label + '</button>'
+        ).join('');
+    }
+
+    function renderAccessPicker() {
+        if (!state.pending) return;
+        const options = [{ value: 'all', label: 'Todos' }, { value: 'plans', label: 'Solo paquetes' }];
+        dom.accessPicker.innerHTML = options.map((opt) =>
+            '<button type="button" class="chess-status-btn' + (state.pending.access === opt.value ? ' is-active' : '') + '" data-access="' + opt.value + '">' + opt.label + '</button>'
+        ).join('');
+    }
+
+    function syncEditorFields() {
+        if (!state.pending) return;
+        const isPiece = state.pending.kind === 'piece';
+        const status = state.pending.status;
+        dom.accessField.hidden = isPiece || status !== 'disponible';
+        dom.plansField.hidden = isPiece || status !== 'disponible' || state.pending.access !== 'plans';
+        dom.priceField.hidden = isPiece || status !== 'de_paga';
     }
 
     function renderTypePicker() {
@@ -414,10 +427,15 @@
     function readEditorMeta() {
         if (!state.pending) return;
         state.pending.name = dom.name.value.trim();
-        state.pending.status = dom.status.value;
-        if (state.pending.kind === 'set') {
-            state.pending.price = Math.max(5, Number(dom.price.value) || 25);
+        if (state.pending.kind === 'piece') {
+            state.pending.status = state.pending.status === 'oculto' ? 'oculto' : 'disponible';
+            return;
+        }
+        state.pending.price = Math.max(5, Number(dom.price.value) || 25);
+        if (state.pending.status === 'disponible' && state.pending.access === 'plans') {
             state.pending.roles = dom.planChecks().filter((c) => c.checked).map((c) => c.value);
+        } else {
+            state.pending.roles = ALL_ROLES.slice();
         }
     }
 
@@ -428,6 +446,10 @@
         const isPiece = state.pending.kind === 'piece';
         if (!state.pending.name) {
             Swal.fire('Falta el nombre', 'Escribe un nombre.', 'warning');
+            return;
+        }
+        if (!isPiece && state.pending.status === 'disponible' && state.pending.access === 'plans' && !state.pending.roles.length) {
+            Swal.fire('Falta un paquete', 'Elige al menos un paquete o usa "Todos".', 'warning');
             return;
         }
 
@@ -472,8 +494,10 @@
                 pieces,
                 preview_url: firstPieceUrl(pieces),
                 sale_status: state.pending.status,
-                price_mxn: state.pending.price,
-                target_roles: state.pending.roles
+                price_mxn: state.pending.status === 'de_paga' ? state.pending.price : 0,
+                target_roles: state.pending.status === 'disponible' && state.pending.access === 'plans'
+                    ? state.pending.roles
+                    : ALL_ROLES.slice()
             };
 
         Swal.fire({ title: 'Guardando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });

@@ -634,13 +634,13 @@
         div.dataset.set = c === 1 ? G.whiteSetId : G.blackSetId;
         div.title = NAMES[t] + ' ' + COLOR_NAME[c];
 
-        const dot = document.createElement('span');
-        dot.className = 'side-dot ' + (c === 1 ? 'white' : 'black');
-        div.appendChild(dot);
-
         const url = pieceUrl(piece);
         div.dataset.src = url || '';
         if (url) {
+            const dot = document.createElement('span');
+            dot.className = 'side-dot ' + (c === 1 ? 'white' : 'black');
+            div.appendChild(dot);
+
             const img = document.createElement('img');
             img.src = optimizeImage(url, 240);
             img.alt = NAMES[t] + ' ' + COLOR_NAME[c];
@@ -650,6 +650,9 @@
                 div.appendChild(makeGlyph(t));
             }, { once: true });
             div.appendChild(img);
+            if (window.ChessPieceArt) {
+                ChessPieceArt.apply(img, 'PNBRQK'[t - 1], url);
+            }
         } else {
             div.appendChild(makeGlyph(t));
         }
@@ -987,6 +990,9 @@
                 img.src = optimizeImage(url, 240);
                 img.alt = NAMES[type];
                 btn.appendChild(img);
+                if (window.ChessPieceArt) {
+                    ChessPieceArt.apply(img, 'PNBRQK'[type - 1], url, { scale: 0.9 });
+                }
             } else {
                 btn.textContent = GLYPH[type];
             }
@@ -1459,6 +1465,9 @@
                     media.textContent = TYPE_GLYPH[type];
                 }, { once: true });
                 media.appendChild(img);
+                if (window.ChessPieceArt) {
+                    ChessPieceArt.apply(img, type, url, { scale: 0.9 });
+                }
             } else {
                 media.textContent = TYPE_GLYPH[type];
             }
@@ -1593,9 +1602,11 @@
         const status = set.sale_status || 'disponible';
         if (status !== 'disponible') return false;
 
-        const roles = Array.isArray(set.target_roles)
+        const roles = (Array.isArray(set.target_roles)
             ? set.target_roles
-            : String(set.target_roles || '').replace(/[{}"]/g, '').split(',').filter(Boolean);
+            : String(set.target_roles || '').replace(/[{}"]/g, '').split(','))
+            .map((entry) => String(entry).trim().toLowerCase())
+            .filter(Boolean);
         return roles.length === 0 || roles.includes(role);
     }
 
@@ -1631,6 +1642,7 @@
     }
 
     function promptPurchase(set) {
+        if (!set || set.sale_status !== 'de_paga') return;
         const user = currentUser();
         if (!user || !user.id) {
             Swal.fire({

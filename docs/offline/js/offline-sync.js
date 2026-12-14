@@ -625,6 +625,7 @@
             '/js/duelmobile.js',
             '/js/magic.js',
             '/js/chess-core.js',
+            '/js/chess-piece-art.js',
             '/js/chess-ai-worker.js',
             '/js/chess-config.js',
             '/js/ajedrez.js',

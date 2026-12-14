@@ -101,7 +101,16 @@
         if (!row) return false;
         if (window.OFFLINE_MODE) return true;
         if (isAdmin()) return true;
-        return row.sale_status !== 'oculto';
+        if (row.sale_status === 'oculto') return false;
+        if (row.sale_status === 'de_paga') return true;
+        const roles = (Array.isArray(row.target_roles)
+            ? row.target_roles
+            : String(row.target_roles || '').replace(/[{}"]/g, '').split(','))
+            .map((role) => String(role).trim().toLowerCase())
+            .filter(Boolean);
+        const user = currentUser();
+        const role = String((user && user.role) || 'starter').toLowerCase();
+        return roles.length === 0 || roles.includes(role);
     }
 
     function currentUser() {
@@ -299,6 +308,9 @@
                     media.textContent = TYPE_GLYPH[type];
                 }, { once: true });
                 media.appendChild(img);
+                if (window.ChessPieceArt) {
+                    ChessPieceArt.apply(img, type, url, { scale: 0.9 });
+                }
             } else {
                 media.textContent = TYPE_GLYPH[type];
             }
@@ -360,7 +372,7 @@
 
         dom.pickerGrid.innerHTML = options.map((opt) => {
             const media = opt.url
-                ? '<img src="' + optimizeImage(opt.url, 180) + '" alt="" loading="lazy">'
+                ? '<img src="' + optimizeImage(opt.url, 180) + '" data-art-url="' + escapeHtml(opt.url) + '" alt="" loading="lazy">'
                 : '<span class="chess-pick-glyph">' + (opt.glyph || TYPE_GLYPH[type]) + '</span>';
             return '' +
                 '<button type="button" class="chess-pick-tile' + (opt.active ? ' is-active' : '') + '"' +
@@ -369,6 +381,12 @@
                     '<span class="chess-pick-label">' + escapeHtml(opt.label) + '</span>' +
                 '</button>';
         }).join('');
+
+        if (window.ChessPieceArt) {
+            dom.pickerGrid.querySelectorAll('img[data-art-url]').forEach((img) => {
+                ChessPieceArt.apply(img, type, img.dataset.artUrl, { scale: 0.9 });
+            });
+        }
 
         dom.picker.hidden = false;
         document.body.classList.add('chess-picker-open');
