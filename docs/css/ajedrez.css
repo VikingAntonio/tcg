@@ -790,10 +790,12 @@
 }
 
 .chess-piece-media {
-    width: 100%;
-    height: 100%;
-    display: grid;
-    place-items: center;
+    position: absolute;
+    inset: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
 }
 
 .chess-piece-media img {
@@ -886,11 +888,13 @@
 }
 
 .chess-pick-media {
+    position: relative;
     overflow: hidden;
     width: 52px;
     height: 52px;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
 }
 
 .chess-pick-media img {
@@ -1197,7 +1201,7 @@
 }
 
 /* Móvil en horizontal: tablero grande y panel al lado */
-@media (max-height: 560px) and (orientation: landscape) {
+@media (max-height: 560px) and (orientation: landscape) and (max-width: 1279px) {
     .chess-header {
         padding: 6px 12px;
     }
@@ -1236,5 +1240,81 @@
 
     .chess-moves {
         max-height: 130px;
+    }
+}
+
+/* Escritorio ancho: raíl de información a la izquierda y tablero grande */
+@media (min-width: 1280px) {
+    .chess-header {
+        max-width: 1460px;
+        padding: 10px 20px;
+    }
+
+    .chess-main {
+        max-width: 1460px;
+        grid-template-columns: 210px minmax(0, 1fr) 340px;
+        grid-template-rows: auto auto auto;
+        gap: 22px 26px;
+        padding: 4px 20px 24px;
+    }
+
+    .chess-board-col {
+        display: contents;
+        --board-size: min(100%, calc(100dvh - 132px), 840px);
+    }
+
+    .chess-board-shell {
+        grid-column: 2;
+        grid-row: 1 / span 3;
+        align-self: center;
+        justify-self: center;
+    }
+
+    .chess-player-row {
+        grid-column: 1;
+        width: 100%;
+        justify-self: stretch;
+        padding: 9px 12px;
+        font-size: 0.76rem;
+        border: 1px solid var(--chess-line);
+        border-radius: 12px;
+        background: var(--chess-panel-2);
+    }
+
+    #player-top {
+        grid-row: 1;
+        align-self: start;
+    }
+
+    #player-bottom {
+        grid-row: 3;
+        align-self: end;
+        padding-top: 9px;
+    }
+
+    .chess-status {
+        grid-column: 1;
+        grid-row: 2;
+        align-self: center;
+        width: 100%;
+        margin-top: 0;
+        padding: 14px;
+        gap: 8px 9px;
+        font-size: 0.84rem;
+        line-height: 1.35;
+    }
+
+    .chess-status .chess-piece-info {
+        flex: 1 0 100%;
+        margin-left: 0;
+        padding: 8px 10px;
+        border-radius: 10px;
+        text-align: left;
+        line-height: 1.35;
+    }
+
+    .chess-panel {
+        grid-column: 3;
+        grid-row: 1 / span 3;
     }
 }

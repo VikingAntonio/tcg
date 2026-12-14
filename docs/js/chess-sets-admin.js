@@ -624,7 +624,7 @@
             ).join('');
             return '' +
                 '<div class="chess-upload-card' + (up.duplicate ? ' duplicate' : '') + '" data-upload="' + up.id + '">' +
-                    '<div class="chess-upload-thumb"><img src="' + optimize(up.url, 140) + '" alt="" loading="lazy"></div>' +
+                    '<div class="chess-upload-thumb"><img src="' + optimize(up.url, 120) + '" alt="" loading="lazy"></div>' +
                     '<div class="chess-upload-body">' +
                         '<small>' + escapeHtml(up.name || 'Imagen') + '</small>' +
                         '<select class="clean-input chess-upload-select">' + options + '</select>' +
@@ -674,7 +674,7 @@
                 '<div class="chess-slot-card' + (url ? ' filled' : ' empty') + '" data-slot="' + type + '">' +
                     '<div class="chess-slot-preview">' +
                         (url
-                            ? '<img src="' + optimize(url, 140) + '" alt="' + TYPE_LABEL[type] + '" loading="lazy">'
+                            ? '<img src="' + optimize(url, 120) + '" alt="' + TYPE_LABEL[type] + '" loading="lazy">'
                             : '<span class="white-glyph">' + TYPE_GLYPH[type] + '</span>') +
                     '</div>' +
                     '<span class="chess-slot-label">' + TYPE_LABEL[type] + '</span>' +

@@ -642,7 +642,7 @@
             div.appendChild(dot);
 
             const img = document.createElement('img');
-            img.src = optimizeImage(url, 240);
+            img.src = optimizeImage(url, 200);
             img.alt = NAMES[t] + ' ' + COLOR_NAME[c];
             img.draggable = false;
             img.addEventListener('error', () => {
@@ -987,7 +987,7 @@
             const url = pieceUrlForType(color, 'PNBRQK'[type - 1]);
             if (url) {
                 const img = document.createElement('img');
-                img.src = optimizeImage(url, 240);
+                img.src = optimizeImage(url, 200);
                 img.alt = NAMES[type];
                 btn.appendChild(img);
                 if (window.ChessPieceArt) {
@@ -1529,7 +1529,7 @@
 
         el.pickerGrid.innerHTML = options.map((opt) => {
             const media = opt.url
-                ? '<img src="' + optimizeImage(opt.url, 180) + '" alt="" loading="lazy">'
+                ? '<img src="' + optimizeImage(opt.url, 200) + '" alt="" loading="lazy">'
                 : '<span class="chess-pick-glyph">' + (opt.glyph || TYPE_GLYPH[type]) + '</span>';
             return '' +
                 '<button type="button" class="chess-pick-tile' + (opt.active ? ' is-active' : '') + '"' +
@@ -1664,7 +1664,7 @@
         const image = setPreviewUrl(set);
         Swal.fire({
             title: 'Set de piezas de pago',
-            html: (image ? '<img src="' + optimizeImage(image, 320) + '" style="max-height:150px;max-width:80%;object-fit:contain;margin-bottom:12px;border-radius:12px;">' : '') +
+            html: (image ? '<img src="' + optimizeImage(image, 200) + '" style="max-height:150px;max-width:80%;object-fit:contain;margin-bottom:12px;border-radius:12px;">' : '') +
                 '<div style="font-size:1.6rem;font-weight:900;color:#67e8f9;">$' + price + ' MXN</div>' +
                 '<p style="font-size:0.78rem;color:#94a3b8;margin:8px 0 0;">Desbloqueo permanente del set «' + escapeHtml(set.name) + '» en tu cuenta.</p>',
             showCancelButton: true,

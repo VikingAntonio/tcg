@@ -100,7 +100,7 @@
             img.decoding = 'async';
             img.onload = () => resolve(measure(img));
             img.onerror = () => resolve(null);
-            img.src = optimize(url, 240);
+            img.src = optimize(url, 200);
         });
         pending.set(url, promise);
         return promise;

@@ -372,7 +372,7 @@
 
         dom.pickerGrid.innerHTML = options.map((opt) => {
             const media = opt.url
-                ? '<img src="' + optimizeImage(opt.url, 180) + '" data-art-url="' + escapeHtml(opt.url) + '" alt="" loading="lazy">'
+                ? '<img src="' + optimizeImage(opt.url, 200) + '" data-art-url="' + escapeHtml(opt.url) + '" alt="" loading="lazy">'
                 : '<span class="chess-pick-glyph">' + (opt.glyph || TYPE_GLYPH[type]) + '</span>';
             return '' +
                 '<button type="button" class="chess-pick-tile' + (opt.active ? ' is-active' : '') + '"' +
