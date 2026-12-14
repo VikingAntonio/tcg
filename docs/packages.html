@@ -981,8 +981,7 @@
             border-radius: 10px;
             background: rgba(0, 0, 0, 0.2);
         }
-        .chess-plan-row label,
-        .chess-quick-plans label {
+        .chess-plan-row label {
             display: inline-flex;
             align-items: center;
             gap: 5px;
@@ -991,8 +990,39 @@
             color: #cbd5e1;
             cursor: pointer;
         }
-        .chess-plan-row input,
-        .chess-quick-plans input { accent-color: #00d2ff; }
+        .chess-plan-row input { accent-color: #00d2ff; }
+        .chess-status-picker {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            min-height: 38px;
+            align-items: center;
+        }
+        .chess-status-btn {
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            background: rgba(255, 255, 255, 0.04);
+            color: #cbd5e1;
+            border-radius: 8px;
+            padding: 7px 11px;
+            font-family: inherit;
+            font-size: 0.72rem;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .chess-status-btn:hover { border-color: rgba(0, 210, 255, 0.55); }
+        .chess-status-btn.is-active {
+            border-color: #00d2ff;
+            background: rgba(0, 210, 255, 0.14);
+            color: #ffffff;
+        }
+        .chess-status-btn[data-status="de_paga"].is-active {
+            border-color: #f59e0b;
+            background: rgba(245, 158, 11, 0.16);
+        }
+        .chess-status-btn[data-status="oculto"].is-active {
+            border-color: #64748b;
+            background: rgba(100, 116, 139, 0.22);
+        }
         .chess-upload-list {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -1224,31 +1254,6 @@
         }
         .chess-mini img { width: 100%; height: 100%; object-fit: contain; }
         .chess-mini.empty { opacity: 0.35; }
-        .chess-set-controls {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-        }
-        .chess-set-controls > label {
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-            min-width: 0;
-        }
-        .chess-set-controls > label > span {
-            font-size: 0.6rem;
-            letter-spacing: 0.8px;
-            text-transform: uppercase;
-            color: #94a3b8;
-            font-weight: 800;
-        }
-        .chess-set-controls .clean-input { padding: 6px 8px !important; font-size: 0.74rem !important; }
-        .chess-quick-plans {
-            grid-column: 1 / -1;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 6px 12px;
-        }
         .chess-set-actions {
             display: flex;
             justify-content: flex-end;
@@ -1267,8 +1272,7 @@
             background: rgba(0, 210, 255, 0.1);
         }
         @media (max-width: 640px) {
-            .chess-editor-top { grid-template-columns: 1fr 1fr; }
-            .chess-set-controls { grid-template-columns: 1fr; }
+            .chess-editor-top { grid-template-columns: 1fr; }
         }
 </style>
 </head>
@@ -1505,24 +1509,24 @@
                         <span>Pieza</span>
                         <div class="chess-type-picker" id="chess-piece-type-picker"></div>
                     </div>
-                    <label class="chess-admin-field">
+                    <div class="chess-admin-field" id="chess-set-status-field">
                         <span>Estado</span>
-                        <select id="chess-set-status" class="clean-input">
-                            <option value="oculto">Oculto</option>
-                            <option value="disponible">Disponible</option>
-                            <option value="de_paga">De paga</option>
-                        </select>
-                    </label>
+                        <div class="chess-status-picker" id="chess-set-status-picker"></div>
+                    </div>
+                    <div class="chess-admin-field" id="chess-set-access-field">
+                        <span>Acceso</span>
+                        <div class="chess-status-picker" id="chess-set-access-picker"></div>
+                    </div>
                     <label class="chess-admin-field" id="chess-set-price-field">
                         <span>Precio MXN</span>
                         <input type="number" id="chess-set-price" class="clean-input" min="5" step="1" value="25">
                     </label>
                     <div class="chess-admin-field" id="chess-set-plans-field">
-                        <span>Planes</span>
+                        <span>Paquetes</span>
                         <div class="chess-plan-row">
-                            <label><input type="checkbox" class="chess-plan-chk" value="starter" checked> Starter</label>
-                            <label><input type="checkbox" class="chess-plan-chk" value="premium" checked> Premium</label>
-                            <label><input type="checkbox" class="chess-plan-chk" value="tienda" checked> Tienda</label>
+                            <label><input type="checkbox" class="chess-plan-chk" value="starter"> Starter</label>
+                            <label><input type="checkbox" class="chess-plan-chk" value="premium"> Premium</label>
+                            <label><input type="checkbox" class="chess-plan-chk" value="tienda"> Tienda</label>
                         </div>
                     </div>
                 </div>
@@ -1551,7 +1555,6 @@
                 <span>Catálogo (<span id="chess-sets-count">0</span>)</span>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
                     <input type="text" id="chess-set-search" class="clean-input" placeholder="Buscar..." style="min-width: 190px;">
-                    <button type="button" id="btn-chess-save-catalog" class="btn-action-primary">GUARDAR CAMBIOS</button>
                 </div>
             </div>
 

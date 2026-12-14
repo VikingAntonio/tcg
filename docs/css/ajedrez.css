@@ -886,6 +886,7 @@
 }
 
 .chess-pick-media {
+    overflow: hidden;
     width: 52px;
     height: 52px;
     display: grid;

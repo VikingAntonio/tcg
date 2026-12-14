@@ -1,4 +1,4 @@
-const STATIC_CACHE = 'viking-static-v309';
+const STATIC_CACHE = 'viking-static-v310';
 const IMAGE_CACHE = 'viking-images-v1';
 const DATA_CACHE = 'viking-data-v1';
 
@@ -30,6 +30,7 @@ const URLS_TO_CACHE = [
   './css/ajedrez.css',
   './js/ajedrez.js',
   './js/chess-core.js',
+  './js/chess-piece-art.js',
   './js/chess-ai-worker.js',
   './js/chess-config.js',
   './js/chess-sets-admin.js',
