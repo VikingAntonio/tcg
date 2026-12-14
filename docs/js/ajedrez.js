@@ -61,6 +61,8 @@
         ghostSize: 0,
         hoverSq: -1,
         promotionMoves: null,
+        promoOpenedAt: 0,
+        gameoverOpenedAt: 0,
         confirmResolve: null,
         squares: []
     };
@@ -326,6 +328,12 @@
 
         el.promoOptions.addEventListener('click', onPromotionChoice);
 
+        // En móvil, el pointerup que abre la promoción o el fin de partida va
+        // seguido de un click sintético sobre el overlay (el objetivo se
+        // resuelve con el overlay ya visible) que lo cerraría al instante.
+        ignoreFreshClicks(el.promoOverlay, () => G.promoOpenedAt);
+        ignoreFreshClicks(el.gameoverOverlay, () => G.gameoverOpenedAt);
+
         el.promoOverlay.addEventListener('click', (e) => {
             if (e.target === el.promoOverlay) closePromotion();
         });
@@ -556,6 +564,7 @@
         el.gameoverTitle.textContent = title;
         el.gameoverText.textContent = text;
         el.gameoverOverlay.hidden = false;
+        G.gameoverOpenedAt = performance.now();
         renderStatus();
     }
 
@@ -969,6 +978,16 @@
 
     /* ------------------------------ Promoción ------------------------------ */
 
+    const FRESH_CLICK_MS = 350;
+
+    function ignoreFreshClicks(overlay, openedAt) {
+        overlay.addEventListener('click', (e) => {
+            if (performance.now() - openedAt() >= FRESH_CLICK_MS) return;
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        }, true);
+    }
+
     function showPromotion(moves) {
         G.promotionMoves = moves;
         el.promoOptions.innerHTML = '';
@@ -1000,6 +1019,7 @@
         });
 
         el.promoOverlay.hidden = false;
+        G.promoOpenedAt = performance.now();
     }
 
     function onPromotionChoice(e) {
