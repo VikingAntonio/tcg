@@ -807,7 +807,14 @@ A petición del usuario, en PC el tablero y las piezas deben aprovechar el espac
 - Las piezas escalan solas: `--sq` se recalcula por `ResizeObserver` con `#chess-board.clientWidth / 8` (glifo `calc(var(--sq) * 0.84)`).
 - **Breakpoint 1280, no menos:** por debajo, 3 columnas restarían ancho al tablero (a 1200×1080 el tablero quedaría 568 frente a 640 del layout de 2 columnas). La media query de móvil horizontal (`max-height:560px and orientation:landscape`) se limitó a `max-width: 1279px` para no pisar este layout.
 - Verificado con Playwright (1400/1920/1280, móvil 390 y tablet 1024 sin cambios): mover e2-e4 actualiza `#chess-moves`, `#chess-piece-info` muestra "Peón blanco · e2" en el raíl, el turno activo resalta su tarjeta y no hay errores de consola.
-- Versiones: `STATIC_CACHE` → `viking-static-v312`; `OFFLINE_SHELL_VERSION` → `v59`.
+- Versiones: `STATIC_CACHE` → `viking-static-v313`; `OFFLINE_SHELL_VERSION` → `v60`.
+
+## Ajedrez — menú de coronación sin desbordes
+Síntoma: al coronar un peón, el menú "Elige la pieza" mostraba las piezas gigantes y se salían de la pantalla.
+- **Causa:** `ChessPieceArt` fija `height` en `%` sobre la `<img>`, pero `.promo-option` era un grid con `place-items:center` y fila `auto`: el porcentaje no resolvía, la imagen tomaba su tamaño natural (`w_200` = 200×300) y desbordaba el botón de ~80 px y el diálogo.
+- **Arreglo:** `.promo-option` con `display:flex; align-items:center; justify-content:center; overflow:hidden; min-width:0`, así el `height` en `%` resuelve contra el alto definido por `aspect-ratio: 1` y la pieza queda dentro de su casilla.
+- **Diálogo acotado:** `.chess-dialog` pasa de `width: min(94vw, 390px)` (94vw + 36 px de padding del overlay podía desbordar en pantallas de 320–390 px) a `width: min(100%, 390px)`, con `max-height: calc(100dvh - 36px)` y `overflow-y: auto` (barra oculta) para pantallas muy bajas. Afecta a todos los diálogos de la vista (coronación, fin de partida, confirmación).
+- Verificado con Playwright y el set custom "Darklord": 1400×900, 390×844, 844×390 y 320×568; el diálogo queda con margen dentro del viewport, las 4 piezas dentro de sus casillas (`inside: true`), sin overflow horizontal.
 
 ## Ajedrez — la interfaz no se mueve mientras se juega
 Síntoma: al ir jugando, el tablero bajaba y aparecía scroll en la página; había que desplazarse para recentrarlo.
@@ -824,7 +831,14 @@ Revisión de las piezas que se suben a Cloudinary (set "Darklord" real: 6 imáge
 - **Medido con Playwright (DPR 2, set en ambos lados):** 32 piezas, **12 peticiones únicas** a Cloudinary (6 de w_200 + 6 de w_120, servidas como `image/jxl`), ~205 KB la primera visita; el tablero solo son ~139 KB. `ChessPieceArt` mide el alfa con la **misma** URL w_200 que pinta el tablero, así que no hay descarga duplicada (si cambias una, cambia la otra).
 - Después de la primera visita las imágenes salen de `viking-images-v1` (el SW hace cache-first para `cloudinary.com`), así que no se repiten.
 - **Bug de las tiras (visible con piezas custom):** `ChessPieceArt` fija `height` en `%` sobre la `<img>`, pero `.chess-piece-media`/`.chess-pick-media` eran grid con fila `auto`: el porcentaje no resolvía, el contenedor crecía (102×180 dentro de un botón de 43×43) y `overflow:hidden` recortaba la pieza dejando solo una franja. Arreglo: `.chess-piece-media` con `position:absolute; inset:2px; display:flex` y `.chess-pick-media` con `position:relative; display:flex` (en `css/ajedrez.css` **y** en el CSS inline duplicado de `configDuel.html`, `configDuelMobile.html` y `offline/configAjedrez.html`). Verificado: la imagen queda centrada y el glifo clásico también.
-- Versiones: `STATIC_CACHE` → `viking-static-v312`; `OFFLINE_SHELL_VERSION` → `v59`.
+- Versiones: `STATIC_CACHE` → `viking-static-v313`; `OFFLINE_SHELL_VERSION` → `v60`.
+
+## Ajedrez — menú de coronación sin desbordes
+Síntoma: al coronar un peón, el menú "Elige la pieza" mostraba las piezas gigantes y se salían de la pantalla.
+- **Causa:** `ChessPieceArt` fija `height` en `%` sobre la `<img>`, pero `.promo-option` era un grid con `place-items:center` y fila `auto`: el porcentaje no resolvía, la imagen tomaba su tamaño natural (`w_200` = 200×300) y desbordaba el botón de ~80 px y el diálogo.
+- **Arreglo:** `.promo-option` con `display:flex; align-items:center; justify-content:center; overflow:hidden; min-width:0`, así el `height` en `%` resuelve contra el alto definido por `aspect-ratio: 1` y la pieza queda dentro de su casilla.
+- **Diálogo acotado:** `.chess-dialog` pasa de `width: min(94vw, 390px)` (94vw + 36 px de padding del overlay podía desbordar en pantallas de 320–390 px) a `width: min(100%, 390px)`, con `max-height: calc(100dvh - 36px)` y `overflow-y: auto` (barra oculta) para pantallas muy bajas. Afecta a todos los diálogos de la vista (coronación, fin de partida, confirmación).
+- Verificado con Playwright y el set custom "Darklord": 1400×900, 390×844, 844×390 y 320×568; el diálogo queda con margen dentro del viewport, las 4 piezas dentro de sus casillas (`inside: true`), sin overflow horizontal.
 
 ## Ajedrez — la interfaz no se mueve mientras se juega
 Síntoma: al ir jugando, el tablero bajaba y aparecía scroll en la página; había que desplazarse para recentrarlo.

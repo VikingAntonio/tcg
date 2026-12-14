@@ -1041,7 +1041,12 @@
 }
 
 .chess-dialog {
-    width: min(94vw, 390px);
+    width: min(100%, 390px);
+    max-height: calc(100dvh - 36px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     padding: 26px 22px 22px;
     border-radius: 20px;
     text-align: center;
@@ -1049,6 +1054,10 @@
     border: 1px solid rgba(148, 163, 184, 0.24);
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
     animation: chessDialogIn 0.22s ease-out;
+}
+
+.chess-dialog::-webkit-scrollbar {
+    display: none;
 }
 
 @keyframes chessDialogIn {
@@ -1089,12 +1098,15 @@
 
 .promo-option {
     aspect-ratio: 1;
+    min-width: 0;
     border-radius: 13px;
     border: 1px solid rgba(148, 163, 184, 0.25);
     background: rgba(255, 255, 255, 0.04);
     cursor: pointer;
-    display: grid;
-    place-items: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
     font-family: inherit;
     padding: 0;
     font-size: 2.1rem;
