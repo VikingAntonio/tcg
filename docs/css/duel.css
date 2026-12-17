@@ -541,7 +541,9 @@ body.duel-body {
     box-shadow: 0 15px 28px rgba(0,0,0,0.7), 0 0 15px var(--primary-glow);
     transform: scale(1.12) rotate(calc(var(--tilt, 0deg) + 2deg)) translate3d(0, 0, 15px);
     border-color: var(--primary-color);
-    z-index: 200 !important;
+    /* Always on top while dragging: card.z grows during the game and would
+       otherwise overtake the fixed value of the .dragging rule. */
+    z-index: 2147483647 !important;
 }
 
 .card-img-wrapper {
