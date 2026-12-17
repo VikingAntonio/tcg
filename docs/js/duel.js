@@ -2021,6 +2021,15 @@ function formatCardEffectHtml(text) {
         .join("");
 }
 
+// The async effect lookup must only paint the card that is still in the
+// preview; comparing against #detail-card-name never worked because that
+// element does not exist in the duel view.
+let currentPreviewCard = null;
+
+function isPreviewingCard(card) {
+    return !!currentPreviewCard && String(currentPreviewCard.instanceId) === String(card.instanceId);
+}
+
 function setCardEffectText(text, format) {
     const $desc = $("#detail-card-desc");
     if (format) {
@@ -2032,6 +2041,7 @@ function setCardEffectText(text, format) {
 
 // Helper to render card image and description in preview
 function renderCardEffectInPreview(card) {
+    currentPreviewCard = card;
     $("#detail-card-img").attr("src", card.imageUrl);
     $("#detail-card-name").text(card.name);
     let descText = card.desc || card.description || card.effect || card.text || "";
@@ -2075,7 +2085,7 @@ function renderCardEffectInPreview(card) {
                                 if (parts.length > 0) {
                                     const fullDesc = parts.join('\n\n');
                                     card.desc = fullDesc;
-                                    if ($("#detail-card-name").text() === card.name) {
+                                    if (isPreviewingCard(card)) {
                                         setCardEffectText(fullDesc, false);
                                     }
                                     return;
@@ -2112,7 +2122,7 @@ function renderCardEffectInPreview(card) {
                             if (parts.length > 0) {
                                 const fullDesc = parts.join('\n\n');
                                 card.desc = fullDesc;
-                                if ($("#detail-card-name").text() === card.name) {
+                                if (isPreviewingCard(card)) {
                                     setCardEffectText(fullDesc, false);
                                 }
                                 return;
@@ -2135,7 +2145,7 @@ function renderCardEffectInPreview(card) {
                         const matched = data.data.find(c => c.name.toLowerCase() === card.name.toLowerCase()) || data.data[0];
                         if (matched && matched.desc) {
                             card.desc = matched.desc;
-                            if ($("#detail-card-name").text() === card.name) {
+                            if (isPreviewingCard(card)) {
                                 setCardEffectText(matched.desc, true);
                             }
                         } else {
@@ -2165,6 +2175,7 @@ function updatePreview(card) {
         const defaultBack = (state.layout === "yugioh" || state.layout === "yugioh_advanced") ? "img/bocabajo.jpg" : "img/pokeBocaAbajo.jpg";
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
+        currentPreviewCard = null;
         $("#detail-card-name").text("Carta Boca Abajo");
         setCardEffectText("Detalles ocultos para evitar trampas.", false);
         return;
@@ -2178,6 +2189,7 @@ function updatePreview(card) {
         const defaultBack = (state.layout === "yugioh" || state.layout === "yugioh_advanced") ? "img/bocabajo.jpg" : "img/pokeBocaAbajo.jpg";
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
+        currentPreviewCard = null;
         $("#detail-card-name").text("Carta Boca Abajo");
         setCardEffectText("Detalles ocultos para evitar trampas.", false);
         return;
@@ -2212,6 +2224,7 @@ function updatePreview(card) {
         const defaultBack = (state.layout === "yugioh" || state.layout === "yugioh_advanced") ? "img/bocabajo.jpg" : "img/pokeBocaAbajo.jpg";
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
+        currentPreviewCard = null;
         $("#detail-card-name").text("Carta Boca Abajo");
         setCardEffectText("Detalles ocultos para evitar trampas.", false);
     } else {
