@@ -879,3 +879,10 @@ Síntoma: al ir jugando, el tablero bajaba y aparecía scroll en la página; hab
 - **Medidas fijas:** el preview conserva su tamaño (244×342, `preview-img-container`); la zona de efecto (`#detail-card-desc.effect-desc`) mide **150 px** fijos con `overflow-y:auto` y scrollbar oculta (`scrollbar-width:none` + `::-webkit-scrollbar{display:none}`). En escritorio el sidebar es `height:100vh` + `align-self:flex-start` (media `min-width:1025px`) para que en pantallas bajas su contenido se desplace dentro del panel en vez de quedar recortado por la página.
 - **OJO:** el handler de arrastre de ATK/DEF leía los inputs con `$(this).closest(".accessories-section")`; al quitar el wrapper de sección se cambió a `.acc-atkdef` (dragstart y touchstart). Sin eso, `.val().trim()` lanzaba `Cannot read properties of undefined`.
 - `STATIC_CACHE` → `viking-static-v319`.
+
+## Modo sin conexión — `offline/duel.html` sincronizado con el duelo de escritorio
+- La copia de `offline/duel.html` estaba desfasada: le faltaban el menú de mano flotante con scroll, el puente del Mulligan, el panel lateral limpio (sin Limpiar Tablero/Accesorios/descripcion duplicada), el efecto a 150 px y el selector `.acc-atkdef`.
+- Se regeneró solo esa página con `offline/rebuild-html.py` (`transform('duel.html','duel.html')`), sin tocar el resto de copias.
+- `css/duel.css` y `js/duel.js` son compartidos (`/css`, `/js`), así que el z-index máximo del arrastre, la opacidad del playmat y el equipar ya funcionaban en offline; lo que faltaba eran las partes inline del HTML.
+- Verificado offline (1400×900): menú de mano fijo dentro del viewport, Mulligan se mantiene al viajar al menú y cierra al salir, playmat 0.65, arrastre con `z-index: 2147483647` por encima de una carta `z=900`, 2 iconos de equipar que desaparecen al salir el objetivo del campo, y ATK/DEF aplica `{atk, def}`.
+- `OFFLINE_SHELL_VERSION` → `v63`.
