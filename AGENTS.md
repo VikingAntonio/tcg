@@ -886,3 +886,12 @@ Síntoma: al ir jugando, el tablero bajaba y aparecía scroll en la página; hab
 - `css/duel.css` y `js/duel.js` son compartidos (`/css`, `/js`), así que el z-index máximo del arrastre, la opacidad del playmat y el equipar ya funcionaban en offline; lo que faltaba eran las partes inline del HTML.
 - Verificado offline (1400×900): menú de mano fijo dentro del viewport, Mulligan se mantiene al viajar al menú y cierra al salir, playmat 0.65, arrastre con `z-index: 2147483647` por encima de una carta `z=900`, 2 iconos de equipar que desaparecen al salir el objetivo del campo, y ATK/DEF aplica `{atk, def}`.
 - `OFFLINE_SHELL_VERSION` → `v63`.
+
+## Duelo de escritorio — efecto de carta con colores (PSCT)
+`#detail-card-desc` ya no muestra el texto plano de YGOPRODeck: `js/duel.js` lo separa por la puntuación PSCT y lo pinta con spans. No se añaden etiquetas; el color y las separaciones marcan las partes.
+- **Colores:** antes de `:` condición/límite de activación (`#79c0ff`), entre `:` y `;` costo/targets (`#ffa657`), después de `;` resolución (`#7ee787`). Las líneas sin `:` ni `;` van en gris (`#c9d1d9`), salvo las que empiezan por «Once per turn», «You can only», «During ... Phase», «If/When/While this card» o «must be», que van en azul de condición.
+- **Separaciones:** cada efecto es un `.psct-line` con `border-top` de 1px; los `●` se convierten en marcador azul con sangría; `[Pendulum Effect]`/`[Monster Effect]` se muestran tenues.
+- **Separador seguro:** `:`/`;` se buscan fuera de comillas y paréntesis, para no partir nombres como `"Number 39: Utopia"`.
+- **Escapado:** todo el texto pasa por `escapeCardText`; las tarjetas Pokémon y los mensajes («Cargando efecto...», «Efecto no disponible.», «Detalles ocultos...», «Sin efecto/descripción.») siguen en texto plano sin la clase `.psct`.
+- El CSS vive en `css/duel.css` (`.psct-*`), así que la copia offline lo hereda; `STATIC_CACHE` → `v320` y `OFFLINE_SHELL_VERSION` → `v64`.
+- Verificado con Playwright: Kuriboh (condición/costo/resolución), efecto continuo gris, línea «You can only...» azul, bullets, nombre con `:`, intento de `<script>` escapado, carta boca abajo y Pokémon en plano; 0 overflow horizontal y scroll interno en la caja de 150 px. Offline también.
