@@ -180,11 +180,6 @@ let targetActionType = null; // "summon", "set", "defense"
 
 // Page initialization
 $(document).ready(async function() {
-    $(document).on('click', '#btn-toggle-accessories', function(e) {
-        e.preventDefault();
-        $('#accessories-collapsible-panel').slideToggle(200);
-    });
-
     initLayout();
     await checkUserSessionAndPreload();
     setupEventListeners();
@@ -1919,7 +1914,7 @@ function renderCardEffectInPreview(card) {
     $("#detail-card-name").text(card.name);
     let descText = card.desc || card.description || card.effect || card.text || "";
     if (!descText && card.name) {
-        $("#detail-card-desc, #accessories-card-desc").text("Cargando efecto...");
+        $("#detail-card-desc").text("Cargando efecto...");
 
         if (state.layout === "pokemon") {
             // Pokémon card effect search using TCGdex (Spanish/English) & Pokemon TCG API
@@ -1959,7 +1954,7 @@ function renderCardEffectInPreview(card) {
                                     const fullDesc = parts.join('\n\n');
                                     card.desc = fullDesc;
                                     if ($("#detail-card-name").text() === card.name) {
-                                        $("#detail-card-desc, #accessories-card-desc").text(fullDesc);
+                                        $("#detail-card-desc").text(fullDesc);
                                     }
                                     return;
                                 }
@@ -1996,16 +1991,16 @@ function renderCardEffectInPreview(card) {
                                 const fullDesc = parts.join('\n\n');
                                 card.desc = fullDesc;
                                 if ($("#detail-card-name").text() === card.name) {
-                                    $("#detail-card-desc, #accessories-card-desc").text(fullDesc);
+                                    $("#detail-card-desc").text(fullDesc);
                                 }
                                 return;
                             }
                         }
                     }
 
-                    $("#detail-card-desc, #accessories-card-desc").text("Efecto no disponible.");
+                    $("#detail-card-desc").text("Efecto no disponible.");
                 } catch(e) {
-                    $("#detail-card-desc, #accessories-card-desc").text("Efecto no disponible.");
+                    $("#detail-card-desc").text("Efecto no disponible.");
                 }
             };
             fetchPokemonDesc();
@@ -2019,21 +2014,21 @@ function renderCardEffectInPreview(card) {
                         if (matched && matched.desc) {
                             card.desc = matched.desc;
                             if ($("#detail-card-name").text() === card.name) {
-                                $("#detail-card-desc, #accessories-card-desc").text(matched.desc);
+                                $("#detail-card-desc").text(matched.desc);
                             }
                         } else {
-                            $("#detail-card-desc, #accessories-card-desc").text("Efecto no disponible.");
+                            $("#detail-card-desc").text("Efecto no disponible.");
                         }
                     } else {
-                        $("#detail-card-desc, #accessories-card-desc").text("Efecto no disponible.");
+                        $("#detail-card-desc").text("Efecto no disponible.");
                     }
                 })
                 .catch(() => {
-                    $("#detail-card-desc, #accessories-card-desc").text("Efecto no disponible.");
+                    $("#detail-card-desc").text("Efecto no disponible.");
                 });
         }
     } else {
-        $("#detail-card-desc, #accessories-card-desc").text(descText || "Sin efecto/descripción.");
+        $("#detail-card-desc").text(descText || "Sin efecto/descripción.");
     }
 }
 
@@ -2045,7 +2040,7 @@ function updatePreview(card) {
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
         $("#detail-card-name").text("Carta Boca Abajo");
-        $("#detail-card-desc, #accessories-card-desc").text("Detalles ocultos para evitar trampas.");
+        $("#detail-card-desc").text("Detalles ocultos para evitar trampas.");
         return;
     }
 
@@ -2058,7 +2053,7 @@ function updatePreview(card) {
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
         $("#detail-card-name").text("Carta Boca Abajo");
-        $("#detail-card-desc, #accessories-card-desc").text("Detalles ocultos para evitar trampas.");
+        $("#detail-card-desc").text("Detalles ocultos para evitar trampas.");
         return;
     }
 
@@ -2092,7 +2087,7 @@ function updatePreview(card) {
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
         $("#detail-card-name").text("Carta Boca Abajo");
-        $("#detail-card-desc, #accessories-card-desc").text("Detalles ocultos para evitar trampas.");
+        $("#detail-card-desc").text("Detalles ocultos para evitar trampas.");
     } else {
         renderCardEffectInPreview(card);
     }
@@ -3771,22 +3766,6 @@ function setupEventListeners() {
         state.cards = [];
         await checkUserSessionAndPreload();
         initLayout();
-    });
-
-    $("#btn-reset-game").click(function() {
-        Swal.fire({
-            title: '¿Limpiar Tablero?',
-            text: 'Se eliminarán todas las cartas y se recargarán los decks iniciales.',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Sí, reiniciar',
-            cancelButtonText: 'Cancelar'
-        }).then((res) => {
-            if (res.isConfirmed) {
-                state.cards = [];
-                checkUserSessionAndPreload();
-            }
-        });
     });
 
 function openCardContextMenu(cardObj, clientX, clientY) {
