@@ -2071,3 +2071,55 @@ body.zone-targeting .hand-tray * {
 body.zone-targeting .zone-picker-toast {
     pointer-events: none !important;
 }
+
+/* ------------------------------------------------------------------
+   Efecto de carta (PSCT): condición / costo / resolución por color.
+   No se añaden etiquetas; el color y las separaciones marcan las partes.
+   ------------------------------------------------------------------ */
+#detail-card-desc.psct {
+    white-space: normal !important;
+}
+
+.psct-line {
+    display: block;
+    margin: 0 0 6px;
+}
+
+.psct-line:last-child {
+    margin-bottom: 0;
+}
+
+.psct-line + .psct-line {
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding-top: 6px;
+}
+
+.psct-bullet {
+    padding-left: 15px;
+    text-indent: -15px;
+}
+
+.psct-bullet-mark {
+    color: #79c0ff;
+    margin-right: 6px;
+}
+
+.psct-label {
+    color: #8b949e;
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+}
+
+.psct-cond { color: #79c0ff; }
+.psct-cost { color: #ffa657; }
+.psct-res  { color: #7ee787; }
+.psct-neutral { color: #c9d1d9; }
+
+.psct-punc {
+    color: #8b949e;
+    font-weight: 700;
+}
+
+.psct-conn {
+    color: #8b949e;
+}

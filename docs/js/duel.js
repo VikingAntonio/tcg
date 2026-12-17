@@ -1908,13 +1908,145 @@ function checkHandTrayHover(e, traySelector) {
     return false;
 }
 
+// PSCT (Problem-Solving Card Text) formatting for the effect panel.
+// Punctuation defines the parts, so no labels are added:
+//   before ":"  -> condition / activation limit
+//   between ":" and ";" -> cost / targets
+//   after ";"   -> resolution
+// Lines without ":" or ";" are continuous effects or summoning conditions.
+function escapeCardText(value) {
+    return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+const PSCT_CONDITION_LINE = /^(?:you can only|once per turn|once per duel|each of the following effects|during (?:the|your|each|either) .*?phase|if this card|when this card|while this card|this card must be|must (?:first )?be)/i;
+
+// Pre-PSCT cards use "cost to resolution" instead of ":" and ";". Only split
+// when the line starts with a payment verb and the word after "to" is a
+// resolution verb, so "to the GY", "up to" or "equip only to" are not split.
+const PSCT_OLD_COST = /^(?:discard|tribute|pay|banish|remove from play|send|return|release|destroy|select|target|equip|flip|change|reveal|look at)\b/i;
+const PSCT_OLD_RES = /^(?:negate|destroy|special summon|summon|add|draw|inflict|gain|increase|decrease|return|banish|remove|send|take control|switch|flip|activate|set|place|reveal|look|discard|tribute|pay|make|change|reduce|double|halve|equip|attach|detach)\b/i;
+
+function splitOldCostResolution(line) {
+    if (!PSCT_OLD_COST.test(line)) return null;
+    const re = /\s+to\s+/gi;
+    let match;
+    while ((match = re.exec(line)) !== null) {
+        const resolution = line.slice(match.index + match[0].length);
+        if (PSCT_OLD_RES.test(resolution)) {
+            return { cost: line.slice(0, match.index), resolution };
+        }
+    }
+    return null;
+}
+
+// Card names can contain ":" (e.g. "Number 39: Utopia"), so ignore punctuation
+// inside quotes or brackets when looking for the PSCT separators.
+function findPsctSeparator(line, separator) {
+    let inQuotes = false;
+    let depth = 0;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+            inQuotes = !inQuotes;
+        } else if (!inQuotes && (ch === "(" || ch === "[")) {
+            depth++;
+        } else if (!inQuotes && (ch === ")" || ch === "]")) {
+            depth = Math.max(0, depth - 1);
+        } else if (!inQuotes && depth === 0 && ch === separator) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+function psctSpan(kind, text) {
+    const clean = String(text || "").trim();
+    if (!clean) return "";
+    return `<span class="psct-${kind}">${escapeCardText(clean)}</span>`;
+}
+
+function formatPsctLine(rawLine) {
+    let line = String(rawLine || "").replace(/\s+$/, "");
+    if (!line.trim()) return "";
+
+    let bullet = "";
+    if (/^[●•]/.test(line.trim())) {
+        bullet = '<span class="psct-bullet-mark">●</span>';
+        line = line.trim().replace(/^[●•]\s*/, "");
+    }
+
+    if (/^\[[^\]]+\]$/.test(line.trim())) {
+        return `<span class="psct-line psct-label">${escapeCardText(line.trim())}</span>`;
+    }
+
+    const colon = findPsctSeparator(line, ":");
+    const semi = findPsctSeparator(line, ";");
+    let body = "";
+
+    if (colon !== -1) {
+        const condition = line.slice(0, colon);
+        if (semi !== -1 && semi > colon) {
+            const cost = line.slice(colon + 1, semi);
+            const resolution = line.slice(semi + 1);
+            body = `${psctSpan("cond", condition)}<span class="psct-punc">:</span> ${psctSpan("cost", cost)}<span class="psct-punc">;</span> ${psctSpan("res", resolution)}`;
+        } else {
+            body = `${psctSpan("cond", condition)}<span class="psct-punc">:</span> ${psctSpan("res", line.slice(colon + 1))}`;
+        }
+    } else if (semi !== -1) {
+        body = `${psctSpan("cost", line.slice(0, semi))}<span class="psct-punc">;</span> ${psctSpan("res", line.slice(semi + 1))}`;
+    } else {
+        const oldStyle = splitOldCostResolution(line);
+        if (oldStyle) {
+            body = `${psctSpan("cost", oldStyle.cost)}<span class="psct-conn">to</span> ${psctSpan("res", oldStyle.resolution)}`;
+        } else {
+            const kind = PSCT_CONDITION_LINE.test(line.trim()) ? "cond" : "neutral";
+            body = psctSpan(kind, line);
+        }
+    }
+
+    return `<span class="psct-line${bullet ? " psct-bullet" : ""}">${bullet}${body}</span>`;
+}
+
+function formatCardEffectHtml(text) {
+    return String(text == null ? "" : text)
+        .replace(/\r\n?/g, "\n")
+        .split("\n")
+        .map(formatPsctLine)
+        .filter(Boolean)
+        .join("");
+}
+
+// The async effect lookup must only paint the card that is still in the
+// preview; comparing against #detail-card-name never worked because that
+// element does not exist in the duel view.
+let currentPreviewCard = null;
+
+function isPreviewingCard(card) {
+    return !!currentPreviewCard && String(currentPreviewCard.instanceId) === String(card.instanceId);
+}
+
+function setCardEffectText(text, format) {
+    const $desc = $("#detail-card-desc");
+    if (format) {
+        $desc.addClass("psct").html(formatCardEffectHtml(text));
+    } else {
+        $desc.removeClass("psct").text(text);
+    }
+}
+
 // Helper to render card image and description in preview
 function renderCardEffectInPreview(card) {
+    currentPreviewCard = card;
     $("#detail-card-img").attr("src", card.imageUrl);
     $("#detail-card-name").text(card.name);
     let descText = card.desc || card.description || card.effect || card.text || "";
     if (!descText && card.name) {
-        $("#detail-card-desc").text("Cargando efecto...");
+        setCardEffectText("Cargando efecto...", false);
 
         if (state.layout === "pokemon") {
             // Pokémon card effect search using TCGdex (Spanish/English) & Pokemon TCG API
@@ -1953,8 +2085,8 @@ function renderCardEffectInPreview(card) {
                                 if (parts.length > 0) {
                                     const fullDesc = parts.join('\n\n');
                                     card.desc = fullDesc;
-                                    if ($("#detail-card-name").text() === card.name) {
-                                        $("#detail-card-desc").text(fullDesc);
+                                    if (isPreviewingCard(card)) {
+                                        setCardEffectText(fullDesc, false);
                                     }
                                     return;
                                 }
@@ -1990,17 +2122,17 @@ function renderCardEffectInPreview(card) {
                             if (parts.length > 0) {
                                 const fullDesc = parts.join('\n\n');
                                 card.desc = fullDesc;
-                                if ($("#detail-card-name").text() === card.name) {
-                                    $("#detail-card-desc").text(fullDesc);
+                                if (isPreviewingCard(card)) {
+                                    setCardEffectText(fullDesc, false);
                                 }
                                 return;
                             }
                         }
                     }
 
-                    $("#detail-card-desc").text("Efecto no disponible.");
+                    setCardEffectText("Efecto no disponible.", false);
                 } catch(e) {
-                    $("#detail-card-desc").text("Efecto no disponible.");
+                    setCardEffectText("Efecto no disponible.", false);
                 }
             };
             fetchPokemonDesc();
@@ -2013,22 +2145,26 @@ function renderCardEffectInPreview(card) {
                         const matched = data.data.find(c => c.name.toLowerCase() === card.name.toLowerCase()) || data.data[0];
                         if (matched && matched.desc) {
                             card.desc = matched.desc;
-                            if ($("#detail-card-name").text() === card.name) {
-                                $("#detail-card-desc").text(matched.desc);
+                            if (isPreviewingCard(card)) {
+                                setCardEffectText(matched.desc, true);
                             }
                         } else {
-                            $("#detail-card-desc").text("Efecto no disponible.");
+                            setCardEffectText("Efecto no disponible.", false);
                         }
                     } else {
-                        $("#detail-card-desc").text("Efecto no disponible.");
+                        setCardEffectText("Efecto no disponible.", false);
                     }
                 })
                 .catch(() => {
-                    $("#detail-card-desc").text("Efecto no disponible.");
+                    setCardEffectText("Efecto no disponible.", false);
                 });
         }
     } else {
-        $("#detail-card-desc").text(descText || "Sin efecto/descripción.");
+        if (descText) {
+            setCardEffectText(descText, !(typeof state !== "undefined" && state.layout === "pokemon"));
+        } else {
+            setCardEffectText("Sin efecto/descripción.", false);
+        }
     }
 }
 
@@ -2039,8 +2175,9 @@ function updatePreview(card) {
         const defaultBack = (state.layout === "yugioh" || state.layout === "yugioh_advanced") ? "img/bocabajo.jpg" : "img/pokeBocaAbajo.jpg";
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
+        currentPreviewCard = null;
         $("#detail-card-name").text("Carta Boca Abajo");
-        $("#detail-card-desc").text("Detalles ocultos para evitar trampas.");
+        setCardEffectText("Detalles ocultos para evitar trampas.", false);
         return;
     }
 
@@ -2052,8 +2189,9 @@ function updatePreview(card) {
         const defaultBack = (state.layout === "yugioh" || state.layout === "yugioh_advanced") ? "img/bocabajo.jpg" : "img/pokeBocaAbajo.jpg";
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
+        currentPreviewCard = null;
         $("#detail-card-name").text("Carta Boca Abajo");
-        $("#detail-card-desc").text("Detalles ocultos para evitar trampas.");
+        setCardEffectText("Detalles ocultos para evitar trampas.", false);
         return;
     }
 
@@ -2086,8 +2224,9 @@ function updatePreview(card) {
         const defaultBack = (state.layout === "yugioh" || state.layout === "yugioh_advanced") ? "img/bocabajo.jpg" : "img/pokeBocaAbajo.jpg";
         const backImg = (card.owner && state.deckSleeves && state.deckSleeves[card.owner]) ? state.deckSleeves[card.owner] : defaultBack;
         $("#detail-card-img").attr("src", backImg);
+        currentPreviewCard = null;
         $("#detail-card-name").text("Carta Boca Abajo");
-        $("#detail-card-desc").text("Detalles ocultos para evitar trampas.");
+        setCardEffectText("Detalles ocultos para evitar trampas.", false);
     } else {
         renderCardEffectInPreview(card);
     }
