@@ -670,6 +670,15 @@ function ensureMonsterAtkDefWidget(card) {
 }
 
 // Multi-deck setup / Rendering
+function isNonFieldZoneId(zone) {
+    if (!zone) return true;
+    return zone.startsWith("hand_") ||
+           zone.startsWith("deck_") ||
+           zone.startsWith("grave_") ||
+           zone.startsWith("banished_") ||
+           (zone.startsWith("extra_") && !zone.startsWith("extra_monster"));
+}
+
 let insideRenderAllCards = false;
 function renderAllCards() {
     if (window.renderAllCards && window.renderAllCards !== renderAllCards && !insideRenderAllCards) {
@@ -708,6 +717,14 @@ function renderAllCards() {
             card.pokemonDamageCounters = [];
             delete card.customAtkDef;
             delete card.equippedTo;
+        }
+
+        // An equip link only exists while the equipped card is still on the field.
+        if (card.equippedTo) {
+            const equipTarget = state.cards.find(c => String(c.instanceId) === String(card.equippedTo));
+            if (!equipTarget || isNonFieldZoneId(equipTarget.zone)) {
+                delete card.equippedTo;
+            }
         }
 
         // Rule 1: Hand cards are always face-up, upright, and not tilted
@@ -3062,6 +3079,9 @@ window.triggerEquipIndicator = function(cardObj) {
         $(".equip-indicator-icon").remove();
 
         equipGroupIds.forEach(id => {
+            const groupCard = state.cards.find(c => String(c.instanceId) === String(id));
+            if (!groupCard || isNonFieldZoneId(groupCard.zone)) return;
+
             const $elem = $(`#${id}`);
             if ($elem.length) {
                 const $icon = $('<img src="img/Equip.webp" class="equip-indicator-icon" alt="Equipped">');
@@ -4682,41 +4702,48 @@ function openCardContextMenu(cardObj, clientX, clientY) {
     });
 
     let mulliganCloseTimer = null;
+    const clearMulliganCloseTimer = function() {
+        if (mulliganCloseTimer) {
+            clearTimeout(mulliganCloseTimer);
+            mulliganCloseTimer = null;
+        }
+    };
+
     $(document).on("click", ".btn-hand-mulligan", function(e) {
         e.preventDefault();
         e.stopPropagation();
-        if (mulliganCloseTimer) {
-            clearTimeout(mulliganCloseTimer);
-            mulliganCloseTimer = null;
-        }
+        clearMulliganCloseTimer();
         const $wrapper = $(this).closest(".mulligan-dropdown-wrapper");
         $(".mulligan-dropdown-wrapper").not($wrapper).removeClass("open");
-        $wrapper.toggleClass("open");
+        // Keep the options open so they remain selectable after the click.
+        $wrapper.addClass("open");
     });
 
     $(document).on("mouseenter", ".mulligan-dropdown-wrapper", function() {
-        if (mulliganCloseTimer) {
-            clearTimeout(mulliganCloseTimer);
-            mulliganCloseTimer = null;
-        }
+        clearMulliganCloseTimer();
+        $(this).addClass("open");
     });
 
     $(document).on("mouseleave", ".mulligan-dropdown-wrapper", function() {
         const $wrapper = $(this);
-        if ($wrapper.hasClass("open")) {
-            mulliganCloseTimer = setTimeout(function() {
-                $wrapper.removeClass("open");
-            }, 1800); // Gives ample time to reach options
+        clearMulliganCloseTimer();
+        // Grace period: the menu only closes after the pointer really left Mulligan.
+        mulliganCloseTimer = setTimeout(function() {
+            $wrapper.removeClass("open");
+        }, 900);
+    });
+
+    $(document).on("keydown", function(e) {
+        if (e.key === "Escape") {
+            clearMulliganCloseTimer();
+            $(".mulligan-dropdown-wrapper").removeClass("open");
         }
     });
 
     $(document).on("click", ".mulligan-opt-btn", function(e) {
         e.preventDefault();
         e.stopPropagation();
-        if (mulliganCloseTimer) {
-            clearTimeout(mulliganCloseTimer);
-            mulliganCloseTimer = null;
-        }
+        clearMulliganCloseTimer();
         const playerKey = $(this).data("player") || "player1";
         const dest = $(this).data("dest") || "deck";
         $(this).closest(".mulligan-dropdown-wrapper").removeClass("open");
@@ -4725,10 +4752,7 @@ function openCardContextMenu(cardObj, clientX, clientY) {
 
     $(document).on("click", function(e) {
         if (!$(e.target).closest(".mulligan-dropdown-wrapper").length) {
-            if (mulliganCloseTimer) {
-                clearTimeout(mulliganCloseTimer);
-                mulliganCloseTimer = null;
-            }
+            clearMulliganCloseTimer();
             $(".mulligan-dropdown-wrapper").removeClass("open");
         }
     });

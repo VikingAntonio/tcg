@@ -1258,6 +1258,39 @@
             margin-right: 25px !important;
         }
 
+        /* With many cards the hand scrolls, and overflow clips the quick-action menu.
+           In scroll mode the menu floats above the hand (fixed) so it is always visible. */
+        .hand-cards-container.has-scroll .duel-card:hover:not(.dragging) {
+            transform: none !important;
+        }
+
+        /* Rotated board has stronger hover transforms in duel.css; neutralize them too
+           so the floating menu keeps the viewport as its containing block. */
+        body.rotated-board .hand-tray .hand-cards-container.has-scroll .duel-card:hover:not(.dragging) {
+            transform: none !important;
+        }
+
+        .hand-cards-container.has-scroll .hand-card-actions {
+            position: fixed !important;
+            top: var(--hand-menu-top, auto) !important;
+            bottom: auto !important;
+            left: var(--hand-menu-left, 50%) !important;
+            transform: translateX(-50%) !important;
+            z-index: 100000 !important;
+        }
+
+        .hand-cards-container.has-scroll .hand-card-actions.menu-above::after {
+            bottom: -15px !important;
+            top: auto !important;
+            height: 18px !important;
+        }
+
+        .hand-cards-container.has-scroll .hand-card-actions.menu-below::after {
+            top: -15px !important;
+            bottom: auto !important;
+            height: 18px !important;
+        }
+
 
         /* In 1-player practice mode, player 2 hand options drop DOWNWARDS so they do not go off-screen.
            In rotated board (when Player 2 is at bottom in 2-player mode), display hand-card-actions UPWARDS within view. */
@@ -1334,6 +1367,29 @@
             top: 100%;
             margin-top: 6px;
             margin-bottom: 0;
+        }
+        /* Transparent bridge over the gap between the button and the menu so the
+           options stay reachable while the pointer travels to them. */
+        .mulligan-dropdown-menu::before {
+            content: "";
+            position: absolute;
+            left: -8px;
+            right: -8px;
+            height: 12px;
+            bottom: -12px;
+            background: transparent;
+        }
+        .hand-tray.player-2 .mulligan-dropdown-menu::before {
+            bottom: auto;
+            top: -12px;
+        }
+        body.rotated-board .hand-tray.player-2 .mulligan-dropdown-menu::before {
+            top: auto;
+            bottom: -12px;
+        }
+        body.rotated-board .hand-tray.player-1 .mulligan-dropdown-menu::before {
+            bottom: auto;
+            top: -12px;
         }
         .mulligan-dropdown-wrapper:hover .mulligan-dropdown-menu,
         .mulligan-dropdown-wrapper.open .mulligan-dropdown-menu {
@@ -6127,6 +6183,35 @@
 
                 setTimeout(() => window.updateHandTrayCounts(container), 150);
                 setTimeout(() => window.updateHandTrayCounts(container), 350);
+            });
+
+            // When the hand overflows (scroll mode) the container clips its content,
+            // so the quick-action menu is placed as a fixed layer above the hand.
+            $(document).on("mouseenter", ".hand-cards-container.has-scroll .duel-card", function() {
+                const $menu = $(this).children(".hand-card-actions");
+                if (!$menu.length) return;
+                const rect = this.getBoundingClientRect();
+
+                // Measure the menu without showing it to the user
+                const $probe = $menu.clone().css({
+                    display: "flex",
+                    visibility: "hidden",
+                    pointerEvents: "none"
+                }).appendTo(document.body);
+                const menuHeight = $probe.outerHeight();
+                const menuHalfWidth = $probe.outerWidth() / 2;
+                $probe.remove();
+
+                const above = rect.top - menuHeight - 6 > 8;
+                const top = above ? rect.top - menuHeight - 6 : rect.bottom + 6;
+                const center = Math.min(
+                    Math.max(rect.left + rect.width / 2, menuHalfWidth + 8),
+                    window.innerWidth - menuHalfWidth - 8
+                );
+
+                $menu[0].style.setProperty("--hand-menu-left", center + "px");
+                $menu[0].style.setProperty("--hand-menu-top", Math.max(8, top) + "px");
+                $menu.toggleClass("menu-above", above).toggleClass("menu-below", !above);
             });
 
             // Initial call to set arrow state
