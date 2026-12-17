@@ -1925,6 +1925,25 @@ function escapeCardText(value) {
 
 const PSCT_CONDITION_LINE = /^(?:you can only|once per turn|once per duel|each of the following effects|during (?:the|your|each|either) .*?phase|if this card|when this card|while this card|this card must be|must (?:first )?be)/i;
 
+// Pre-PSCT cards use "cost to resolution" instead of ":" and ";". Only split
+// when the line starts with a payment verb and the word after "to" is a
+// resolution verb, so "to the GY", "up to" or "equip only to" are not split.
+const PSCT_OLD_COST = /^(?:discard|tribute|pay|banish|remove from play|send|return|release|destroy|select|target|equip|flip|change|reveal|look at)\b/i;
+const PSCT_OLD_RES = /^(?:negate|destroy|special summon|summon|add|draw|inflict|gain|increase|decrease|return|banish|remove|send|take control|switch|flip|activate|set|place|reveal|look|discard|tribute|pay|make|change|reduce|double|halve|equip|attach|detach)\b/i;
+
+function splitOldCostResolution(line) {
+    if (!PSCT_OLD_COST.test(line)) return null;
+    const re = /\s+to\s+/gi;
+    let match;
+    while ((match = re.exec(line)) !== null) {
+        const resolution = line.slice(match.index + match[0].length);
+        if (PSCT_OLD_RES.test(resolution)) {
+            return { cost: line.slice(0, match.index), resolution };
+        }
+    }
+    return null;
+}
+
 // Card names can contain ":" (e.g. "Number 39: Utopia"), so ignore punctuation
 // inside quotes or brackets when looking for the PSCT separators.
 function findPsctSeparator(line, separator) {
@@ -1981,8 +2000,13 @@ function formatPsctLine(rawLine) {
     } else if (semi !== -1) {
         body = `${psctSpan("cost", line.slice(0, semi))}<span class="psct-punc">;</span> ${psctSpan("res", line.slice(semi + 1))}`;
     } else {
-        const kind = PSCT_CONDITION_LINE.test(line.trim()) ? "cond" : "neutral";
-        body = psctSpan(kind, line);
+        const oldStyle = splitOldCostResolution(line);
+        if (oldStyle) {
+            body = `${psctSpan("cost", oldStyle.cost)}<span class="psct-conn">to</span> ${psctSpan("res", oldStyle.resolution)}`;
+        } else {
+            const kind = PSCT_CONDITION_LINE.test(line.trim()) ? "cond" : "neutral";
+            body = psctSpan(kind, line);
+        }
     }
 
     return `<span class="psct-line${bullet ? " psct-bullet" : ""}">${bullet}${body}</span>`;
