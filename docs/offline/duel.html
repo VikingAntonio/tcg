@@ -1261,6 +1261,39 @@
             margin-right: 25px !important;
         }
 
+        /* With many cards the hand scrolls, and overflow clips the quick-action menu.
+           In scroll mode the menu floats above the hand (fixed) so it is always visible. */
+        .hand-cards-container.has-scroll .duel-card:hover:not(.dragging) {
+            transform: none !important;
+        }
+
+        /* Rotated board has stronger hover transforms in duel.css; neutralize them too
+           so the floating menu keeps the viewport as its containing block. */
+        body.rotated-board .hand-tray .hand-cards-container.has-scroll .duel-card:hover:not(.dragging) {
+            transform: none !important;
+        }
+
+        .hand-cards-container.has-scroll .hand-card-actions {
+            position: fixed !important;
+            top: var(--hand-menu-top, auto) !important;
+            bottom: auto !important;
+            left: var(--hand-menu-left, 50%) !important;
+            transform: translateX(-50%) !important;
+            z-index: 100000 !important;
+        }
+
+        .hand-cards-container.has-scroll .hand-card-actions.menu-above::after {
+            bottom: -15px !important;
+            top: auto !important;
+            height: 18px !important;
+        }
+
+        .hand-cards-container.has-scroll .hand-card-actions.menu-below::after {
+            top: -15px !important;
+            bottom: auto !important;
+            height: 18px !important;
+        }
+
 
         /* In 1-player practice mode, player 2 hand options drop DOWNWARDS so they do not go off-screen.
            In rotated board (when Player 2 is at bottom in 2-player mode), display hand-card-actions UPWARDS within view. */
@@ -1338,6 +1371,29 @@
             margin-top: 6px;
             margin-bottom: 0;
         }
+        /* Transparent bridge over the gap between the button and the menu so the
+           options stay reachable while the pointer travels to them. */
+        .mulligan-dropdown-menu::before {
+            content: "";
+            position: absolute;
+            left: -8px;
+            right: -8px;
+            height: 12px;
+            bottom: -12px;
+            background: transparent;
+        }
+        .hand-tray.player-2 .mulligan-dropdown-menu::before {
+            bottom: auto;
+            top: -12px;
+        }
+        body.rotated-board .hand-tray.player-2 .mulligan-dropdown-menu::before {
+            top: auto;
+            bottom: -12px;
+        }
+        body.rotated-board .hand-tray.player-1 .mulligan-dropdown-menu::before {
+            bottom: auto;
+            top: -12px;
+        }
         .mulligan-dropdown-wrapper:hover .mulligan-dropdown-menu,
         .mulligan-dropdown-wrapper.open .mulligan-dropdown-menu {
             display: flex;
@@ -1383,6 +1439,58 @@
             box-shadow: 0 0 10px rgba(168, 85, 247, 0.5);
         }
 
+        /* Sidebar: fixed preview + effect area, accessories always visible */
+        .duel-sidebar .preview-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .duel-sidebar .effect-desc {
+            height: 150px;
+            min-height: 150px;
+            max-height: 150px;
+            overflow-y: auto;
+            overflow-x: hidden;
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+        .duel-sidebar .effect-desc::-webkit-scrollbar {
+            display: none;
+            width: 0;
+            height: 0;
+        }
+        .duel-sidebar .sidebar-accessories {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .duel-sidebar .acc-counters {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .duel-sidebar .acc-atkdef {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            align-items: center;
+        }
+        .duel-sidebar .acc-atkdef .atk-def-custom-inputs {
+            display: flex;
+            gap: 6px;
+            justify-content: center;
+        }
+
+        /* Desktop: keep the sidebar inside the viewport so its content can scroll
+           internally on short screens instead of being clipped by the page. */
+        @media (min-width: 1025px) {
+            .duel-sidebar {
+                align-self: flex-start;
+                height: 100vh;
+                max-height: 100vh;
+            }
+        }
+
     </style>
     <script src="vendor/jquery.min.js"></script>
     <script src="vendor/sweetalert2.all.min.js"></script>
@@ -1410,21 +1518,14 @@ window.commChannel = window.commChannel || {
 
         <!-- Left Sidebar: Only the Card Preview & Minimal Utilities -->
         <aside class="duel-sidebar">
-            <div class="sidebar-section">
-                <h3 style="display: none;"><i class="fas fa-th-large"></i> Tablero</h3>
-                <select id="select-board-layout" class="sidebar-select" style="display: none;">
-                    <option value="yugioh">Yu-Gi-Oh! Time Wizard</option>
-                    <option value="yugioh_advanced">Yu-Gi-Oh! Avanzado</option>
-                    <option value="pokemon">Pokémon Arena</option>
-                </select>
-                <button class="btn btn-danger" id="btn-reset-game" style="width: 100%;">
-                    <i class="fas fa-undo-alt"></i> Limpiar Tablero
-                </button>
-            </div>
+            <select id="select-board-layout" class="sidebar-select" style="display: none;">
+                <option value="yugioh">Yu-Gi-Oh! Time Wizard</option>
+                <option value="yugioh_advanced">Yu-Gi-Oh! Avanzado</option>
+                <option value="pokemon">Pokémon Arena</option>
+            </select>
 
-            <!-- Detailed Card Preview Panel -->
-            <div class="sidebar-section preview-panel" style="position: relative;">
-                <h3 style="display: none;"><i class="fas fa-search-plus"></i> Vista Detallada</h3>
+            <!-- Detailed Card Preview + Effect + Accessories -->
+            <div class="sidebar-section preview-panel">
                 <div class="card-detailed-preview" id="card-detail-view">
                     <div class="preview-img-container" style="position: relative;">
                         <img id="detail-card-img" src="https://via.placeholder.com/300x440?text=Hover+o+Click" alt="Preview">
@@ -1432,91 +1533,58 @@ window.commChannel = window.commChannel || {
                     </div>
                 </div>
 
-                <p id="detail-card-desc" style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 6px; font-size: 0.8rem; line-height: 1.4; color: #eee; margin-top: 8px; text-align: left; border: 1px solid rgba(255,255,255,0.08); font-family: sans-serif; white-space: pre-wrap; word-break: break-word;"></p>
+                <p id="detail-card-desc" class="effect-desc" style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 6px; font-size: 0.8rem; line-height: 1.4; color: #eee; text-align: left; border: 1px solid rgba(255,255,255,0.08); font-family: sans-serif; white-space: pre-wrap; word-break: break-word;"></p>
 
-                <button id="btn-toggle-accessories" class="btn btn-secondary" style="width: 100%; margin-top: 8px; padding: 8px; font-size: 0.8rem; background: rgba(0, 210, 255, 0.15); border: 1px solid #00d2ff; color: #00d2ff; font-weight: bold; border-radius: 8px; cursor: pointer;"><i class="fas fa-tools"></i> Accesorios</button>
-
-                <!-- Floating Overlay Accessories Panel -->
-                <div id="accessories-collapsible-panel" style="display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 100; background: rgba(15, 23, 42, 0.98); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1.5px solid #00d2ff; border-radius: 12px; padding: 12px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8); overflow: visible; min-height: 520px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 6px;">
-                        <span style="font-weight: bold; color: #00d2ff; font-size: 0.85rem;"><i class="fas fa-tools"></i> Accesorios</span>
-                        <button type="button" onclick="$('#accessories-collapsible-panel').fadeOut(150);" style="background: transparent; border: none; color: #ff4d4d; font-size: 1rem; cursor: pointer; padding: 2px 6px;"><i class="fas fa-times"></i></button>
+                <div class="sidebar-accessories" id="sidebar-accessories-container">
+                    <!-- Luck tools: dice, coin, calculator -->
+                    <div class="acc-row" style="display: flex; gap: 12px; justify-content: center; align-items: center;">
+                        <div class="tcg-dice dice-action-btn" id="unified-dice" style="cursor: pointer;">1</div>
+                        <div class="tcg-coin coin-action-btn" id="unified-coin" style="cursor: pointer;">
+                            <div class="coin-inner">
+                                <div class="coin-front">Cara</div>
+                                <div class="coin-back">Cruz</div>
+                            </div>
+                        </div>
+                        <div class="tcg-calc calc-action-btn" id="unified-calc" style="cursor: pointer;" title="Abrir Calculadora">
+                            <i class="fas fa-calculator"></i>
+                        </div>
                     </div>
-                    <div class="sidebar-accessories" id="sidebar-accessories-container" style="display: flex; flex-direction: column; gap: 10px;">
-                        <!-- Luck/Suerte tools -->
-                        <div class="accessories-section">
-                            <h3 style="font-size: 0.9rem; margin-bottom: 4px; color: #ffd32d;"><i class="fas fa-dice"></i> Dados y Monedas</h3>
-                            <div class="acc-row" style="display: flex; gap: 12px; justify-content: center; align-items: center;">
-                                <div class="acc-tool-box" style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
-                                    <span class="tool-label" style="font-size: 0.7rem; color: #aaa;">Dado</span>
-                                    <div class="tcg-dice dice-action-btn" id="unified-dice" style="cursor: pointer;">1</div>
-                                </div>
-                                <div class="acc-tool-box" style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
-                                    <span class="tool-label" style="font-size: 0.7rem; color: #aaa;">Moneda</span>
-                                    <div class="tcg-coin coin-action-btn" id="unified-coin" style="cursor: pointer;">
-                                        <div class="coin-inner">
-                                            <div class="coin-front">Cara</div>
-                                            <div class="coin-back">Cruz</div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="acc-tool-box" style="display: flex; flex-direction: column; align-items: center; gap: 4px;">
-                                    <span class="tool-label" style="font-size: 0.7rem; color: #aaa;">Calculadora</span>
-                                    <div class="tcg-calc calc-action-btn" id="unified-calc" style="cursor: pointer;" title="Abrir Calculadora">
-                                        <i class="fas fa-calculator"></i>
-                                    </div>
-                                </div>
+
+                    <!-- Token -->
+                    <button class="btn-spawn-token token-action-btn ygo-only-tool" id="unified-token-btn" style="width: 100%; padding: 8px; font-size: 0.75rem;">
+                        <i class="fas fa-ghost"></i> Invocar Token
+                    </button>
+
+                    <!-- Counters -->
+                    <div class="acc-counters">
+                        <div class="ygo-only-tool counter-source-wrapper" id="ygo-counters-container-pc" style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
+                            <div class="counter-source ygo-counter-source" draggable="true">
+                                +1
+                                <div class="pulse-ring"></div>
                             </div>
                         </div>
-
-                        <!-- Tokens (YGO) Section -->
-                        <div class="accessories-section ygo-only-tool">
-                            <h3 style="font-size: 0.9rem; margin-bottom: 4px; color: #2ec4b6;"><i class="fas fa-ghost"></i> Tokens (YGO)</h3>
-                            <button class="btn-spawn-token token-action-btn" id="unified-token-btn" style="width: 100%; padding: 8px; font-size: 0.75rem;">
-                                <i class="fas fa-ghost"></i> Invocar Token
-                            </button>
+                        <div class="pokemon-only-tool poke-counter-grid" style="display: none; grid-template-columns: repeat(5, 1fr); gap: 4px;">
+                            <div class="counter-source poke-counter-source dmg-10" data-val="10" draggable="true">10</div>
+                            <div class="counter-source poke-counter-source dmg-20" data-val="20" draggable="true">20</div>
+                            <div class="counter-source poke-counter-source dmg-30" data-val="30" draggable="true">30</div>
+                            <div class="counter-source poke-counter-source dmg-40" data-val="40" draggable="true">40</div>
+                            <div class="counter-source poke-counter-source dmg-50" data-val="50" draggable="true">50</div>
+                            <div class="counter-source poke-counter-source dmg-60" data-val="60" draggable="true">60</div>
+                            <div class="counter-source poke-counter-source dmg-70" data-val="70" draggable="true">70</div>
+                            <div class="counter-source poke-counter-source dmg-80" data-val="80" draggable="true">80</div>
+                            <div class="counter-source poke-counter-source dmg-90" data-val="90" draggable="true">90</div>
+                            <div class="counter-source poke-counter-source dmg-100" data-val="100" draggable="true">100</div>
                         </div>
+                    </div>
 
-                        <!-- Counters/Contadores Section -->
-                        <div class="accessories-section" id="accessories-counters-section-unified">
-                            <h3 class="counter-section-title" style="font-size: 0.9rem; margin-bottom: 4px; color: #00d2ff;">Contadores</h3>
-                            <div class="ygo-only-tool counter-source-wrapper" id="ygo-counters-container-pc" style="display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
-                                <div class="counter-source ygo-counter-source" draggable="true">
-                                    +1
-                                    <div class="pulse-ring"></div>
-                                </div>
-                            </div>
-                            <div class="pokemon-only-tool poke-counter-grid" style="display: none; grid-template-columns: repeat(5, 1fr); gap: 4px;">
-                                <div class="counter-source poke-counter-source dmg-10" data-val="10" draggable="true">10</div>
-                                <div class="counter-source poke-counter-source dmg-20" data-val="20" draggable="true">20</div>
-                                <div class="counter-source poke-counter-source dmg-30" data-val="30" draggable="true">30</div>
-                                <div class="counter-source poke-counter-source dmg-40" data-val="40" draggable="true">40</div>
-                                <div class="counter-source poke-counter-source dmg-50" data-val="50" draggable="true">50</div>
-                                <div class="counter-source poke-counter-source dmg-60" data-val="60" draggable="true">60</div>
-                                <div class="counter-source poke-counter-source dmg-70" data-val="70" draggable="true">70</div>
-                                <div class="counter-source poke-counter-source dmg-80" data-val="80" draggable="true">80</div>
-                                <div class="counter-source poke-counter-source dmg-90" data-val="90" draggable="true">90</div>
-                                <div class="counter-source poke-counter-source dmg-100" data-val="100" draggable="true">100</div>
-                            </div>
+                    <!-- Custom ATK/DEF -->
+                    <div class="acc-atkdef">
+                        <div class="atk-def-custom-inputs">
+                            <input type="text" class="custom-atk-input" placeholder="ATK" style="width: 55px; background: #2a3540; color: #fff; border: 1px solid #4f5f73; border-radius: 4px; padding: 4px; text-align: center; font-size: 0.8rem;" value="" />
+                            <input type="text" class="custom-def-input" placeholder="DEF" style="width: 55px; background: #2a3540; color: #fff; border: 1px solid #4f5f73; border-radius: 4px; padding: 4px; text-align: center; font-size: 0.8rem;" value="" />
                         </div>
-
-                        <!-- Custom ATK/DEF Section -->
-                        <div class="accessories-section" style="margin-top: 5px; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 8px;">
-                            <h3 style="font-size: 0.9rem; margin-bottom: 4px; color: #ff1b6b;">ATK/DEF Custom</h3>
-                            <div class="atk-def-custom-inputs" style="display: flex; gap: 6px; margin-bottom: 8px; justify-content: center;">
-                                <input type="text" class="custom-atk-input" placeholder="ATK" style="width: 55px; background: #2a3540; color: #fff; border: 1px solid #4f5f73; border-radius: 4px; padding: 4px; text-align: center; font-size: 0.8rem;" value="" />
-                                <input type="text" class="custom-def-input" placeholder="DEF" style="width: 55px; background: #2a3540; color: #fff; border: 1px solid #4f5f73; border-radius: 4px; padding: 4px; text-align: center; font-size: 0.8rem;" value="" />
-                            </div>
-                            <div style="text-align: center;">
-                                <div class="custom-atk-def-source" draggable="true" style="display: inline-block; padding: 6px 12px; background: linear-gradient(135deg, #1b2838, #2a475e); border: 2px dashed #00d2ff; border-radius: 6px; color: #fff; cursor: grab; font-weight: bold; text-align: center; font-size: 0.75rem; box-shadow: 0 0 5px rgba(0, 210, 255, 0.3);">
-                                    <i class="fas fa-arrows-alt"></i> Arrastrar ATK/DEF
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Card Description Section -->
-                        <div class="accessories-section" style="margin-top: 5px; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 8px;">
-                            <p id="accessories-card-desc" style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 6px; font-size: 0.8rem; line-height: 1.4; color: #eee; margin-top: 4px; text-align: left; border: 1px solid rgba(255,255,255,0.08); font-family: sans-serif; white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow-y: auto; margin-bottom: 0;"></p>
+                        <div class="custom-atk-def-source" draggable="true" style="display: inline-block; padding: 6px 12px; background: linear-gradient(135deg, #1b2838, #2a475e); border: 2px dashed #00d2ff; border-radius: 6px; color: #fff; cursor: grab; font-weight: bold; text-align: center; font-size: 0.75rem; box-shadow: 0 0 5px rgba(0, 210, 255, 0.3);">
+                            <i class="fas fa-arrows-alt"></i> ATK/DEF
                         </div>
                     </div>
                 </div>
@@ -3851,7 +3919,7 @@ window.commChannel = window.commChannel || {
 
             // Actualizar diseño del contador en el panel de herramientas PC (100% 2D)
             window.updatePCCounterPanelDesign = function(counterVal) {
-                const list = window.normalizeDeckCounters ? window.normalizeDeckCounters(counterVal) : (counterVal ? [counterVal] : []);
+                const list = window.optimizeDeckCounters ? window.optimizeDeckCounters(counterVal) : (counterVal ? [counterVal] : []);
                 const $container = $("#ygo-counters-container-pc");
                 if (!$container.length) return;
 
@@ -4458,7 +4526,7 @@ window.commChannel = window.commChannel || {
             // HTML5 Drag Handlers for Sidebar Counter Sources & ATK/DEF Sources
             $(document).on("dragstart", ".counter-source, .custom-atk-def-source, .custom-atk-def-badge", function(e) {
                 if ($(this).hasClass("custom-atk-def-source")) {
-                    const $parent = $(this).closest(".accessories-section");
+                    const $parent = $(this).closest(".acc-atkdef");
                     const valAtk = $parent.find(".custom-atk-input").val().trim();
                     const valDef = $parent.find(".custom-def-input").val().trim();
                     const atk = valAtk !== "" ? valAtk : "0";
@@ -4479,7 +4547,7 @@ window.commChannel = window.commChannel || {
                         let customImg = $(this).attr("data-design") || null;
                         if (!customImg) {
                             const raw = (state.deckCounters && state.deckCounters[pKey]) ? state.deckCounters[pKey] : null;
-                            const parsed = window.normalizeDeckCounters ? window.normalizeDeckCounters(raw) : (raw ? [raw] : []);
+                            const parsed = window.optimizeDeckCounters ? window.optimizeDeckCounters(raw) : (raw ? [raw] : []);
                             customImg = parsed.length > 0 ? parsed[0] : null;
                         }
                         activeCounterDragVal = { type: "YGO", player: pKey, design: customImg };
@@ -4581,7 +4649,7 @@ window.commChannel = window.commChannel || {
             $(document).on("touchstart", ".counter-source, .custom-atk-def-source, .custom-atk-def-badge", function(e) {
                 activeTouchDragSource = $(this);
                 if (activeTouchDragSource.hasClass("custom-atk-def-source")) {
-                    const $parent = activeTouchDragSource.closest(".accessories-section");
+                    const $parent = activeTouchDragSource.closest(".acc-atkdef");
                     const valAtk = $parent.find(".custom-atk-input").val().trim();
                     const valDef = $parent.find(".custom-def-input").val().trim();
                     const atk = valAtk !== "" ? valAtk : "0";
@@ -4597,7 +4665,7 @@ window.commChannel = window.commChannel || {
                         let customImg = activeTouchDragSource.attr("data-design") || null;
                         if (!customImg) {
                             const raw = (state.deckCounters && state.deckCounters[pKey]) ? state.deckCounters[pKey] : null;
-                            const parsed = window.normalizeDeckCounters ? window.normalizeDeckCounters(raw) : (raw ? [raw] : []);
+                            const parsed = window.optimizeDeckCounters ? window.optimizeDeckCounters(raw) : (raw ? [raw] : []);
                             customImg = parsed.length > 0 ? parsed[0] : null;
                         }
                         activeCounterDragVal = { type: "YGO", player: pKey, design: customImg };
@@ -6142,6 +6210,35 @@ window.commChannel = window.commChannel || {
 
                 setTimeout(() => window.updateHandTrayCounts(container), 150);
                 setTimeout(() => window.updateHandTrayCounts(container), 350);
+            });
+
+            // When the hand overflows (scroll mode) the container clips its content,
+            // so the quick-action menu is placed as a fixed layer above the hand.
+            $(document).on("mouseenter", ".hand-cards-container.has-scroll .duel-card", function() {
+                const $menu = $(this).children(".hand-card-actions");
+                if (!$menu.length) return;
+                const rect = this.getBoundingClientRect();
+
+                // Measure the menu without showing it to the user
+                const $probe = $menu.clone().css({
+                    display: "flex",
+                    visibility: "hidden",
+                    pointerEvents: "none"
+                }).appendTo(document.body);
+                const menuHeight = $probe.outerHeight();
+                const menuHalfWidth = $probe.outerWidth() / 2;
+                $probe.remove();
+
+                const above = rect.top - menuHeight - 6 > 8;
+                const top = above ? rect.top - menuHeight - 6 : rect.bottom + 6;
+                const center = Math.min(
+                    Math.max(rect.left + rect.width / 2, menuHalfWidth + 8),
+                    window.innerWidth - menuHalfWidth - 8
+                );
+
+                $menu[0].style.setProperty("--hand-menu-left", center + "px");
+                $menu[0].style.setProperty("--hand-menu-top", Math.max(8, top) + "px");
+                $menu.toggleClass("menu-above", above).toggleClass("menu-below", !above);
             });
 
             // Initial call to set arrow state
