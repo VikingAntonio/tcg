@@ -52,11 +52,9 @@ function appendSimpleLineItem(params: URLSearchParams, index: number, name: stri
   }
 }
 
-async function resolveCartItem(supabase: any, raw: any, fallbackSellerId: string | null) {
+async function resolveCartItem(supabase: any, raw: any) {
   const id = raw?.id || raw?.product_id;
   if (!id) return { error: "Hay un artículo inválido en el carrito." };
-
-  const qty = Math.max(1, Math.min(99, parseInt(raw?.quantity ?? raw?.cart_quantity) || 1));
 
   // Los apartados/preventas se liquidan en tienda (no son un cargo único)
   if (raw?.is_preorder || raw?.preorder_id) {
@@ -77,42 +75,21 @@ async function resolveCartItem(supabase: any, raw: any, fallbackSellerId: string
     return { error: "Las cartas se pagan directamente con el vendedor por WhatsApp o Messenger." };
   }
 
-  // Producto sellado
+  // Producto sellado: cada vendedor coordina su venta por WhatsApp/Messenger.
   const { data: sealed } = await supabase
     .from("sealed_products")
-    .select("id, name, image_url, price, stock, quantity, user_id")
+    .select("id, name")
     .eq("id", id)
     .maybeSingle();
 
   if (sealed) {
-    const price = Number(sealed.price) || 0;
-    if (price <= 0) return { error: `"${sealed.name || id}" no tiene precio configurado.` };
-    const stock = sealed.stock !== undefined && sealed.stock !== null ? parseInt(sealed.stock) : NaN;
-    if (Number.isFinite(stock) && stock <= 0) {
-      return { error: `"${sealed.name || id}" está agotado.` };
-    }
-    if (Number.isFinite(stock) && qty > stock) {
-      return { error: `Solo quedan ${stock} unidad(es) de "${sealed.name || id}".` };
-    }
-    return {
-      item: {
-        id: String(sealed.id),
-        source: "sealed",
-        name: sealed.name || "Producto",
-        image_url: sealed.image_url || "",
-        price,
-        quantity: qty,
-        seller_id: sealed.user_id || fallbackSellerId || null,
-      },
-    };
+    return { error: `"${sealed.name || raw?.name || id}" es un producto sellado: su pago se coordina directamente con el vendedor por WhatsApp o Messenger.` };
   }
 
   // Carta de la base general: no se cobra con tarjeta.
-  // `select("*")` a propósito: `quantity` puede no existir todavía en el
-  // proyecto (migración O) y una lista de columnas rompería el SELECT entero.
   const { data: card } = await supabase
     .from("viking_data")
-    .select("*")
+    .select("id, name")
     .eq("id", id)
     .maybeSingle();
 
@@ -508,7 +485,7 @@ serve(async (req) => {
 
       const resolved: any[] = [];
       for (const raw of rawItems) {
-        const res = await resolveCartItem(supabase, raw, reqBody.seller_id || null);
+        const res = await resolveCartItem(supabase, raw);
         if (!res || res.error) {
           return json({ error: res?.error || "Hay un artículo que ya no está disponible." }, 400);
         }

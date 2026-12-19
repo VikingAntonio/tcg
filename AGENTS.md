@@ -906,9 +906,9 @@ Síntoma: al ir jugando, el tablero bajaba y aparecía scroll en la página; hab
 - `STATIC_CACHE` → `viking-static-v322`; `public-inversiones.css?v=240`; `inversiones.js?v=241`; `OFFLINE_SHELL_VERSION` → `v65` (la copia offline de `public.html` también recibió la ficha nueva).
 - Pruebas Playwright (chromium del sistema, `serviceWorkers:'block'`, REST mockeado): 14 cartas → 6/3 columnas, precios alineados, rareza larga recortada, sello en la carta agotada, modal con campos llenos/vacíos, cantidad topada a 5, sin overflow; los 3 modos siguen renderizando (álbum 5 `page-wrapper`, slide 12 slides, columnas 12 cards).
 
-## Pagos online — Stripe solo para productos de packages
+## Pagos online — Stripe solo para lo que vende el admin desde packages
 - El carrito (`docs/carrito.html`) **ya no tiene botón de tarjeta**: solo «Enviar por WhatsApp» y «Enviar por Messenger». Se eliminó `payWithStripe`, el botón `#btn-pay-stripe`, el modal de datos de Stripe y el regreso `?payment=success&type=cart`.
-- Las cartas (inversiones y `viking_data` de álbumes/binders) **no se cobran online**. `create-checkout-session` rechaza `type:'investment'` y cualquier fila de `viking_data` con el mensaje de que el pago se coordina directamente con el vendedor.
-- Las compras online con Stripe quedan solo para lo que se compra desde su ficha: accesorios, sleeves, stickers, fondos, asistentes, packs y sets de ajedrez (`purchaseItemViaStripe`). Los digitales y los apartados siguen rechazados en el carrito.
-- Los productos sellados ya no tienen pago con tarjeta desde el carrito; si se quiere conservar, habría que añadir un botón directo en su ficha.
+- **Solo el admin vende online** (lo que sube a `packages.html`): accesorios, sleeves, stickers, fondos, asistentes, packs, sets de ajedrez y la suscripción Premium. Esos se compran desde su ficha con `purchaseItemViaStripe`/`create-checkout-session`.
+- Todo lo de los usuarios (productos sellados, subastas, claims, binders, inversiones y preventas) se negocia **solo por WhatsApp/Messenger**. `create-checkout-session` rechaza `type:'investment'`, cualquier fila de `viking_data`, cualquier fila de `sealed_products` y los apartados/preventas. El carrito solo sirve para armar el mensaje.
+- Los digitales y los apartados siguen rechazados en el carrito; los productos sellados tampoco se pueden cobrar online ni llamando la API directamente.
 - `STATIC_CACHE` → `viking-static-v322`. Al tocar `carrito.html` o `create-checkout-session`, subir la versión y redesplegar la función.
