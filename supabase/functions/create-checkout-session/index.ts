@@ -73,37 +73,8 @@ async function resolveCartItem(supabase: any, raw: any, fallbackSellerId: string
   const isInvestment = String(raw?.type || "").toLowerCase() === "investment";
 
   if (isInvestment) {
-    // select("*") para tolerar proyectos sin las columnas quantity/is_sold.
-    const { data } = await supabase
-      .from("investment_cards")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-    if (!data) return { error: `La carta "${raw?.name || id}" ya no está disponible.` };
-    // El link público siempre muestra el precio de venta; se cobra ese mismo
-    // valor (con el de mercado como respaldo si no hay precio de venta).
-    const salePrice = Number(data.sale_price) || 0;
-    const marketPrice = Number(data.current_price) || 0;
-    const price = salePrice > 0 ? salePrice : marketPrice;
-    if (price <= 0) return { error: `La carta "${data.card_name || raw?.name || id}" no tiene precio de venta configurado.` };
-    const stock = parseInt(data.quantity);
-    if (data.is_sold === true || (Number.isFinite(stock) && stock <= 0)) {
-      return { error: `"${data.card_name || raw?.name || id}" está agotado.` };
-    }
-    if (Number.isFinite(stock) && qty > stock) {
-      return { error: `Solo quedan ${stock} unidad(es) de "${data.card_name || raw?.name || id}".` };
-    }
-    return {
-      item: {
-        id: String(data.id),
-        source: "investment",
-        name: data.card_name || raw?.name || "Carta",
-        image_url: data.image_url || "",
-        price,
-        quantity: qty,
-        seller_id: data.user_id || fallbackSellerId || null,
-      },
-    };
+    // Las cartas se coordinan directamente con el vendedor (WhatsApp/Messenger).
+    return { error: "Las cartas se pagan directamente con el vendedor por WhatsApp o Messenger." };
   }
 
   // Producto sellado
@@ -136,7 +107,7 @@ async function resolveCartItem(supabase: any, raw: any, fallbackSellerId: string
     };
   }
 
-  // Carta / accesorio de la base general
+  // Carta de la base general: no se cobra con tarjeta.
   // `select("*")` a propósito: `quantity` puede no existir todavía en el
   // proyecto (migración O) y una lista de columnas rompería el SELECT entero.
   const { data: card } = await supabase
@@ -146,26 +117,7 @@ async function resolveCartItem(supabase: any, raw: any, fallbackSellerId: string
     .maybeSingle();
 
   if (card) {
-    const price = Number(String(card.price ?? "").replace(/[^0-9.]/g, "")) || 0;
-    if (price <= 0) return { error: `"${card.name || id}" no tiene precio configurado.` };
-    const stock = parseInt(card.quantity);
-    if (Number.isFinite(stock) && stock <= 0) {
-      return { error: `"${card.name || id}" está agotado.` };
-    }
-    if (Number.isFinite(stock) && qty > stock) {
-      return { error: `Solo quedan ${stock} unidad(es) de "${card.name || id}".` };
-    }
-    return {
-      item: {
-        id: String(card.id),
-        source: "card",
-        name: card.name || "Carta",
-        image_url: card.image_url || "",
-        price,
-        quantity: qty,
-        seller_id: card.user_id || fallbackSellerId || null,
-      },
-    };
+    return { error: `"${card.name || raw?.name || id}" es una carta: su pago se coordina directamente con el vendedor por WhatsApp o Messenger.` };
   }
 
   return { error: `"${raw?.name || id}" ya no está disponible en la tienda.` };

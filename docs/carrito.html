@@ -374,9 +374,6 @@
                 Total: <span class="total-amount" id="cart-total-display">$0.00</span>
             </div>
             <div class="checkout-actions">
-                <button class="btn btn-checkout" id="btn-pay-stripe" style="border: none; border-radius: 12px; cursor: pointer; font-weight: 700; background: linear-gradient(135deg, #635bff, #7c3aed); color: #fff; margin-bottom: 10px;">
-                    <i class="fab fa-stripe-s"></i> Pagar con tarjeta
-                </button>
                 <button class="btn btn-checkout btn-whatsapp" id="send-whatsapp" style="border: none; border-radius: 12px; cursor: pointer; font-weight: 700;">
                     <i class="fab fa-whatsapp"></i> Enviar por WhatsApp
                 </button>
@@ -508,58 +505,6 @@
             renderCart();
             await loadStoreContact();
 
-            // Regreso desde Stripe Checkout
-            const payParams = new URLSearchParams(window.location.search);
-            const payStatus = payParams.get('payment');
-            const payType = payParams.get('type');
-            const paySession = payParams.get('session_id');
-
-            if (payStatus && payType === 'cart') {
-                // Limpiar la URL conservando ?store=...
-                const keep = new URLSearchParams(window.location.search);
-                keep.delete('payment');
-                keep.delete('type');
-                keep.delete('session_id');
-                keep.delete('order_id');
-                const qs = keep.toString();
-                window.history.replaceState({}, document.title, window.location.pathname + (qs ? '?' + qs : ''));
-
-                if (payStatus === 'success') {
-                    if (paySession && window.TCGPurchase?.confirmCheckoutSession) {
-                        try {
-                            await window.TCGPurchase.confirmCheckoutSession(
-                                paySession,
-                                { id: (await _supabase.auth.getSession()).data?.session?.user?.id },
-                                { expectEntitlement: false }
-                            );
-                        } catch (_) {}
-                    }
-                    Cart.clear();
-                    renderCart();
-                    Swal.fire({
-                        title: '¡Pago confirmado!',
-                        text: 'Tu pago se procesó correctamente. El vendedor ya recibió la notificación de tu pedido.',
-                        icon: 'success',
-                        showCancelButton: true,
-                        confirmButtonText: 'Ver mis compras',
-                        cancelButtonText: 'Seguir comprando',
-                        confirmButtonColor: '#635bff',
-                        background: '#0f172a',
-                        color: '#fff'
-                    }).then((res) => {
-                        if (res.isConfirmed) window.location.href = 'mis-compras.html';
-                    });
-                } else if (payStatus === 'canceled') {
-                    Swal.fire({
-                        title: 'Pago cancelado',
-                        text: 'No se realizó ningún cargo. Puedes intentarlo de nuevo cuando quieras.',
-                        icon: 'info',
-                        background: '#0f172a',
-                        color: '#fff'
-                    });
-                }
-            }
-
             $('#btn-clear-cart').click(function() {
                 Swal.fire({
                     title: '¿Vaciar carrito?',
@@ -582,10 +527,6 @@
 
             $('#send-messenger').click(function() {
                 sendMessage('messenger');
-            });
-
-            $('#btn-pay-stripe').click(function() {
-                payWithStripe();
             });
         });
 
@@ -805,119 +746,6 @@
                 background: '#0f172a',
                 color: '#fff'
             });
-        }
-
-        async function payWithStripe() {
-            const items = Cart.getAll();
-            if (items.length === 0) return;
-
-            // Para que la compra quede en la cuenta del comprador se exige sesión.
-            let session = null;
-            if (typeof _supabase !== 'undefined') {
-                try {
-                    const res = await _supabase.auth.getSession();
-                    session = res.data?.session || null;
-                } catch (_) {}
-            }
-
-            if (!session?.user) {
-                Swal.fire({
-                    title: 'Inicia Sesión',
-                    text: 'Debes iniciar sesión para pagar con tarjeta. Así tu compra queda guardada en tu cuenta.',
-                    icon: 'info',
-                    confirmButtonText: 'Ir a iniciar sesión',
-                    background: '#0f172a',
-                    color: '#fff'
-                }).then(() => { window.location.href = 'index.html'; });
-                return;
-            }
-
-            const { value: buyerDetails } = await Swal.fire({
-                title: 'Pago con Tarjeta via Stripe',
-                html: `
-                    <div style="text-align: left; font-family: sans-serif; font-size: 0.9rem;">
-                        <p style="margin-bottom: 12px; color: #cbd5e1;">Ingresa tus datos para procesar el pago seguro con Stripe:</p>
-                        <label style="display: block; margin-bottom: 4px; font-weight: bold; color: #635bff;">Tu Nombre Completo *</label>
-                        <input id="swal-stripe-name" class="swal2-input" placeholder="Ej. Sutano Pérez" style="margin-top: 0; width: 100%; box-sizing: border-box; background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 8px;">
-
-                        <label style="display: block; margin-top: 12px; margin-bottom: 4px; font-weight: bold; color: #635bff;">Correo Electrónico / Teléfono *</label>
-                        <input id="swal-stripe-contact" class="swal2-input" placeholder="ejemplo@correo.com" style="margin-top: 0; width: 100%; box-sizing: border-box; background: #1e293b; color: #fff; border: 1px solid #334155; border-radius: 8px;">
-                    </div>
-                `,
-                focusConfirm: false,
-                showCancelButton: true,
-                confirmButtonText: '<i class="fab fa-stripe-s"></i> Proceder al Pago Seguro',
-                cancelButtonText: 'Cancelar',
-                confirmButtonColor: '#635bff',
-                cancelButtonColor: '#475569',
-                background: '#0f172a',
-                color: '#fff',
-                preConfirm: () => {
-                    const name = document.getElementById('swal-stripe-name').value.trim();
-                    const contact = document.getElementById('swal-stripe-contact').value.trim();
-                    if (!name || !contact) {
-                        Swal.showValidationMessage('Ingresa tu nombre y correo/teléfono');
-                        return false;
-                    }
-                    return { name, contact };
-                }
-            });
-
-            if (!buyerDetails) return;
-
-            const sellerId = storeOwnerLinks.seller_id || window.currentStoreId;
-
-            Swal.fire({ title: 'Conectando con Stripe...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-
-            try {
-                // Los precios los valida el servidor contra el catálogo real.
-                // La venta y el descuento de stock se registran cuando Stripe
-                // confirma el pago (webhook), nunca antes de cobrar.
-                const payloadItems = items.map(it => ({
-                    id: it.id || it.preorder_id,
-                    name: it.name,
-                    quantity: parseInt(it.cart_quantity) || 1,
-                    type: it.type || null,
-                    is_preorder: !!it.is_preorder,
-                    preorder_id: it.preorder_id || null
-                }));
-
-                const response = await fetch(`${SUPABASE_URL}/functions/v1/create-checkout-session`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'apikey': SUPABASE_KEY,
-                        'Authorization': `Bearer ${session.access_token || SUPABASE_KEY}`
-                    },
-                    body: JSON.stringify({
-                        purchase_type: 'cart',
-                        items: payloadItems,
-                        buyer_name: buyerDetails.name,
-                        buyer_email: buyerDetails.contact,
-                        seller_id: sellerId || null,
-                        return_url: window.location.origin + window.location.pathname
-                    })
-                });
-
-                const data = await response.json().catch(() => ({}));
-
-                if (!response.ok || !data.url) {
-                    throw new Error(data.error || 'No se pudo generar la sesión de pago.');
-                }
-
-                Cart.clear();
-                renderCart();
-                window.location.href = data.url;
-
-            } catch(e) {
-                Swal.fire({
-                    title: 'No se pudo iniciar el pago',
-                    text: e.message || 'Inténtalo de nuevo o contacta al vendedor.',
-                    icon: 'error',
-                    background: '#0f172a',
-                    color: '#fff'
-                });
-            }
         }
 
         async function getAutofillUser() {
