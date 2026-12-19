@@ -53,8 +53,8 @@ window.optBg = function(url, width = 800) {
 // cubre bien ambas pantallas y pesa la mitad que 800 px.
 window.slotBgWidth = function (colSpan, opts) {
     if (opts && opts.preview) return 1200;
-    const col = Math.max(1, Math.min(4, parseInt(colSpan, 10) || 1));
-    return [480, 720, 960, 1200][col - 1];
+    const col = Math.max(1, Math.min(8, parseInt(colSpan, 10) || 1));
+    return [480, 720, 960, 1200, 1600, 1600, 1600, 1600][col - 1];
 };
 
 // Accesorios de deck (sleeves, playmats, monedas, dados, contadores): los
@@ -202,6 +202,162 @@ window.observeSlotBgLayer = function (layerEl, getBg) {
     }
     layerEl.__slotBgData = getBg ? getBg() : null;
     window.__slotBgObserver.observe(layerEl);
+};
+
+// ---------------------------------------------------------------------------
+// Grid de slots personalizables (custom.html, admin.html, public.html, offline)
+// ---------------------------------------------------------------------------
+// El grid ya no usa `grid-auto-flow: dense` para decidir dónde va cada slot:
+// cada slot guarda su posición explícita (x, y) además de su tamaño (col, row).
+// Así, al agrandar un slot, el slot editado no se mueve solo ni arrastra la
+// página a otro sitio. La misma función se usa en el editor y en las vistas
+// que lo pintan, para que el resultado sea idéntico (PC, móvil y offline).
+window.TCG_GRID_LIMITS = {
+    pc: { minCols: 2, maxCols: 12, defaultCols: 4 },
+    mobile: { minCols: 1, maxCols: 6, defaultCols: 2 }
+};
+
+window.tcgGridLimits = function (isMobile) {
+    return isMobile ? window.TCG_GRID_LIMITS.mobile : window.TCG_GRID_LIMITS.pc;
+};
+
+window.tcgGridColumns = function (gridData, isMobile) {
+    const limits = window.tcgGridLimits(isMobile);
+    const raw = parseInt(gridData && gridData.cols, 10);
+    const cols = Number.isFinite(raw) ? raw : limits.defaultCols;
+    return Math.max(limits.minCols, Math.min(limits.maxCols, cols));
+};
+
+// Resuelve la posición de cada slot. Respeta `x`/`y` guardados y, si no
+// existen (datos viejos) o no caben, coloca el slot en el primer hueco libre.
+// `priorityId` ancla un slot (el que se está redimensionando) para que sea él
+// quien conserve su sitio y los demás se acomoden a su alrededor.
+window.resolveCustomGridLayout = function (gridData, slotIds, isMobile, opts) {
+    const data = gridData || {};
+    const cols = window.tcgGridColumns(data, isMobile);
+    data.cols = cols;
+    if (!data.spans || typeof data.spans !== 'object') data.spans = {};
+
+    const ids = Array.isArray(slotIds) ? slotIds.filter(Boolean) : [];
+    const order = [];
+    const seen = new Set();
+    const push = id => { if (id && !seen.has(id)) { seen.add(id); order.push(id); } };
+    if (Array.isArray(data.order)) data.order.forEach(push);
+    ids.forEach(push);
+    data.order = order;
+
+    const priorityId = opts && opts.priorityId;
+    const write = !opts || opts.write !== false;
+    const hasExplicitXY = id => {
+        const s = data.spans[id];
+        return !!s
+            && s.x !== undefined && s.x !== null && Number.isFinite(parseInt(s.x, 10))
+            && s.y !== undefined && s.y !== null && Number.isFinite(parseInt(s.y, 10));
+    };
+    // Primero el slot que se está editando, luego los que ya tienen posición
+    // guardada y al final los nuevos. Así los nuevos rellenan huecos y nunca
+    // le roban la celda a un slot que ya tenía su sitio.
+    const explicitIds = order.filter(id => id !== priorityId && hasExplicitXY(id));
+    const autoIds = order.filter(id => id !== priorityId && !hasExplicitXY(id));
+    const processOrder = [];
+    if (priorityId && order.includes(priorityId)) processOrder.push(priorityId);
+    processOrder.push(...explicitIds, ...autoIds);
+
+    const occupied = new Set();
+    const key = (x, y) => `${x},${y}`;
+    const isFree = (x, y, col, row) => {
+        if (x < 0 || y < 0 || x + col > cols) return false;
+        for (let yy = y; yy < y + row; yy++) {
+            for (let xx = x; xx < x + col; xx++) {
+                if (occupied.has(key(xx, yy))) return false;
+            }
+        }
+        return true;
+    };
+    const fill = (x, y, col, row) => {
+        for (let yy = y; yy < y + row; yy++) {
+            for (let xx = x; xx < x + col; xx++) occupied.add(key(xx, yy));
+        }
+    };
+
+    const positions = {};
+    processOrder.forEach(id => {
+        const span = data.spans[id] || (data.spans[id] = { col: 1, row: 1 });
+        const col = Math.max(1, Math.min(cols, parseInt(span.col, 10) || 1));
+        // 100 filas es un tope de seguridad para datos corruptos, no una
+        // restricción de uso: el usuario puede agrandar el alto libremente.
+        const row = Math.max(1, Math.min(100, parseInt(span.row, 10) || 1));
+        const hasX = span.x !== undefined && span.x !== null && Number.isFinite(parseInt(span.x, 10));
+        const hasY = span.y !== undefined && span.y !== null && Number.isFinite(parseInt(span.y, 10));
+
+        let x = hasX ? Math.max(0, Math.min(parseInt(span.x, 10), cols - col)) : null;
+        let y = hasY ? Math.max(0, parseInt(span.y, 10)) : null;
+        let placed = false;
+
+        if (x !== null && y !== null) {
+            if (isFree(x, y, col, row)) {
+                placed = true;
+            } else {
+                // Mismo carril: baja hasta encontrar espacio (no salta a otra columna).
+                let yy = y;
+                while (yy < 400 && !isFree(x, yy, col, row)) yy++;
+                if (yy < 400) { y = yy; placed = true; }
+            }
+        }
+
+        if (!placed) {
+            let found = false;
+            for (let yy = 0; yy < 600 && !found; yy++) {
+                for (let xx = 0; xx <= cols - col; xx++) {
+                    if (isFree(xx, yy, col, row)) { x = xx; y = yy; found = true; break; }
+                }
+            }
+            if (!found) { x = 0; y = 0; }
+        }
+
+        fill(x, y, col, row);
+        if (write) {
+            // No encoger el tamaño guardado si el grid tiene menos columnas
+            // en este momento: al volver a subirlas, el slot recupera su
+            // tamaño. El tamaño efectivo sí se limita para pintar.
+            const limits = window.tcgGridLimits(isMobile);
+            const storedCol = parseInt(span.col, 10) || 1;
+            const storedRow = parseInt(span.row, 10) || 1;
+            span.col = Math.min(limits.maxCols, Math.max(storedCol, col));
+            span.row = Math.min(100, Math.max(storedRow, row));
+            span.x = x;
+            span.y = y;
+        }
+        positions[id] = { x, y, col, row };
+    });
+
+    return { cols, order, positions };
+};
+
+window.applyCustomGridContainer = function (container, cols) {
+    if (!container) return;
+    container.style.setProperty('grid-template-columns', `repeat(${cols}, minmax(0, 1fr))`, 'important');
+    // Sin `dense`: las posiciones explícitas mandan y ningún slot se mueve solo.
+    container.style.setProperty('grid-auto-flow', 'row', 'important');
+};
+
+window.applyCustomGridPlacement = function (el, pos) {
+    if (!el || !pos) return;
+    el.style.setProperty('grid-column', `${pos.x + 1} / span ${pos.col}`, 'important');
+    el.style.setProperty('grid-row', `${pos.y + 1} / span ${pos.row}`, 'important');
+};
+
+// Los datos guardados por el editor nuevo llevan `cols` y/o posiciones `x`/`y`.
+// Los guardados por versiones anteriores (o la ausencia de personalización) no
+// los llevan: en ese caso se conserva el render clásico con auto-flow del CSS.
+window.hasCustomGridLayout = function (gridData) {
+    if (!gridData) return false;
+    if (Number.isFinite(parseInt(gridData.cols, 10))) return true;
+    const spans = gridData.spans || {};
+    return Object.keys(spans).some(id => {
+        const s = spans[id];
+        return s && (s.x !== undefined || s.y !== undefined);
+    });
 };
 
 // Helper to safely parse and normalize deck counters (single string, JSON array, or list, up to 3).

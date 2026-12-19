@@ -358,6 +358,8 @@ function populateDefaultGridStructure() {
 
         // PC Grid Defaults
         if (!state.gridPc[target]) state.gridPc[target] = { order: [], spans: {} };
+        if (!state.gridPc[target].spans) state.gridPc[target].spans = {};
+        if (!state.gridPc[target].cols) state.gridPc[target].cols = window.tcgGridLimits(false).defaultCols;
         state.gridPc[target].order = mergeSlotOrder(state.gridPc[target].order, slots);
         slots.forEach(s => {
             if (!state.gridPc[target].spans[s.id]) {
@@ -367,6 +369,8 @@ function populateDefaultGridStructure() {
 
         // Mobile Grid Defaults
         if (!state.gridMobile[target]) state.gridMobile[target] = { order: [], spans: {} };
+        if (!state.gridMobile[target].spans) state.gridMobile[target].spans = {};
+        if (!state.gridMobile[target].cols) state.gridMobile[target].cols = window.tcgGridLimits(true).defaultCols;
         state.gridMobile[target].order = mergeSlotOrder(state.gridMobile[target].order, slots);
         slots.forEach(s => {
             if (!state.gridMobile[target].spans[s.id]) {
@@ -375,6 +379,100 @@ function populateDefaultGridStructure() {
         });
     });
 }
+
+// Devuelve el grid del dispositivo/vista activos.
+function currentGridData() {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const target = state.currentTargetView;
+    return isMobile ? state.gridMobile[target] : state.gridPc[target];
+}
+
+// Ids de los slots visibles en el orden actual del DOM.
+function currentGridSlotIds() {
+    return $('#custom-grid-container').children('.tile').map(function() {
+        return $(this).data('slot-id');
+    }).get().filter(Boolean);
+}
+
+// Aplica un layout ya resuelto a los tiles existentes (sin re-renderizar el
+// HTML). Al no vaciar el contenedor, la página no salta ni pierde el scroll.
+function applyLayoutToDom(layout) {
+    if (!layout) return;
+    const $grid = $('#custom-grid-container');
+    if (!$grid.length) return;
+    // Mantener el scroll estable: al cambiar tamaños, el navegador puede
+    // "anclar" el contenido y desplazar la página. El editor no debe moverse.
+    const sx = window.scrollX || window.pageXOffset || 0;
+    const sy = window.scrollY || window.pageYOffset || 0;
+    window.applyCustomGridContainer($grid[0], layout.cols);
+    Object.keys(layout.positions || {}).forEach(slotId => {
+        const $tile = $grid.children(`[data-slot-id="${slotId}"]`);
+        if ($tile.length) window.applyCustomGridPlacement($tile[0], layout.positions[slotId]);
+    });
+    if (activeTextPanel) {
+        const owner = $(activeTextPanel).data('ownerTile');
+        if (owner && document.body.contains(owner)) positionTextPanel($(activeTextPanel), $(owner));
+    }
+    void $grid[0].offsetHeight;
+    if ((window.scrollX || 0) !== sx || (window.scrollY || 0) !== sy) {
+        window.scrollTo(sx, sy);
+    }
+}
+
+// Recalcula posiciones con el estado actual y las aplica al DOM.
+function applyCurrentGridLayout(opts) {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = currentGridData();
+    const ids = currentGridSlotIds();
+    const layout = window.resolveCustomGridLayout(gridData, ids, isMobile, opts || {});
+    applyLayoutToDom(layout);
+    return layout;
+}
+
+// Al agrandar un slot sin re-renderizar, el fondo debe pedirse al nuevo ancho
+// para no quedar pixelado.
+function refreshSlotBackgroundWidth(slotId) {
+    const state = window.CustomStoreState;
+    const sc = state.slotsConfig[slotId];
+    const bg = getSlotBackgroundForView(sc);
+    const $tile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    if (!bg || !bg.url || !$tile.length) return;
+    const gridData = currentGridData();
+    const span = (gridData.spans && gridData.spans[slotId]) || { col: 1 };
+    const src = (window.optBg || window.optImg)(bg.url, window.slotBgWidth ? window.slotBgWidth(span.col) : 800);
+    $tile.find('.slot-bg-img, .slot-bg-blur').attr('src', src);
+}
+
+function updateGridColsControl() {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = currentGridData();
+    const cols = window.tcgGridColumns(gridData, isMobile);
+    const limits = window.tcgGridLimits(isMobile);
+    $('.js-grid-cols-value').text(cols);
+    $('.js-grid-cols-minus').prop('disabled', cols <= limits.minCols);
+    $('.js-grid-cols-plus').prop('disabled', cols >= limits.maxCols);
+}
+
+// Cambiar el número de columnas permite slots más anchos que el ancho
+// anterior. No se re-renderiza el grid: solo se recolocan los tiles.
+function setGridColumns(next) {
+    const state = window.CustomStoreState;
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = currentGridData();
+    const limits = window.tcgGridLimits(isMobile);
+    const current = window.tcgGridColumns(gridData, isMobile);
+    const cols = Math.max(limits.minCols, Math.min(limits.maxCols, parseInt(next, 10) || limits.defaultCols));
+    if (cols === current) return;
+    gridData.cols = cols;
+    applyCurrentGridLayout();
+    persistCustomizationCache();
+    updateGridColsControl();
+    if (state.selectedSlotId) syncSlotSpanControls(state.selectedSlotId);
+}
+
 
 // 4. Render Grid exactly as in admin.html / public.html
 let slotPreviewSlotId = null;
@@ -390,21 +488,30 @@ function renderGrid() {
     const slotMap = new Map(availableSlots.map(s => [s.id, s]));
 
     const $grid = $('#custom-grid-container');
+    if (!$grid.length) return;
     if (window.__slotBgObserver) window.__slotBgObserver.disconnect();
+
+    // Guardar el scroll antes de reconstruir: el grid se vacía y el documento
+    // encoge un instante; sin esto el navegador puede saltar al inicio.
+    const scrollX = window.scrollX || window.pageXOffset || 0;
+    const scrollY = window.scrollY || window.pageYOffset || 0;
+
     $grid.empty();
 
     const renderedOrder = mergeSlotOrder(gridData.order, availableSlots);
     gridData.order = renderedOrder;
 
-    const maxCols = isMobile ? 2 : 4;
+    const layout = window.resolveCustomGridLayout(gridData, renderedOrder, isMobile);
+    window.applyCustomGridContainer($grid[0], layout.cols);
+    const maxCols = layout.cols;
 
     renderedOrder.forEach(slotId => {
         const slotMeta = slotMap.get(slotId);
         if (!slotMeta) return;
 
-        const span = gridData.spans[slotId] || { col: 1, row: 1 };
-        const safeColSpan = Math.min(span.col || 1, maxCols);
-        const safeRowSpan = span.row || 1;
+        const pos = layout.positions[slotId] || { x: 0, y: 0, col: 1, row: 1 };
+        const safeColSpan = pos.col;
+        const safeRowSpan = pos.row;
 
         // 4 properties: Individual or Global
         const slotConfig = state.slotsConfig[slotId] || {};
@@ -436,8 +543,8 @@ function renderGrid() {
         const isSelected = state.selectedSlotId === slotId;
 
         let customInlineStyles = `
-            grid-column: span ${safeColSpan} !important;
-            grid-row: span ${safeRowSpan} !important;
+            grid-column: ${pos.x + 1} / span ${safeColSpan} !important;
+            grid-row: ${pos.y + 1} / span ${safeRowSpan} !important;
         `;
         if (bg) customInlineStyles += ` background-color: ${bg} !important;`;
         if (borderCol) customInlineStyles += ` border-color: ${borderCol} !important;`;
@@ -502,7 +609,7 @@ function renderGrid() {
                     </div>
                     <div class="slot-text-panel-row slot-panel-size-row">
                         <span class="slot-text-panel-label">Alto</span>
-                        <input type="range" class="slot-span-row" draggable="false" min="1" max="3" step="1" value="${safeRowSpan}">
+                        <input type="range" class="slot-span-row" draggable="false" min="1" max="100" step="1" value="${safeRowSpan}">
                         <span class="slot-span-row-val">${safeRowSpan}</span>
                     </div>
                     <div class="slot-text-panel-row slot-panel-size-visual-row">
@@ -553,9 +660,16 @@ function renderGrid() {
 
     bindSlotInteractions();
     scheduleAutoFitMissingSpans();
+    updateGridColsControl();
 
     if (slotPreviewSlotId && $('#unit-custom-modal-backdrop').hasClass('active')) {
         renderSlotEditorPreview(slotPreviewSlotId);
+    }
+
+    // Restaurar el scroll tras reconstruir (ver comentario al inicio).
+    if (scrollY > 0 || scrollX > 0) {
+        void $grid[0].offsetHeight;
+        window.scrollTo(scrollX, scrollY);
     }
 }
 
@@ -821,12 +935,13 @@ function syncSlotSpanControls(slotId) {
     const isMobile = state.currentDevice === 'mobile';
     const gridData = isMobile ? state.gridMobile[state.currentTargetView] : state.gridPc[state.currentTargetView];
     const span = (gridData.spans && gridData.spans[slotId]) || { col: 1, row: 1 };
+    const cols = window.tcgGridColumns(gridData, isMobile);
     const $panel = $('body > .slot-text-panel');
     if (!$panel.length) return;
-    const col = Math.max(1, Math.min(isMobile ? 2 : 4, Number(span.col) || 1));
-    const row = Math.max(1, Math.min(3, Number(span.row) || 1));
-    $panel.find('.slot-span-col').attr('max', isMobile ? 2 : 4).val(col);
-    $panel.find('.slot-span-row').attr('max', 3).val(row);
+    const col = Math.max(1, Math.min(cols, Number(span.col) || 1));
+    const row = Math.max(1, Math.min(100, Number(span.row) || 1));
+    $panel.find('.slot-span-col').attr('max', cols).val(col);
+    $panel.find('.slot-span-row').attr('max', 100).val(row);
     $panel.find('.slot-span-col-val').text(col);
     $panel.find('.slot-span-row-val').text(row);
     const box = $panel.find('.slot-panel-size-box')[0];
@@ -838,6 +953,8 @@ function syncSlotSpanControls(slotId) {
             h = maxH;
             w = h * (col / row);
         }
+        w = Math.max(6, w);
+        h = Math.max(4, h);
         box.style.width = `${Math.round(w)}px`;
         box.style.height = `${Math.round(h)}px`;
     }
@@ -861,7 +978,7 @@ function stickerMaxSize(slotId) {
         const target = state.currentTargetView;
         const gridData = isMobile ? state.gridMobile[target] : state.gridPc[target];
         const span = (gridData && gridData.spans && gridData.spans[slotId]) || { col: 1, row: 1 };
-        const cols = isMobile ? 2 : 4;
+        const cols = window.tcgGridColumns(gridData, isMobile);
         const gap = isMobile ? 12 : 20;
         const pad = isMobile ? 10 : 20;
         const contentW = Math.max(0, ($('#custom-grid-container')[0]?.clientWidth || 0) - pad * 2);
@@ -939,7 +1056,8 @@ function updateSlotSpanLive(slotId, axis, value) {
     if (!gridData.spans) gridData.spans = {};
     if (!gridData.spans[slotId]) gridData.spans[slotId] = { col: 1, row: 1 };
     const span = gridData.spans[slotId];
-    const max = axis === 'col' ? (isMobile ? 2 : 4) : 3;
+    const cols = window.tcgGridColumns(gridData, isMobile);
+    const max = axis === 'col' ? cols : 100;
     const next = Math.max(1, Math.min(max, parseInt(value, 10) || 1));
     if (Number(span[axis]) === next) {
         syncSlotSpanControls(slotId);
@@ -949,13 +1067,13 @@ function updateSlotSpanLive(slotId, axis, value) {
     const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
     if (bg) bg[isMobile ? 'autoSpanMobile' : 'autoSpanPc'] = true;
 
-    const $gridTile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
-    if ($gridTile.length) {
-        $gridTile[0].style.setProperty('grid-column', `span ${span.col}`, 'important');
-        $gridTile[0].style.setProperty('grid-row', `span ${span.row}`, 'important');
-    }
+    // El slot editado conserva su posición; los demás se acomodan a su
+    // alrededor sin que la página salte ni se re-renderice el HTML.
+    const layout = window.resolveCustomGridLayout(gridData, currentGridSlotIds(), isMobile, { priorityId: slotId });
+    applyLayoutToDom(layout);
 
-    const $previewTile = $(`#slot-preview .tile[data-slot-id="${slotId}"]`);
+    const $gridTile = $(`#custom-grid-container .tile[data-slot-id="${slotId}"]`);
+    const $previewTile = $('#slot-preview .tile[data-slot-id="' + slotId + '"]');
     if ($previewTile.length && slotPreviewSlotId === slotId) {
         const gridRect = $gridTile.length ? $gridTile[0].getBoundingClientRect() : null;
         const aspect = gridRect && gridRect.height ? gridRect.width / gridRect.height : (span.col / span.row);
@@ -1112,6 +1230,7 @@ function bindInlineTextTools($tile, slotId) {
         .on('input.inlineText change.inlineText', function(e) {
             e.stopPropagation();
             updateSlotSpanLive(slotId, 'col', $(this).val());
+            if (e.type === 'change') { persistCustomizationCache(); refreshSlotBackgroundWidth(slotId); }
             scheduleTextPanelHide();
         });
 
@@ -1120,6 +1239,7 @@ function bindInlineTextTools($tile, slotId) {
         .on('input.inlineText change.inlineText', function(e) {
             e.stopPropagation();
             updateSlotSpanLive(slotId, 'row', $(this).val());
+            if (e.type === 'change') { persistCustomizationCache(); refreshSlotBackgroundWidth(slotId); }
             scheduleTextPanelHide();
         });
 
@@ -1373,8 +1493,10 @@ function bindSlotInteractions() {
     $slots.on('dragend', function() {
         $(this).removeClass('is-dragging');
         $('.custom-viewport-frame .tile').removeClass('drag-over is-dragging');
-        if (draggedSlotId) {
-            commitCurrentGridOrder();
+        // Si se soltó fuera de un slot, el drop no llegó: usar el último
+        // objetivo resaltado. Si el drop ya se aplicó, draggedSlotId es null.
+        if (draggedSlotId && lastReorderTargetId && lastReorderTargetId !== draggedSlotId) {
+            applyGridReorder(draggedSlotId, lastReorderTargetId);
         }
         draggedSlotId = null;
         lastReorderTargetId = null;
@@ -1386,10 +1508,9 @@ function bindSlotInteractions() {
         const targetSlotId = $(this).data('slot-id');
 
         if (draggedSlotId && targetSlotId && targetSlotId !== draggedSlotId) {
-            if (lastReorderTargetId !== targetSlotId) {
-                lastReorderTargetId = targetSlotId;
-                handleRealtimeReorder(draggedSlotId, targetSlotId);
-            }
+            lastReorderTargetId = targetSlotId;
+            $('.custom-viewport-frame .tile').removeClass('drag-over');
+            $(this).addClass('drag-over');
         }
     });
 
@@ -1399,12 +1520,15 @@ function bindSlotInteractions() {
 
     $slots.on('drop', function(e) {
         e.preventDefault();
+        const targetId = $(this).data('slot-id');
         $('.custom-viewport-frame .tile').removeClass('drag-over is-dragging');
-        if (draggedSlotId) {
-            commitCurrentGridOrder();
+        if (draggedSlotId && targetId && targetId !== draggedSlotId) {
+            applyGridReorder(draggedSlotId, targetId);
         }
         draggedSlotId = null;
         lastReorderTargetId = null;
+        // Evita que el click posterior al drop seleccione el slot.
+        window.__suppressSlotClickUntil = Date.now() + 350;
     });
 
     $container.off('dragover').on('dragover', function(e) {
@@ -1499,8 +1623,8 @@ function bindTouchLongPressReorder() {
             $dragEl.removeClass('is-dragging');
         }
         $('.custom-viewport-frame .tile').removeClass('drag-over');
-        if (activated && dragId) {
-            commitCurrentGridOrder();
+        if (activated && dragId && lastTargetId && lastTargetId !== dragId) {
+            applyGridReorder(dragId, lastTargetId);
             // Suppress the synthetic click that follows a drag so the slot is not selected.
             window.__suppressSlotClickUntil = Date.now() + 400;
         }
@@ -1552,10 +1676,7 @@ function bindTouchLongPressReorder() {
             $('.custom-viewport-frame .tile').removeClass('drag-over');
             $target.addClass('drag-over');
             const targetId = $target.data('slot-id');
-            if (targetId && targetId !== dragId && lastTargetId !== targetId) {
-                lastTargetId = targetId;
-                handleRealtimeReorder(dragId, targetId);
-            }
+            if (targetId && targetId !== dragId) lastTargetId = targetId;
         }
     });
 
@@ -1564,151 +1685,230 @@ function bindTouchLongPressReorder() {
     });
 }
 
-function handleRealtimeReorder(fromId, toId) {
-    const $container = $('#custom-grid-container');
-    const $fromEl = $container.children(`[data-slot-id="${fromId}"]`);
-    const $toEl = $container.children(`[data-slot-id="${toId}"]`);
-    if (!$fromEl.length || !$toEl.length) return;
-
-    const allSlots = Array.from($container.children('.tile'));
-    const fromIdx = allSlots.indexOf($fromEl[0]);
-    const toIdx = allSlots.indexOf($toEl[0]);
-    if (fromIdx === -1 || toIdx === -1) return;
-
-    if (fromIdx < toIdx) {
-        $toEl.after($fromEl);
-    } else {
-        $toEl.before($fromEl);
-    }
-
-    // Sync order in active state immediately
+// Reordena por orden de lectura y vuelve a empacar el grid. Se aplica al
+// soltar (drop/touchend), no en cada hover, para que el arrastre sea estable.
+function applyGridReorder(fromId, toId) {
+    if (!fromId || !toId || fromId === toId) return;
     const state = window.CustomStoreState;
-    const target = state.currentTargetView;
-    const gridData = state.currentDevice === 'mobile' ? state.gridMobile[target] : state.gridPc[target];
-    gridData.order = Array.from($container.children('.tile')).map(el => $(el).data('slot-id'));
+    const isMobile = state.currentDevice === 'mobile';
+    const gridData = currentGridData();
+    const $grid = $('#custom-grid-container');
+    const ids = currentGridSlotIds();
+    if (!ids.includes(fromId) || !ids.includes(toId)) return;
+
+    let order = (Array.isArray(gridData.order) ? gridData.order : []).filter(id => ids.includes(id));
+    ids.forEach(id => { if (!order.includes(id)) order.push(id); });
+
+    const fromIdx = order.indexOf(fromId);
+    const toIdx = order.indexOf(toId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    order.splice(fromIdx, 1);
+    const insertAt = fromIdx < toIdx ? toIdx - 1 : toIdx;
+    order.splice(insertAt, 0, fromId);
+    gridData.order = order;
+
+    // Al cambiar el orden se vuelve a empacar: cada slot cae en el primer
+    // hueco que quepa, sin dejar agujeros ni desbordar el grid.
+    ids.forEach(id => {
+        const span = gridData.spans && gridData.spans[id];
+        if (span) { delete span.x; delete span.y; }
+    });
+
+    const layout = window.resolveCustomGridLayout(gridData, order, isMobile);
+    order.forEach(id => {
+        const $el = $grid.children(`[data-slot-id="${id}"]`);
+        if ($el.length) $grid.append($el);
+    });
+    applyLayoutToDom(layout);
+    persistCustomizationCache();
+    if (state.selectedSlotId) syncSlotSpanControls(state.selectedSlotId);
+    if (slotPreviewSlotId) renderSlotEditorPreview(slotPreviewSlotId);
+}
+
+function persistCustomizationCache() {
+    const state = window.CustomStoreState;
+    if (!state.currentUser || !state.currentUser.id || state.currentUser.id === '00000000-0000-0000-0000-000000000000') return;
+    try {
+        const payload = {
+            user_id: state.currentUser.id,
+            global_styles: state.globalStyles,
+            slots_config: state.slotsConfig,
+            grid_pc: state.gridPc,
+            grid_mobile: state.gridMobile,
+            updated_at: new Date().toISOString()
+        };
+        localStorage.setItem(`tcg_customization_${state.currentUser.id}`, JSON.stringify(payload));
+    } catch (e) {
+        console.warn('Error caching customization in localStorage:', e);
+    }
 }
 
 function commitCurrentGridOrder() {
-    const state = window.CustomStoreState;
-    const target = state.currentTargetView;
-    const gridData = state.currentDevice === 'mobile' ? state.gridMobile[target] : state.gridPc[target];
-    const currentOrder = Array.from($('#custom-grid-container').children('.tile')).map(el => $(el).data('slot-id'));
-    if (currentOrder.length > 0) {
-        gridData.order = currentOrder;
-    }
-
-    if (state.currentUser && state.currentUser.id && state.currentUser.id !== '00000000-0000-0000-0000-000000000000') {
-        try {
-            const payload = {
-                user_id: state.currentUser.id,
-                global_styles: state.globalStyles,
-                slots_config: state.slotsConfig,
-                grid_pc: state.gridPc,
-                grid_mobile: state.gridMobile,
-                updated_at: new Date().toISOString()
-            };
-            localStorage.setItem(`tcg_customization_${state.currentUser.id}`, JSON.stringify(payload));
-        } catch (e) {
-            console.warn('Error caching reordered grid in localStorage:', e);
-        }
-    }
+    const gridData = currentGridData();
+    const order = currentGridSlotIds();
+    if (order.length > 0) gridData.order = order;
+    persistCustomizationCache();
 }
 
-// 7. 8 Resize Dots with Smooth Anchored Interaction
-// Slots remain rock steady without jitter; handles anchor cleanly; preview updates smoothly without collapsing or resetting
-function bind8ResizeDots() {
-    $('.slot-resize-dot').off('mousedown touchstart pointerdown').on('mousedown touchstart pointerdown', function(e) {
-        e.stopPropagation();
-        e.preventDefault();
+// 7. Resize dots (8 handles)
+// El slot que se arrastra conserva su esquina de anclaje: crece hacia el lado
+// que se tira, los demás se acomodan y la página no se re-renderiza ni salta.
+// Sin topes artificiales: el ancho llega hasta las columnas del grid (que el
+// usuario puede aumentar) y el alto no tiene límite práctico.
+function measureGridMetrics() {
+    const grid = document.getElementById('custom-grid-container');
+    const cs = grid ? getComputedStyle(grid) : null;
+    const colWidths = cs ? (cs.gridTemplateColumns || '').split(' ').map(parseFloat).filter(v => v > 0) : [];
+    const gapX = cs ? (parseFloat(cs.columnGap) || 0) : 0;
+    const gapY = cs ? (parseFloat(cs.rowGap) || 0) : 0;
+    let rowH = 0;
+    // `grid-auto-rows` puede ser `140px` o `minmax(140px, auto)`.
+    const autoRows = cs ? (cs.gridAutoRows || '') : '';
+    const autoMatch = autoRows.match(/([\d.]+)px/);
+    if (autoMatch) rowH = parseFloat(autoMatch[1]);
+    if (!rowH) {
+        const rowSizes = cs ? (cs.gridTemplateRows || '').split(' ').map(parseFloat).filter(v => v > 0) : [];
+        if (rowSizes.length) rowH = Math.min(...rowSizes);
+    }
+    if (!rowH) {
+        const $first = $('#custom-grid-container .tile').first();
+        rowH = $first.length ? $first.outerHeight() : 140;
+    }
+    return { colW: colWidths[0] || 100, rowH, gapX, gapY };
+}
 
+let $resizeBadge = null;
+function showResizeBadge(text, x, y) {
+    if (!$resizeBadge) {
+        $resizeBadge = $('<div class="slot-resize-badge" aria-hidden="true"></div>').appendTo('body');
+    }
+    $resizeBadge.text(text).css({ left: `${x + 16}px`, top: `${y + 16}px` }).addClass('active');
+}
+function hideResizeBadge() {
+    if ($resizeBadge) $resizeBadge.removeClass('active');
+}
+
+function bind8ResizeDots() {
+    $('.slot-resize-dot').off('.slotresize').on('pointerdown.slotresize', function(e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const dotEl = this;
         const $dot = $(this);
-        const handle = $dot.data('handle');
+        const handle = String($dot.data('handle') || '');
         const $slot = $dot.closest('.tile');
         const slotId = $slot.data('slot-id');
+        if (!slotId) return;
 
         const state = window.CustomStoreState;
         const isMobile = state.currentDevice === 'mobile';
-        const target = state.currentTargetView;
-        const gridData = isMobile ? state.gridMobile[target] : state.gridPc[target];
-        const maxCols = isMobile ? 2 : 4;
-        const maxRows = 3;
+        const gridData = currentGridData();
+        const ids = currentGridSlotIds();
+        const cols = window.tcgGridColumns(gridData, isMobile);
 
-        if (!gridData.spans[slotId]) gridData.spans[slotId] = { col: 1, row: 1 };
-        const initialCol = gridData.spans[slotId].col || 1;
-        const initialRow = gridData.spans[slotId].row || 1;
+        // Resolver una vez para conocer la posición real de partida.
+        const initialLayout = window.resolveCustomGridLayout(gridData, ids, isMobile);
+        const startPos = initialLayout.positions[slotId] || { x: 0, y: 0, col: 1, row: 1 };
+        const initial = { ...startPos };
+        const snapshot = JSON.parse(JSON.stringify(gridData.spans || {}));
+        const metrics = measureGridMetrics();
+        const stepX = Math.max(12, metrics.colW + metrics.gapX);
+        const stepY = Math.max(12, metrics.rowH + metrics.gapY);
+        const startX = e.clientX;
+        const startY = e.clientY;
+        let moved = false;
+        let last = { ...initial };
 
-        let workingCol = initialCol;
-        let workingRow = initialRow;
+        try { if (dotEl.setPointerCapture) dotEl.setPointerCapture(e.pointerId); } catch (_) {}
+        const prevOverflowAnchor = document.documentElement.style.overflowAnchor;
+        document.documentElement.style.overflowAnchor = 'none';
+        $slot.addClass('slot-resizing');
+        $('body').addClass('slot-resizing');
+        showResizeBadge(`${initial.col} × ${initial.row}`, e.clientX, e.clientY);
 
-        const startX = e.pageX !== undefined ? e.pageX : (e.originalEvent.touches ? e.originalEvent.touches[0].pageX : 0);
-        const startY = e.pageY !== undefined ? e.pageY : (e.originalEvent.touches ? e.originalEvent.touches[0].pageY : 0);
+        function computeTarget(ev) {
+            const dx = ev.clientX - startX;
+            const dy = ev.clientY - startY;
+            let col = initial.col;
+            let row = initial.row;
+            let x = initial.x;
+            let y = initial.y;
 
-        // Mobile: measure the real rendered cell size so one cell of finger movement
-        // equals exactly one column/row of resize (intuitive on touch screens).
-        // PC keeps its original fixed thresholds.
-        let cellWidthStep, cellHeightStep;
-        if (isMobile) {
-            const slotRect = $slot[0].getBoundingClientRect();
-            cellWidthStep = Math.max(40, slotRect.width / initialCol);
-            cellHeightStep = Math.max(40, slotRect.height / initialRow);
-        } else {
-            cellWidthStep = 180;
-            cellHeightStep = 110;
+            if (handle.includes('e')) col = initial.col + Math.round(dx / stepX);
+            if (handle.includes('w')) {
+                col = initial.col - Math.round(dx / stepX);
+                x = initial.x + initial.col - col;
+            }
+            if (handle.includes('s')) row = initial.row + Math.round(dy / stepY);
+            if (handle.includes('n')) {
+                row = initial.row - Math.round(dy / stepY);
+                y = initial.y + initial.row - row;
+            }
+
+            col = Math.max(1, Math.min(cols, col));
+            row = Math.max(1, Math.min(100, row));
+
+            if (handle.includes('w')) {
+                // El borde derecho queda fijo.
+                if (x < 0) { col = Math.max(1, col + x); x = 0; }
+                if (x + col > cols) col = Math.max(1, cols - x);
+            } else {
+                // Al crecer hacia la derecha el slot NO se mueve: si llega al
+                // borde del grid se detiene ahí (para más ancho, sube columnas).
+                col = Math.min(col, Math.max(1, cols - initial.x));
+                x = initial.x;
+            }
+            if (handle.includes('n')) {
+                if (y < 0) { row = Math.max(1, row + y); y = 0; }
+            } else {
+                y = Math.max(0, initial.y);
+            }
+            return { x, y, col, row };
         }
 
-        // Visual feedback during active resizing
-        $slot.css('box-shadow', '0 0 0 2px #a29bfe, 0 10px 30px rgba(0,0,0,0.5)');
+        function onMove(ev) {
+            ev.preventDefault();
+            const target = computeTarget(ev);
+            if (target.col === last.col && target.row === last.row && target.x === last.x && target.y === last.y) return;
+            moved = true;
 
-        function onResizeMove(moveEvent) {
-            const curX = moveEvent.pageX !== undefined ? moveEvent.pageX : (moveEvent.originalEvent.touches ? moveEvent.originalEvent.touches[0].pageX : startX);
-            const curY = moveEvent.pageY !== undefined ? moveEvent.pageY : (moveEvent.originalEvent.touches ? moveEvent.originalEvent.touches[0].pageY : startY);
-
-            const deltaX = curX - startX;
-            const deltaY = curY - startY;
-
-            let colDelta = 0;
-            let rowDelta = 0;
-
-            if (handle.includes('e')) {
-                colDelta = Math.round(deltaX / cellWidthStep);
-            } else if (handle.includes('w')) {
-                colDelta = -Math.round(deltaX / cellWidthStep);
-            }
-
-            if (handle.includes('s')) {
-                rowDelta = Math.round(deltaY / cellHeightStep);
-            } else if (handle.includes('n')) {
-                rowDelta = -Math.round(deltaY / cellHeightStep);
-            }
-
-            const targetCol = Math.max(1, Math.min(maxCols, initialCol + colDelta));
-            const targetRow = Math.max(1, Math.min(maxRows, initialRow + rowDelta));
-
-            if (workingCol !== targetCol || workingRow !== targetRow) {
-                workingCol = targetCol;
-                workingRow = targetRow;
-                // Live preview real-time
-                $slot.css({
-                    'grid-column': `span ${workingCol}`,
-                    'grid-row': `span ${workingRow}`
-                });
-            }
+            // Volver al estado inicial de los demás slots y aplicar solo el
+            // tamaño nuevo al slot editado. Así el slot no se mueve solo.
+            gridData.spans = JSON.parse(JSON.stringify(snapshot));
+            gridData.spans[slotId] = { col: target.col, row: target.row, x: target.x, y: target.y };
+            const layout = window.resolveCustomGridLayout(gridData, ids, isMobile, { priorityId: slotId });
+            last = layout.positions[slotId] || target;
+            applyLayoutToDom(layout);
+            showResizeBadge(`${last.col} × ${last.row}`, ev.clientX, ev.clientY);
         }
 
-        function onResizeUp() {
-            $(document).off('mousemove touchmove pointermove', onResizeMove);
-            $(document).off('mouseup touchend pointerup', onResizeUp);
+        function finish(ev) {
+            $(document).off('.slotresizeGesture');
+            try {
+                if (dotEl.releasePointerCapture && ev && ev.pointerId !== undefined) {
+                    dotEl.releasePointerCapture(ev.pointerId);
+                }
+            } catch (_) {}
+            $slot.removeClass('slot-resizing');
+            $('body').removeClass('slot-resizing');
+            hideResizeBadge();
+            document.documentElement.style.overflowAnchor = prevOverflowAnchor;
 
-            gridData.spans[slotId].col = workingCol;
-            gridData.spans[slotId].row = workingRow;
+            if (!moved) return;
             const bg = state.slotsConfig[slotId] && state.slotsConfig[slotId].background;
             if (bg) bg[isMobile ? 'autoSpanMobile' : 'autoSpanPc'] = true;
-            $slot.css('box-shadow', '');
-            renderGrid();
+            persistCustomizationCache();
+            refreshSlotBackgroundWidth(slotId);
+            syncSlotSpanControls(slotId);
+            if (slotPreviewSlotId === slotId && $('#unit-custom-modal-backdrop').hasClass('active')) {
+                renderSlotEditorPreview(slotId);
+            }
         }
 
-        $(document).on('mousemove touchmove pointermove', onResizeMove);
-        $(document).on('mouseup touchend pointerup', onResizeUp);
+        $(document)
+            .on('pointermove.slotresizeGesture', onMove)
+            .on('pointerup.slotresizeGesture pointercancel.slotresizeGesture', finish);
     });
 }
 
@@ -2230,8 +2430,8 @@ async function autoFitSlotSpanToImage(slotId, url, opts = {}) {
     bg[flag] = true;
     if (cross && !opts.force) return false;
 
-    const maxCols = isMobile ? 2 : 4;
-    const maxRows = 3;
+    const maxCols = window.tcgGridColumns(gridData, isMobile);
+    const maxRows = 4;
     const candidates = [];
     for (let col = 1; col <= maxCols; col++) {
         for (let row = 1; row <= maxRows; row++) {
@@ -2252,7 +2452,8 @@ async function autoFitSlotSpanToImage(slotId, url, opts = {}) {
 
     const current = gridData.spans[slotId] || { col: 1, row: 1 };
     if (current.col === best.col && current.row === best.row) return false;
-    gridData.spans[slotId] = { col: best.col, row: best.row };
+    // Conserva la posición del slot; solo cambia su tamaño.
+    gridData.spans[slotId] = { ...current, col: best.col, row: best.row };
     return true;
 }
 
@@ -2594,6 +2795,15 @@ async function saveCustomizationsToSupabase() {
             });
         });
 
+        // Resolver posiciones explícitas (x/y) antes de guardar, para que
+        // admin.html, public.html y el modo offline pinten exactamente lo
+        // mismo que el editor.
+        ['admin', 'public'].forEach(target => {
+            const ids = getUserAllowedSlots(target).map(s => s.id);
+            if (state.gridPc[target]) window.resolveCustomGridLayout(state.gridPc[target], ids, false);
+            if (state.gridMobile[target]) window.resolveCustomGridLayout(state.gridMobile[target], ids, true);
+        });
+
         const payload = {
             user_id: state.currentUser.id,
             global_styles: state.globalStyles,
@@ -2695,6 +2905,18 @@ function bindEvents() {
         window.CustomStoreState.currentDevice = 'mobile';
         $('#custom-viewport-frame').removeClass('mode-pc').addClass('mode-mobile');
         renderGrid();
+    });
+
+    // Columnas del grid (hay un control en el panel lateral y otro en la
+    // barra superior móvil; ambos comparten clase y estado).
+    $(document).off('click.gridCols', '.js-grid-cols-minus').on('click.gridCols', '.js-grid-cols-minus', function() {
+        const isMobile = window.CustomStoreState.currentDevice === 'mobile';
+        setGridColumns(window.tcgGridColumns(currentGridData(), isMobile) - 1);
+    });
+
+    $(document).off('click.gridCols', '.js-grid-cols-plus').on('click.gridCols', '.js-grid-cols-plus', function() {
+        const isMobile = window.CustomStoreState.currentDevice === 'mobile';
+        setGridColumns(window.tcgGridColumns(currentGridData(), isMobile) + 1);
     });
 
     // Mobile Global Styles Drawer Toggle

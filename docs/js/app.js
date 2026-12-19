@@ -6301,6 +6301,26 @@ function renderStoreCustomizationsOnPublic(data) {
         });
     }
 
+    // Posiciones explícitas del grid (las mismas que el editor). Así el link
+    // público y la copia offline respetan el orden y el tamaño elegidos.
+    const publicTileIds = [];
+    $menuGrid.children('.home-menu-item').each(function() {
+        const v = $(this).data('view');
+        if (v) publicTileIds.push('public-' + v);
+    });
+    // Solo slots presentes en esta vista (evita reservar celdas fantasma).
+    publicGrid.order = publicTileIds.slice();
+    const useCustomLayout = window.hasCustomGridLayout ? window.hasCustomGridLayout(publicGrid) : false;
+    const publicLayout = (useCustomLayout && window.resolveCustomGridLayout)
+        ? window.resolveCustomGridLayout(publicGrid, publicTileIds, isMobile)
+        : null;
+    if (publicLayout && window.applyCustomGridContainer) {
+        window.applyCustomGridContainer($menuGrid[0], publicLayout.cols);
+    } else if ($menuGrid[0]) {
+        $menuGrid[0].style.removeProperty('grid-template-columns');
+        $menuGrid[0].style.removeProperty('grid-auto-flow');
+    }
+
     // Apply styles, spans, and stickers to each public home slot
     if (window.__slotBgObserver) window.__slotBgObserver.disconnect();
     $('.home-menu-grid .home-menu-item').each(function() {
@@ -6349,11 +6369,19 @@ function renderStoreCustomizationsOnPublic(data) {
         // El texto del slot siempre queda por encima de stickers y fondo.
         $(this).find('span').css({ position: 'relative', zIndex: 20 });
 
-        // Spans (GRID - supporting both col/row and colSpan/rowSpan)
+        // Posición y tamaño explícitos (resueltos arriba)
         const span = publicGrid.spans && publicGrid.spans[slotId];
+        const pos = publicLayout && publicLayout.positions ? publicLayout.positions[slotId] : null;
         let bgColSpan = 1;
-        if (span) {
-            const maxCols = isMobile ? 2 : 4;
+        if (!publicLayout) {
+            this.style.removeProperty('grid-column');
+            this.style.removeProperty('grid-row');
+        }
+        if (pos && window.applyCustomGridPlacement) {
+            bgColSpan = pos.col;
+            window.applyCustomGridPlacement(this, pos);
+        } else if (span) {
+            const maxCols = window.tcgGridColumns ? window.tcgGridColumns(publicGrid, isMobile) : (isMobile ? 2 : 4);
             const col = Math.min(span.col || span.colSpan || 1, maxCols);
             const row = span.row || span.rowSpan || 1;
             bgColSpan = col;
