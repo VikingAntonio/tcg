@@ -93,6 +93,87 @@
             color: #1e1e2f;
         }
 
+        /* Columnas del grid */
+        .grid-cols-control {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 50px;
+            padding: 4px 6px 4px 12px;
+            box-shadow: var(--nm-shadow);
+            color: var(--text-muted);
+            font-size: 0.8rem;
+            font-weight: 700;
+            user-select: none;
+        }
+
+        .grid-cols-control .grid-cols-label b {
+            color: var(--text-color);
+            font-size: 0.9rem;
+        }
+
+        .grid-cols-btn {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: none;
+            background: #a29bfe;
+            color: #1e1e2f;
+            font-size: 1rem;
+            font-weight: 800;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+
+        .grid-cols-btn:hover:not(:disabled) { transform: scale(1.08); }
+        .grid-cols-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+        /* En PC las columnas se ajustan desde el panel lateral; en móvil,
+           desde la barra superior (donde el panel está plegado). */
+        .top-cols-control { display: none; }
+        .sidebar-cols-control {
+            width: 100%;
+            justify-content: space-between;
+            padding: 3px 5px 3px 12px;
+            box-sizing: border-box;
+        }
+        @media (max-width: 768px) {
+            .top-cols-control { display: inline-flex; }
+        }
+
+        /* Etiqueta flotante mientras se redimensiona un slot */
+        .slot-resize-badge {
+            position: fixed;
+            z-index: 100000;
+            pointer-events: none;
+            background: rgba(15, 23, 42, 0.92);
+            color: #fff;
+            border: 1px solid rgba(162, 155, 254, 0.9);
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 0.75rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+            opacity: 0;
+            transform: translateY(-4px);
+            transition: opacity 0.12s ease, transform 0.12s ease;
+        }
+
+        .slot-resize-badge.active { opacity: 1; transform: translateY(0); }
+
+        body.slot-resizing {
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+
         /* High Contrast Support for Theme-Light across Customization Panels */
         body.theme-light .custom-global-sidebar,
         body.theme-light .unit-custom-modal-card {
@@ -447,14 +528,28 @@
             position: absolute;
             background: #ffcc00;
             border-radius: 50%;
-            width: 12px;
-            height: 12px;
+            width: 14px;
+            height: 14px;
             border: 2px solid #000;
             z-index: 35;
             display: none;
             cursor: pointer;
             box-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
             box-sizing: border-box;
+            touch-action: none;
+        }
+
+        /* Área táctil/clic más generosa que el punto visible. */
+        .slot-resize-dot::after {
+            content: '';
+            position: absolute;
+            inset: -9px;
+            border-radius: 50%;
+        }
+
+        .custom-viewport-frame .tile.slot-resizing {
+            box-shadow: 0 0 0 2px #a29bfe, 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+            z-index: 40 !important;
         }
 
         .custom-viewport-frame .tile.slot-selected .slot-resize-dot {
@@ -2033,6 +2128,13 @@
             <button class="btn-segment" id="btn-device-mobile" data-device="mobile">Celular</button>
         </div>
 
+        <!-- Columnas del grid: en PC vive en el panel lateral; en móvil, aquí -->
+        <div class="grid-cols-control top-cols-control" id="grid-cols-control" title="Columnas del grid: sube el número para poder hacer slots más anchos">
+            <button type="button" class="grid-cols-btn js-grid-cols-minus" aria-label="Menos columnas">−</button>
+            <span class="grid-cols-label">Columnas <b class="js-grid-cols-value">4</b></span>
+            <button type="button" class="grid-cols-btn js-grid-cols-plus" aria-label="Más columnas">+</button>
+        </div>
+
         <button class="btn-action-reset-text" id="btn-reset-all">Restablecer</button>
         <button class="btn-action-save-text" id="btn-save-all">Guardar Cambios</button>
         <button type="button" class="btn-mobile-toggle-styles" id="btn-mobile-toggle-styles">
@@ -2079,6 +2181,15 @@
                     <option value="'Orbitron', sans-serif">Orbitron</option>
                     <option value="'Cinzel', serif">Cinzel</option>
                 </select>
+            </div>
+
+            <div class="compact-field-group">
+                <label>Columnas del grid</label>
+                <div class="grid-cols-control sidebar-cols-control" title="Sube las columnas para poder hacer slots más anchos">
+                    <button type="button" class="grid-cols-btn js-grid-cols-minus" aria-label="Menos columnas">−</button>
+                    <span class="grid-cols-label"><b class="js-grid-cols-value">4</b></span>
+                    <button type="button" class="grid-cols-btn js-grid-cols-plus" aria-label="Más columnas">+</button>
+                </div>
             </div>
         </div>
     </aside>

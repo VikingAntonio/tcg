@@ -5793,6 +5793,25 @@ function renderStoreCustomizationsOnAdmin(data) {
         });
     }
 
+    // El resolver solo debe ver slots que existen en esta vista; si no, los
+    // slots no disponibles reservarían celdas y dejarían huecos.
+    adminGrid.order = $tileGrid.children('.tile').map(function() { return this.id; }).get().filter(Boolean);
+
+    // Posiciones explícitas del grid (compartidas con custom.html). Sin esto,
+    // un slot agrandado se recolocaría solo por el auto-flow del CSS.
+    const adminTileIds = [];
+    $tileGrid.children('.tile').each(function() { if (this.id) adminTileIds.push(this.id); });
+    const useCustomLayout = window.hasCustomGridLayout ? window.hasCustomGridLayout(adminGrid) : false;
+    const adminLayout = (useCustomLayout && window.resolveCustomGridLayout)
+        ? window.resolveCustomGridLayout(adminGrid, adminTileIds, isMobile)
+        : null;
+    if (adminLayout && window.applyCustomGridContainer) {
+        window.applyCustomGridContainer($tileGrid[0], adminLayout.cols);
+    } else if ($tileGrid[0]) {
+        $tileGrid[0].style.removeProperty('grid-template-columns');
+        $tileGrid[0].style.removeProperty('grid-auto-flow');
+    }
+
     // Apply styles, spans, and stickers to each tile
     if (window.__slotBgObserver) window.__slotBgObserver.disconnect();
     $('.tile-grid .tile').each(function() {
@@ -5840,11 +5859,19 @@ function renderStoreCustomizationsOnAdmin(data) {
         // El texto del slot siempre queda por encima de stickers y fondo.
         $(this).find('span').css({ position: 'relative', zIndex: 20 });
 
-        // Spans (supporting both col/row and colSpan/rowSpan)
+        // Posición y tamaño explícitos (resueltos arriba)
         const span = adminGrid.spans && adminGrid.spans[tileId];
+        const pos = adminLayout && adminLayout.positions ? adminLayout.positions[tileId] : null;
         let bgColSpan = 1;
-        if (span) {
-            const maxCols = isMobile ? 2 : 4;
+        if (!adminLayout) {
+            this.style.removeProperty('grid-column');
+            this.style.removeProperty('grid-row');
+        }
+        if (pos && window.applyCustomGridPlacement) {
+            bgColSpan = pos.col;
+            window.applyCustomGridPlacement(this, pos);
+        } else if (span) {
+            const maxCols = window.tcgGridColumns ? window.tcgGridColumns(adminGrid, isMobile) : (isMobile ? 2 : 4);
             const col = Math.min(span.col || span.colSpan || 1, maxCols);
             const row = span.row || span.rowSpan || 1;
             bgColSpan = col;
