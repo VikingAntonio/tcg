@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="css/duelTerminal.css">
     <link rel="stylesheet" href="css/cosmoPaldea.css">
     <link rel="stylesheet" href="css/barajaryg.css">
-    <link rel="stylesheet" href="css/public-inversiones.css?v=239">
+    <link rel="stylesheet" href="css/public-inversiones.css?v=240">
     <link rel="stylesheet" href="css/public-binders.css?v=238">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swiper@9/swiper-bundle.min.css"/>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
@@ -293,7 +293,7 @@
             <div class="sticky-tabs-container" id="public-investment-tabs" style="display: none;">
                 <button class="tab-pill active" data-mode="album">binders</button>
                 <button class="tab-pill" data-mode="slide">vikingSlide</button>
-                <button class="tab-pill" data-mode="list">lista</button>
+                <button class="tab-pill" data-mode="list">columnas</button>
             </div>
 
             <div id="public-investment-categories" class="album-list">
@@ -714,13 +714,17 @@
                     </div>
 
                     <div class="pub-inv-modal-facts">
-                        <div class="pub-inv-modal-fact">
+                        <div class="pub-inv-modal-fact" id="public-inv-modal-rarity-fact">
                             <div class="pub-inv-modal-fact-label">Rareza</div>
                             <div id="public-inv-modal-rarity" class="pub-inv-modal-fact-value">-</div>
                         </div>
-                        <div class="pub-inv-modal-fact">
-                            <div class="pub-inv-modal-fact-label">Cantidad</div>
+                        <div class="pub-inv-modal-fact" id="public-inv-modal-qty-fact">
+                            <div class="pub-inv-modal-fact-label">Cantidad disponible</div>
                             <div id="public-inv-modal-qty" class="pub-inv-modal-fact-value">1</div>
+                        </div>
+                        <div class="pub-inv-modal-fact" id="public-inv-modal-status-fact">
+                            <div class="pub-inv-modal-fact-label">Estado</div>
+                            <div id="public-inv-modal-status" class="pub-inv-modal-fact-value">Disponible</div>
                         </div>
                     </div>
 
