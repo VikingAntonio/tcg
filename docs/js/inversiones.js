@@ -1948,8 +1948,6 @@ function openInvestmentCardModal(card = null, defaultTab = 'inv-tab-resumen') {
         $('#inv-card-notes').val('');
         $('#inv-card-external-id, #inv-card-image-url, #inv-card-set-name, #inv-card-set-number, #inv-card-rarity').val('');
         $('#inv-card-game').val('pokemon');
-        $('#inv-card-market-price-toggle').prop('checked', false);
-        $('#inv-card-market-price-status').text('VENTA').css('color', '#333');
 
         $('#inv-card-public-toggle').prop('checked', true);
         $('#inv-card-public-status').text('PÚBLICO').css('color', '#333');
@@ -1990,10 +1988,6 @@ function openInvestmentCardModal(card = null, defaultTab = 'inv-tab-resumen') {
         $('#inv-card-game').val(card.tcg_game || 'pokemon');
         invResetRarityOptions();
         if (window.MarketPrices && window.MarketPrices.parse(card.set_number || '')) invLoadRarityOptions();
-
-        const showMarket = card.show_market_price === true;
-        $('#inv-card-market-price-toggle').prop('checked', showMarket);
-        $('#inv-card-market-price-status').text(showMarket ? 'MERCADO' : 'VENTA').css('color', showMarket ? '#2f80ed' : '#333');
 
         const isPublic = card.is_public !== false;
         const isAvailable = card.is_available !== false;
@@ -2084,7 +2078,6 @@ $('#btn-save-investment-card').click(async function() {
         extra_images: currentInvExtraImages,
         is_public: $('#inv-card-public-toggle').is(':checked'),
         is_available: $('#inv-card-available-toggle').is(':checked'),
-        show_market_price: $('#inv-card-market-price-toggle').is(':checked'),
         holo_effect: null,
         custom_mask_url: null
     };
@@ -2125,13 +2118,6 @@ $('#btn-save-investment-card').click(async function() {
                 .from('investment_cards')
                 .update(cardData)
                 .eq('id', currentEditingInvCardId);
-            if (err && /show_market_price/i.test(err.message || '')) {
-                delete cardData.show_market_price;
-                ({ error: err } = await _supabase
-                    .from('investment_cards')
-                    .update(cardData)
-                    .eq('id', currentEditingInvCardId));
-            }
             error = err;
             if (!error) {
                 logInvestmentTransaction({
@@ -2156,13 +2142,6 @@ $('#btn-save-investment-card').click(async function() {
                 .from('investment_cards')
                 .insert([cardData])
                 .select();
-            if (ins.error && /show_market_price/i.test(ins.error.message || '')) {
-                delete cardData.show_market_price;
-                ins = await _supabase
-                    .from('investment_cards')
-                    .insert([cardData])
-                    .select();
-            }
             const { data: newCards, error: err } = ins;
             error = err;
             if (!error && newCards.length > 0) {
@@ -2904,9 +2883,4 @@ $('#inv-card-rarity-options').on('change', function () {
     const value = $(this).val();
     if (value === '' || value === null) return;
     invApplyRarityOption(parseInt(value, 10));
-});
-
-$('#inv-card-market-price-toggle').on('change', function () {
-    const on = $(this).is(':checked');
-    $('#inv-card-market-price-status').text(on ? 'MERCADO' : 'VENTA').css('color', on ? '#2f80ed' : '#333');
 });

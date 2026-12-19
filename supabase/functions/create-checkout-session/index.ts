@@ -12,35 +12,6 @@ const DEFAULT_PREMIUM_PRICE_MXN = 300;
 // Stripe exige un mínimo de 10 MXN por cargo
 const MIN_CHARGE_MXN = 10;
 
-// Tipo de cambio USD -> MXN (mismas fuentes que js/market-rate.js). Si fallan,
-// 20 MXN por dólar. Así el cobro coincide con el precio que muestra el link.
-const FALLBACK_USD_MXN = 20;
-let usdMxnCache: { rate: number; at: number } | null = null;
-
-async function usdToMxnRate(): Promise<number> {
-  if (usdMxnCache && Date.now() - usdMxnCache.at < 24 * 60 * 60 * 1000) return usdMxnCache.rate;
-  const ok = (n: number) => Number.isFinite(n) && n > 5 && n < 100;
-  try {
-    const res = await fetch("https://open.er-api.com/v6/latest/USD");
-    const data = await res.json();
-    const rate = Number(data?.rates?.MXN);
-    if (ok(rate)) {
-      usdMxnCache = { rate, at: Date.now() };
-      return rate;
-    }
-  } catch (_) { /* siguiente fuente */ }
-  try {
-    const res = await fetch("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json");
-    const data = await res.json();
-    const rate = Number(data?.usd?.mxn);
-    if (ok(rate)) {
-      usdMxnCache = { rate, at: Date.now() };
-      return rate;
-    }
-  } catch (_) { /* respaldo fijo */ }
-  return FALLBACK_USD_MXN;
-}
-
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -81,11 +52,9 @@ function appendSimpleLineItem(params: URLSearchParams, index: number, name: stri
   }
 }
 
-async function resolveCartItem(supabase: any, raw: any, fallbackSellerId: string | null) {
+async function resolveCartItem(supabase: any, raw: any) {
   const id = raw?.id || raw?.product_id;
   if (!id) return { error: "Hay un artículo inválido en el carrito." };
-
-  const qty = Math.max(1, Math.min(99, parseInt(raw?.quantity ?? raw?.cart_quantity) || 1));
 
   // Los apartados/preventas se liquidan en tienda (no son un cargo único)
   if (raw?.is_preorder || raw?.preorder_id) {
@@ -102,102 +71,30 @@ async function resolveCartItem(supabase: any, raw: any, fallbackSellerId: string
   const isInvestment = String(raw?.type || "").toLowerCase() === "investment";
 
   if (isInvestment) {
-    // select("*") para tolerar proyectos sin la columna show_market_price.
-    const { data } = await supabase
-      .from("investment_cards")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-    if (!data) return { error: `La carta "${raw?.name || id}" ya no está disponible.` };
-    // Se cobra lo mismo que muestra el link público: el precio de mercado si la
-    // carta lo tiene activado, si no el de venta (con el de mercado de respaldo).
-    const salePrice = Number(data.sale_price) || 0;
-    const marketPrice = Number(data.current_price) || 0;
-    const useMarket = data.show_market_price === true && marketPrice > 0;
-    const price = useMarket
-      ? Math.round(marketPrice * (await usdToMxnRate()) * 100) / 100
-      : (salePrice > 0 ? salePrice : marketPrice);
-    if (price <= 0) return { error: `La carta "${data.card_name || raw?.name || id}" no tiene precio de venta configurado.` };
-    const stock = parseInt(data.quantity);
-    if (Number.isFinite(stock) && stock <= 0) {
-      return { error: `"${data.card_name || raw?.name || id}" está agotado.` };
-    }
-    if (Number.isFinite(stock) && qty > stock) {
-      return { error: `Solo quedan ${stock} unidad(es) de "${data.card_name || raw?.name || id}".` };
-    }
-    return {
-      item: {
-        id: String(data.id),
-        source: "investment",
-        name: data.card_name || raw?.name || "Carta",
-        image_url: data.image_url || "",
-        price,
-        quantity: qty,
-        seller_id: data.user_id || fallbackSellerId || null,
-      },
-    };
+    // Las cartas se coordinan directamente con el vendedor (WhatsApp/Messenger).
+    return { error: "Las cartas se pagan directamente con el vendedor por WhatsApp o Messenger." };
   }
 
-  // Producto sellado
+  // Producto sellado: cada vendedor coordina su venta por WhatsApp/Messenger.
   const { data: sealed } = await supabase
     .from("sealed_products")
-    .select("id, name, image_url, price, stock, quantity, user_id")
+    .select("id, name")
     .eq("id", id)
     .maybeSingle();
 
   if (sealed) {
-    const price = Number(sealed.price) || 0;
-    if (price <= 0) return { error: `"${sealed.name || id}" no tiene precio configurado.` };
-    const stock = sealed.stock !== undefined && sealed.stock !== null ? parseInt(sealed.stock) : NaN;
-    if (Number.isFinite(stock) && stock <= 0) {
-      return { error: `"${sealed.name || id}" está agotado.` };
-    }
-    if (Number.isFinite(stock) && qty > stock) {
-      return { error: `Solo quedan ${stock} unidad(es) de "${sealed.name || id}".` };
-    }
-    return {
-      item: {
-        id: String(sealed.id),
-        source: "sealed",
-        name: sealed.name || "Producto",
-        image_url: sealed.image_url || "",
-        price,
-        quantity: qty,
-        seller_id: sealed.user_id || fallbackSellerId || null,
-      },
-    };
+    return { error: `"${sealed.name || raw?.name || id}" es un producto sellado: su pago se coordina directamente con el vendedor por WhatsApp o Messenger.` };
   }
 
-  // Carta / accesorio de la base general
-  // `select("*")` a propósito: `quantity` puede no existir todavía en el
-  // proyecto (migración O) y una lista de columnas rompería el SELECT entero.
+  // Carta de la base general: no se cobra con tarjeta.
   const { data: card } = await supabase
     .from("viking_data")
-    .select("*")
+    .select("id, name")
     .eq("id", id)
     .maybeSingle();
 
   if (card) {
-    const price = Number(String(card.price ?? "").replace(/[^0-9.]/g, "")) || 0;
-    if (price <= 0) return { error: `"${card.name || id}" no tiene precio configurado.` };
-    const stock = parseInt(card.quantity);
-    if (Number.isFinite(stock) && stock <= 0) {
-      return { error: `"${card.name || id}" está agotado.` };
-    }
-    if (Number.isFinite(stock) && qty > stock) {
-      return { error: `Solo quedan ${stock} unidad(es) de "${card.name || id}".` };
-    }
-    return {
-      item: {
-        id: String(card.id),
-        source: "card",
-        name: card.name || "Carta",
-        image_url: card.image_url || "",
-        price,
-        quantity: qty,
-        seller_id: card.user_id || fallbackSellerId || null,
-      },
-    };
+    return { error: `"${card.name || raw?.name || id}" es una carta: su pago se coordina directamente con el vendedor por WhatsApp o Messenger.` };
   }
 
   return { error: `"${raw?.name || id}" ya no está disponible en la tienda.` };
@@ -588,7 +485,7 @@ serve(async (req) => {
 
       const resolved: any[] = [];
       for (const raw of rawItems) {
-        const res = await resolveCartItem(supabase, raw, reqBody.seller_id || null);
+        const res = await resolveCartItem(supabase, raw);
         if (!res || res.error) {
           return json({ error: res?.error || "Hay un artículo que ya no está disponible." }, 400);
         }

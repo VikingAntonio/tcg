@@ -5229,9 +5229,6 @@ async function showGeneralEventDetails(id) {
 // --- PUBLIC INVESTMENTS ---
 
 async function loadPublicInvestmentCategories() {
-    // Precarga el tipo de cambio para que el primer pintado ya salga en pesos.
-    refreshPublicInvWithRate();
-
     return new Promise(async (resolve) => {
         let userId = window.currentStoreId;
         const identifier = window.currentStoreIdentifier || new URLSearchParams(window.location.search).get('id') || new URLSearchParams(window.location.search).get('store') || new URLSearchParams(window.location.search).get('user');
@@ -5338,7 +5335,6 @@ async function openPublicInvestmentCategory(cat) {
     // Filter out private cards so public cards reflow gaplessly
     publicInvCards = (cards || []).filter(c => c.is_public !== false);
     renderPublicInvestmentCards();
-    refreshPublicInvWithRate();
 }
 
 $(document).on('click', '#public-investment-tabs .tab-pill', function() {
@@ -5368,27 +5364,13 @@ function renderPublicInvestmentCards() {
     }
 }
 
-// En el link público se muestra el precio de venta (lo que el dueño pide por
-// la carta), no el precio de mercado. Solo si no hay precio de venta fijado
-// se usa el de mercado como respaldo para no mostrar $0.00.
-// La carta puede mostrar su precio de mercado (USD) en vez del de venta.
-function publicInvUsesMarketPrice(card) {
-    const market = parseFloat(card && card.current_price);
-    return !!(card && card.show_market_price === true && Number.isFinite(market) && market > 0);
-}
-
-function publicInvMarketPriceMxn(card) {
-    const usd = parseFloat(card && card.current_price);
-    if (!Number.isFinite(usd) || usd <= 0) return 0;
-    if (window.MarketRate) return window.MarketRate.convert(usd);
-    return Math.round(usd * 20 * 100) / 100;
-}
-
+// En el link público siempre se muestra el precio de venta (lo que el dueño
+// pide por la carta). Solo si no hay precio de venta fijado se usa el de
+// mercado como respaldo para no mostrar $0.00.
 function publicInvSalePrice(card) {
-    const market = parseFloat(card && card.current_price);
-    if (publicInvUsesMarketPrice(card)) return publicInvMarketPriceMxn(card);
     const sale = parseFloat(card && card.sale_price);
     if (Number.isFinite(sale) && sale > 0) return sale;
+    const market = parseFloat(card && card.current_price);
     return Number.isFinite(market) && market > 0 ? market : 0;
 }
 
@@ -5396,18 +5378,13 @@ function publicInvPriceLabel(card) {
     return `$${publicInvSalePrice(card).toFixed(2)}`;
 }
 
-// El tipo de cambio llega después del primer pintado: al tenerlo se repinta.
-function refreshPublicInvWithRate() {
-    if (!window.MarketRate) return;
-    window.MarketRate.get()
-        .then(() => {
-            if (currentPublicInvCategory && publicInvCards.length) renderPublicInvestmentCards();
-        })
-        .catch(() => {});
-}
-
 function publicInvIsAvailable(card) {
-    return card.is_available !== false;
+    if (!card || card.is_available === false || card.is_sold === true) return false;
+    // Stock 0 = agotado aunque el interruptor de disponibilidad siga encendido.
+    const rawQty = card.quantity;
+    if (rawQty === null || rawQty === undefined || rawQty === '') return true;
+    const qty = parseInt(rawQty, 10);
+    return !Number.isFinite(qty) || qty > 0;
 }
 
 function renderPublicInvAlbumMode($container) {
@@ -5586,41 +5563,48 @@ function renderPublicInvSlideMode($container) {
 }
 
 function renderPublicInvListMode($container) {
+    // Modo columnas: 6 por fila en PC y 3 por fila en móvil. La carta muestra
+    // solo imagen, nombre, rareza (recortada si no cabe) y precio; el sello
+    // AGOTADO va sobre la imagen. El popup con el resto de datos se abre al
+    // tocar la carta.
     $container.addClass('investment-list-layout').removeClass('investment-slide-layout investment-album-layout');
-    const $list = $('<div class="pub-inv-list"></div>');
+    const $grid = $('<div class="pub-inv-grid"></div>');
 
     publicInvCards.forEach(card => {
         const isUnavailable = !publicInvIsAvailable(card);
-        const unavailableBadge = isUnavailable ? `<span class="pub-inv-list-out"><i class="fas fa-ban"></i> Agotado</span>` : '';
         const stampOverlay = isUnavailable ? `<div class="inv-stamp-unavailable">AGOTADO</div>` : '';
+        const rarity = (card.rarity || '').trim();
+        const rarityHtml = rarity ? `<div class="pub-inv-grid-rarity">${escapeHtml(rarity)}</div>` : '';
 
         const $item = $(`
-            <div class="pub-inv-list-item" data-id="${card.id}">
-                <div class="pub-inv-list-img">
-                    <img src="${optImg(card.image_url, 400)}" alt="${escapeHtml(card.card_name || 'Carta')}">
+            <div class="pub-inv-grid-card" data-id="${card.id}" tabindex="0" role="button">
+                <div class="pub-inv-grid-media">
+                    <img src="${optImg(card.image_url, 400)}" alt="${escapeHtml(card.card_name || 'Carta')}" loading="lazy" decoding="async">
                     ${stampOverlay}
                 </div>
-                <div class="pub-inv-list-details">
-                    <div class="pub-inv-list-name">${escapeHtml(card.card_name || 'Carta')} ${unavailableBadge}</div>
-                    <div class="pub-inv-list-set">${escapeHtml(card.set_name || '')}${card.rarity ? ' · ' + escapeHtml(card.rarity) : ''}</div>
-                </div>
-                <div class="pub-inv-list-price">
-                    <span>Precio</span>
-                    <b>${publicInvPriceLabel(card)}</b>
+                <div class="pub-inv-grid-body">
+                    <div class="pub-inv-grid-name">${escapeHtml(card.card_name || 'Carta')}</div>
+                    ${rarityHtml}
+                    <div class="pub-inv-grid-price">${publicInvPriceLabel(card)}</div>
                 </div>
             </div>
         `);
         if (card.show_foil && card.holo_effect && typeof window.applyFoilToElement === 'function') {
-            window.applyFoilToElement($item.find('.pub-inv-list-img'), card.holo_effect, card.custom_mask_url);
+            window.applyFoilToElement($item.find('.pub-inv-grid-media'), card.holo_effect, card.custom_mask_url);
         }
         $item.on('click', function(e) {
             e.stopPropagation();
             e.preventDefault();
             openPublicInvestmentCardModal(card);
+        }).on('keydown', function(e) {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                openPublicInvestmentCardModal(card);
+            }
         });
-        $list.append($item);
+        $grid.append($item);
     });
-    $container.append($list);
+    $container.append($grid);
 }
 
 const publicInvZoomState = {
@@ -5968,14 +5952,37 @@ function openPublicInvestmentCardModal(card) {
         ? (window.optImg ? window.optImg(galleryImages[0], 800) : galleryImages[0])
         : 'https://vikingtcg.xyz/favi.png';
     $('#public-inv-modal-img').attr('src', mainImage);
-    $('#public-inv-modal-title').text(card.card_name || 'Carta');
-    $('#public-inv-modal-set').text(`${card.set_name || ''} ${card.set_number ? '#' + card.set_number : ''}`.trim() || 'Colección');
+
+    const cardName = (card.card_name || '').trim();
+    $('#public-inv-modal-title').text(cardName || 'Carta');
+
+    // Solo se muestran los datos que el dueño llenó: si un campo está vacío se
+    // oculta su bloque en vez de mostrar un texto de relleno.
+    const setText = [card.set_name, card.set_number ? '#' + card.set_number : '']
+        .map(v => (v || '').trim())
+        .filter(Boolean)
+        .join(' ');
+    $('#public-inv-modal-set').text(setText).toggle(!!setText);
+
     $('#public-inv-modal-price').text(publicInvPriceLabel(card));
-    $('#public-inv-modal-rarity').text(card.rarity || 'Normal');
+
+    const rarity = (card.rarity || '').trim();
+    $('#public-inv-modal-rarity').text(rarity);
+    $('#public-inv-modal-rarity-fact').toggle(!!rarity);
 
     const isAvailable = publicInvIsAvailable(card);
-    const maxQty = Math.max(1, parseInt(card.quantity) || 1);
-    $('#public-inv-modal-qty').text(isAvailable ? maxQty : 0);
+    const rawQty = card.quantity;
+    const hasQty = rawQty !== null && rawQty !== undefined && rawQty !== ''
+        && Number.isFinite(parseInt(rawQty, 10));
+    const availableQty = hasQty ? Math.max(0, parseInt(rawQty, 10)) : 0;
+    const maxQty = hasQty ? Math.max(1, availableQty) : 99;
+    $('#public-inv-modal-qty').text(isAvailable ? availableQty : 0);
+    $('#public-inv-modal-qty-fact').toggle(hasQty);
+
+    $('#public-inv-modal-status')
+        .text(isAvailable ? 'Disponible' : 'Agotado')
+        .toggleClass('is-unavailable', !isAvailable);
+    $('#public-inv-modal-status-fact').show();
 
     if (!isAvailable) {
         $('#public-inv-modal-stamp').html('<div class="inv-stamp-unavailable">AGOTADO</div>').show();
@@ -6064,7 +6071,10 @@ $(document).on('click', '#btn-public-inv-add-cart', function(e) {
     e.preventDefault();
     const card = window.currentPublicInvCard;
     if (!card || !publicInvIsAvailable(card)) return;
-    const maxAvail = Math.max(1, parseInt(card.quantity) || 1);
+    const rawQty = card.quantity;
+    const hasQty = rawQty !== null && rawQty !== undefined && rawQty !== ''
+        && Number.isFinite(parseInt(rawQty, 10));
+    const maxAvail = hasQty ? Math.max(1, parseInt(rawQty, 10)) : 99;
     const qty = Math.min(maxAvail, Math.max(1, parseInt($('#pub-inv-qty-input').val()) || 1));
     Cart.add({
         id: card.id,
