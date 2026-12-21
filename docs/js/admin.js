@@ -5840,10 +5840,15 @@ function renderStoreCustomizationsOnAdmin(data) {
         // Editable label + colored text outline
         const customTitle = String(slotConfig.custom_title || '').trim();
         const $label = $(this).find('span').first();
+        const hasTextCustom = Boolean(customTitle || slotConfig.font_size || slotConfig.text_border_color || slotConfig.text_strike || slotConfig.text_color);
         if ($label.length) {
             if (!$label.data('originalLabel')) $label.data('originalLabel', $label.text());
             $label.text(customTitle || $label.data('originalLabel'));
-            $label.css('text-decoration', slotConfig.text_strike ? 'line-through' : '');
+            $label.addClass('slot-label-text');
+            $label.css({
+                'letter-spacing': hasTextCustom ? '0.5px' : '',
+                'text-decoration': slotConfig.text_strike ? 'line-through' : ''
+            });
         }
         const textBorder = slotConfig.text_border_color || '';
         const textBorderWidth = slotConfig.text_border_width !== undefined ? Number(slotConfig.text_border_width) : 1.5;
@@ -5877,6 +5882,14 @@ function renderStoreCustomizationsOnAdmin(data) {
             bgColSpan = col;
             this.style.setProperty('grid-column', `span ${col}`, 'important');
             this.style.setProperty('grid-row', `span ${row}`, 'important');
+        }
+
+        // Nunca recortar el texto: mismo ajuste que en el editor.
+        if ($label.length && window.fitSlotLabelText) {
+            window.fitSlotLabelText($label[0], this, {
+                fontSize: window.slotFontSizePx ? window.slotFontSizePx(fontSize) : 0,
+                useDataset: false
+            });
         }
 
         // Background image (fills the slot, panned/zoomed by the owner)
@@ -5935,6 +5948,22 @@ function renderStoreCustomizationsOnAdmin(data) {
             $(this).append($layer);
         }
     });
+
+    // Al cambiar el ancho de la ventana los slots cambian de tamano: volver a
+    // ajustar el texto para que siga sin recortarse.
+    if (!window.__adminSlotLabelResizeBound) {
+        window.__adminSlotLabelResizeBound = true;
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                if (window.fitSlotLabelsIn) window.fitSlotLabelsIn($('.tile-grid')[0]);
+            }, 120);
+        });
+    }
+    if (window.refitSlotLabelsWhenFontsReady) {
+        window.refitSlotLabelsWhenFontsReady(() => $('.tile-grid')[0]);
+    }
 }
 
 async function applyStoreCustomizationsToAdmin() {

@@ -6350,10 +6350,18 @@ function renderStoreCustomizationsOnPublic(data) {
         // Editable label + colored text outline
         const customTitle = String(slotConfig.custom_title || '').trim();
         const $label = $(this).find('span').first();
+        const hasTextCustom = Boolean(customTitle || slotConfig.font_size || slotConfig.text_border_color || slotConfig.text_strike || slotConfig.text_color);
         if ($label.length) {
             if (!$label.data('originalLabel')) $label.data('originalLabel', $label.text());
             $label.text(customTitle || $label.data('originalLabel'));
-            $label.css('text-decoration', slotConfig.text_strike ? 'line-through' : '');
+            $label.addClass('slot-label-text');
+            // El editor no pone mayusculas ni espacia las letras: si el dueno
+            // personalizo el texto, el link publico se ve igual que el editor.
+            $label.css({
+                'text-transform': hasTextCustom ? 'none' : '',
+                'letter-spacing': hasTextCustom ? '0.5px' : '',
+                'text-decoration': slotConfig.text_strike ? 'line-through' : ''
+            });
         }
         const textBorder = slotConfig.text_border_color || '';
         const textBorderWidth = slotConfig.text_border_width !== undefined ? Number(slotConfig.text_border_width) : 1.5;
@@ -6387,6 +6395,19 @@ function renderStoreCustomizationsOnPublic(data) {
             bgColSpan = col;
             this.style.setProperty('grid-column', `span ${col}`, 'important');
             this.style.setProperty('grid-row', `span ${row}`, 'important');
+        }
+
+        // Nunca recortar el texto: mismo ajuste que en el editor. Va despues de
+        // colocar el slot para medir su ancho definitivo. Si el dueno
+        // personalizo el texto sin fijar tamano, se usa el mismo tamano base
+        // que el editor (1.1rem) para que ambos se vean igual.
+        if ($label.length && window.fitSlotLabelText) {
+            const configuredPx = window.slotFontSizePx ? window.slotFontSizePx(fontSize) : 0;
+            const editorBasePx = 1.1 * (parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16);
+            window.fitSlotLabelText($label[0], this, {
+                fontSize: configuredPx || (hasTextCustom ? editorBasePx : 0),
+                useDataset: false
+            });
         }
 
         // Background image (fills the slot, panned/zoomed by the owner)
@@ -6445,6 +6466,22 @@ function renderStoreCustomizationsOnPublic(data) {
             $(this).append($layer);
         }
     });
+
+    // Al cambiar el ancho de la ventana los slots cambian de tamano: volver a
+    // ajustar el texto para que siga sin recortarse.
+    if (!window.__publicSlotLabelResizeBound) {
+        window.__publicSlotLabelResizeBound = true;
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                if (window.fitSlotLabelsIn) window.fitSlotLabelsIn($('.home-menu-grid')[0]);
+            }, 120);
+        });
+    }
+    if (window.refitSlotLabelsWhenFontsReady) {
+        window.refitSlotLabelsWhenFontsReady(() => $('.home-menu-grid')[0]);
+    }
 }
 
 async function applyStoreCustomizationsToPublic(storeUserId) {
