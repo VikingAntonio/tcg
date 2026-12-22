@@ -1502,10 +1502,7 @@ window.searchExternalCard = async function(inputSelector, resultsSelector, onSel
 
             // Execute Pokémon sub-searches concurrently
             const pkSearchPromises = [
-                // 1. Query TCGAPI.dev (Fast & reliable)
-                searchTCGAPI(q, 'pokemon', 3500),
-
-                // 2. Query official Pokémon TCG API with fallbacks and 4000ms timeout
+                // Official Pokémon TCG API with fallbacks and 4000ms timeout
                 (async () => {
                     try {
                         const headers = { "User-Agent": "Mozilla/5.0", "Accept": "application/json" };
@@ -1634,17 +1631,16 @@ window.searchExternalCard = async function(inputSelector, resultsSelector, onSel
             // Viking Search
             (query.length >= 1 && !filters.format) ? (typeof VikingData !== 'undefined' ? VikingData.search(query) : Promise.resolve([])) : Promise.resolve([]),
 
-            // TCGAPI.dev (Other games)
+            // TCGAPI.dev: una sola petición por búsqueda. La cuota es diaria y
+            // cada juego consultado gasta una; los demás juegos ya los cubren
+            // las fuentes gratuitas de arriba.
             (!filters.format) ? searchTCGAPI(query, 'yugioh') : Promise.resolve([]),
-            (!filters.format) ? searchTCGAPI(query, 'magic') : Promise.resolve([]),
-            (!filters.format) ? searchTCGAPI(query, 'onepiece') : Promise.resolve([]),
-            (!filters.format) ? searchTCGAPI(query, 'lorcana') : Promise.resolve([]),
 
             // YAML Yugi Rush Duel
             (filters.format && filters.format.toLowerCase() === 'rush duel') ? window.searchYamlYugiRush(query, filters, signal) : Promise.resolve([])
         ];
 
-        const [ygName, ygCode, ygSpecial, pkResults, lorResults, vikResults, tcgYgo, tcgMg, tcgOp, tcgLor, rushResults] = await Promise.all(searchPromises);
+        const [ygName, ygCode, ygSpecial, pkResults, lorResults, vikResults, tcgYgo, rushResults] = await Promise.all(searchPromises);
 
         let combinedResults = [];
 
@@ -1664,9 +1660,9 @@ window.searchExternalCard = async function(inputSelector, resultsSelector, onSel
         }
 
         // Process TCGAPI Results
-        [tcgYgo, tcgMg, tcgOp, tcgLor].forEach(list => {
-            combinedResults.push(...list);
-        });
+        if (Array.isArray(tcgYgo)) {
+            combinedResults.push(...tcgYgo);
+        }
 
         // Process Lorcana Results
         const lorResultsSafe = Array.isArray(lorResults) ? lorResults : [];
