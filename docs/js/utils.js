@@ -360,6 +360,137 @@ window.hasCustomGridLayout = function (gridData) {
     });
 };
 
+// ---------------------------------------------------------------------------
+// Texto de los slots: mismo resultado en el editor y en el link publico
+// ---------------------------------------------------------------------------
+// El texto se pinta con el tamano que elige el dueno, pero nunca se recorta:
+// si no cabe en el ancho real del slot se reduce lo justo para que quepa. El
+// editor (custom.html), el panel (admin.html), el link publico (public.html) y
+// la copia sin conexion usan la misma funcion, asi que lo que se ve al editar
+// es lo que se publica.
+window.slotFontSizePx = function (value) {
+    if (value === undefined || value === null || value === '') return 0;
+    if (typeof value === 'number') return value > 0 ? value : 0;
+    const str = String(value).trim();
+    if (/^-?\d*\.?\d+px$/i.test(str)) return parseFloat(str) || 0;
+    if (/^-?\d*\.?\d+rem$/i.test(str)) {
+        return (parseFloat(str) || 0) * (parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16);
+    }
+    if (/^-?\d*\.?\d+em$/i.test(str)) {
+        return (parseFloat(str) || 0) * (parseFloat(window.getComputedStyle(document.body).fontSize) || 16);
+    }
+    const n = parseFloat(str);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+// Mide una sola palabra con el estilo actual de la etiqueta. Sirve para saber
+// si, al partir el texto en varias lineas, la palabra mas larga cabe.
+function measureLabelWord(labelEl, word) {
+    const probe = document.createElement('span');
+    const cs = window.getComputedStyle(labelEl);
+    probe.textContent = word;
+    probe.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;pointer-events:none;';
+    probe.style.fontFamily = cs.fontFamily;
+    probe.style.fontSize = cs.fontSize;
+    probe.style.fontWeight = cs.fontWeight;
+    probe.style.fontStyle = cs.fontStyle;
+    probe.style.letterSpacing = cs.letterSpacing;
+    probe.style.textTransform = cs.textTransform;
+    document.body.appendChild(probe);
+    const width = probe.getBoundingClientRect().width;
+    probe.remove();
+    return width;
+}
+
+window.fitSlotLabelText = function (labelEl, containerEl, opts) {
+    if (!labelEl || !containerEl) return;
+    const options = opts || {};
+    const minPx = Number(options.min) > 0 ? Number(options.min) : 8;
+    const inset = options.inset !== undefined ? Math.max(0, Number(options.inset)) : 4;
+
+    let base = Number(options.fontSize);
+    if (!(base > 0) && options.useDataset !== false) {
+        base = parseFloat(labelEl.dataset.slotLabelBase || '') || 0;
+    }
+    if (!(base > 0)) base = parseFloat(window.getComputedStyle(labelEl).fontSize) || 17;
+    labelEl.dataset.slotLabelBase = String(base);
+
+    labelEl.style.setProperty('max-width', 'none', 'important');
+    labelEl.style.setProperty('font-size', `${base}px`, 'important');
+    labelEl.style.removeProperty('overflow-wrap');
+    labelEl.style.removeProperty('line-height');
+
+    // Primero sin partir: asi el alto del slot vuelve a su tamano nominal.
+    labelEl.style.setProperty('white-space', 'nowrap', 'important');
+    const containerStyle = window.getComputedStyle(containerEl);
+    const labelStyle = window.getComputedStyle(labelEl);
+    const paddingY = (parseFloat(containerStyle.paddingTop) || 0) + (parseFloat(containerStyle.paddingBottom) || 0);
+    // El borde de letra (`-webkit-text-stroke`) se dibuja fuera del glifo.
+    const strokePx = parseFloat(labelStyle.webkitTextStrokeWidth) || 0;
+    const sideInset = inset + strokePx;
+
+    // `clientWidth` es el ancho interior del slot (incluye su padding), que es
+    // hasta donde puede llegar el texto antes de que `overflow:hidden` lo corte.
+    const available = Math.max(0, containerEl.clientWidth - sideInset * 2);
+    // En vertical no se puede pasar del alto nominal: si el texto crece, la
+    // fila del grid crece con el y mueve el resto del menu.
+    const availableHeight = Math.max(0, containerEl.clientHeight - paddingY - sideInset * 2);
+    if (!(available > 0)) return;
+
+    if (!(labelEl.getBoundingClientRect().width > available)) return;
+
+    const words = String(labelEl.textContent || '').trim().split(/\s+/).filter(Boolean);
+    if (words.length > 1) {
+        // Texto de varias palabras: se prefiere partirlo en dos lineas antes
+        // que encogerlo, siempre que quepa en el alto del slot.
+        labelEl.style.setProperty('white-space', 'normal', 'important');
+        const longestWord = words.reduce((a, b) => (b.length > a.length ? b : a));
+        const wrappedHeight = labelEl.getBoundingClientRect().height;
+        const longestFits = measureLabelWord(labelEl, longestWord) <= available;
+        if (longestFits && (!(availableHeight > 0) || wrappedHeight <= availableHeight + 0.5)) return;
+        labelEl.style.setProperty('white-space', 'nowrap', 'important');
+    }
+
+    // Ajuste iterativo: el ancho medido incluye subpixeles y el espaciado de
+    // letras, asi que se recalcula hasta que quepa (maximo 3 pasos).
+    let size = base;
+    for (let i = 0; i < 3; i++) {
+        const width = labelEl.getBoundingClientRect().width;
+        if (width <= available) break;
+        size = Math.max(minPx, Math.floor((size * available / width) * 0.995 * 100) / 100);
+        labelEl.style.setProperty('font-size', `${size}px`, 'important');
+    }
+
+    // Si ni asi cabe (una sola palabra enorme), se permite partir en cualquier
+    // punto en vez de recortar letras.
+    if (labelEl.getBoundingClientRect().width > available + 0.5) {
+        labelEl.style.setProperty('white-space', 'normal', 'important');
+        labelEl.style.setProperty('overflow-wrap', 'anywhere', 'important');
+        labelEl.style.setProperty('line-height', '1.05', 'important');
+    }
+};
+
+// Ajusta todas las etiquetas dentro de un contenedor. Se usa tras renderizar y
+// al cambiar el tamano de la ventana.
+window.fitSlotLabelsIn = function (root, opts) {
+    const el = root && root.jquery ? root[0] : root;
+    if (!el || !el.querySelectorAll) return;
+    el.querySelectorAll('.slot-title-text, .slot-label-text').forEach(label => {
+        const tile = label.closest('[data-slot-id]') || label.closest('.tile, .home-menu-item');
+        if (tile) window.fitSlotLabelText(label, tile, opts);
+    });
+};
+
+// La tipografia se carga con `display=swap`: al llegar la fuente real el texto
+// cambia de ancho. Se reajusta una vez para que no se corte.
+window.refitSlotLabelsWhenFontsReady = function (getRoot) {
+    if (!document.fonts || !document.fonts.ready || !window.fitSlotLabelsIn) return;
+    document.fonts.ready.then(() => {
+        const root = typeof getRoot === 'function' ? getRoot() : getRoot;
+        if (root) window.fitSlotLabelsIn(root);
+    }).catch(() => {});
+};
+
 // Helper to safely parse and normalize deck counters (single string, JSON array, or list, up to 3).
 // Devuelve las URLs tal cual están guardadas: sirve también para editar y
 // volver a guardar el deck sin incrustar transformaciones de imagen.

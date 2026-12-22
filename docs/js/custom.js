@@ -418,6 +418,8 @@ function applyLayoutToDom(layout) {
     if ((window.scrollX || 0) !== sx || (window.scrollY || 0) !== sy) {
         window.scrollTo(sx, sy);
     }
+    // El slot cambio de tamano: reajustar su texto (sin volver a renderizar).
+    if (typeof scheduleSlotLabelFit === 'function') scheduleSlotLabelFit();
 }
 
 // Recalcula posiciones con el estado actual y las aplica al DOM.
@@ -656,6 +658,15 @@ function renderGrid() {
         renderSlotStickers($slot.find('.slot-stickers-layer'), getSlotStickersForView(slotConfig), slotId);
         bindInlineTextTools($slot, slotId);
         $grid.append($slot);
+
+        // El texto se ajusta al ancho real del slot: lo que se ve al editar es
+        // exactamente lo que se publica (nunca se recorta una letra).
+        if (window.fitSlotLabelText) {
+            window.fitSlotLabelText($slot.find('.slot-title-text')[0], $slot[0], {
+                fontSize: window.slotFontSizePx ? window.slotFontSizePx(slotConfig.font_size) : 0,
+                useDataset: false
+            });
+        }
     });
 
     bindSlotInteractions();
@@ -671,6 +682,36 @@ function renderGrid() {
         void $grid[0].offsetHeight;
         window.scrollTo(scrollX, scrollY);
     }
+
+    // Al cambiar el ancho de la ventana los slots cambian de tamano: volver a
+    // ajustar el texto para que siga sin recortarse.
+    if (!window.__editorSlotLabelResizeBound) {
+        window.__editorSlotLabelResizeBound = true;
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(scheduleSlotLabelFit, 120);
+        });
+    }
+    if (window.refitSlotLabelsWhenFontsReady) {
+        window.refitSlotLabelsWhenFontsReady(() => $('#custom-grid-container')[0]);
+    }
+}
+
+// Reajusta el texto de los slots sin re-renderizar el grid (redimensionar a
+// mano o cambiar el numero de columnas). Se agrupa en un frame.
+let slotLabelFitFrame = null;
+function scheduleSlotLabelFit() {
+    if (slotLabelFitFrame) return;
+    slotLabelFitFrame = requestAnimationFrame(() => {
+        slotLabelFitFrame = null;
+        if (!window.fitSlotLabelsIn) return;
+        window.fitSlotLabelsIn($('#custom-grid-container')[0]);
+        const $preview = $('#slot-preview');
+        if ($preview.length && $preview.find('.tile').length) {
+            window.fitSlotLabelsIn($preview[0]);
+        }
+    });
 }
 
 function clearSlotEditorPreview() {
@@ -844,6 +885,19 @@ function applyTextStylesToTile($tile, sc, state, scale = 1) {
     else $label[0].style.removeProperty('font-size');
 
     $label[0].style.setProperty('text-decoration', sc.text_strike ? 'line-through' : 'none');
+
+    // Mismo ajuste que en el link publico: el tamano elegido es el maximo y
+    // solo se reduce si el texto no cabe en el slot.
+    if (window.fitSlotLabelText) {
+        const basePx = window.slotFontSizePx ? window.slotFontSizePx(sc.font_size) : 0;
+        // 17.6px = 1.1rem, el tamano base de `.slot-title-text`. No se lee del
+        // propio tile para no reescalar dos veces el clon del preview.
+        const baseForTile = basePx || 17.6;
+        window.fitSlotLabelText($label[0], $tile[0], {
+            fontSize: baseForTile * scale,
+            useDataset: false
+        });
+    }
 
     $tile.find('.slot-text-color').val(textCol || '#f5f6fa');
     $tile.find('.slot-text-border').val(textBorder || '#000000');
@@ -1707,12 +1761,21 @@ function applyGridReorder(fromId, toId) {
     order.splice(insertAt, 0, fromId);
     gridData.order = order;
 
-    // Al cambiar el orden se vuelve a empacar: cada slot cae en el primer
-    // hueco que quepa, sin dejar agujeros ni desbordar el grid.
-    ids.forEach(id => {
-        const span = gridData.spans && gridData.spans[id];
-        if (span) { delete span.x; delete span.y; }
-    });
+    // Intercambio de posiciones: solo se mueven el slot arrastrado y el
+    // destino. Antes se borraban TODAS las posiciones y se re-empacaba el grid
+    // entero, asi que al mover un slot se movian tambien los demas.
+    const spans = gridData.spans || (gridData.spans = {});
+    const fromSpan = spans[fromId] || (spans[fromId] = { col: 1, row: 1 });
+    const toSpan = spans[toId] || (spans[toId] = { col: 1, row: 1 });
+    const hasXY = s => Number.isFinite(parseInt(s.x, 10)) && Number.isFinite(parseInt(s.y, 10));
+    if (hasXY(fromSpan) && hasXY(toSpan)) {
+        const fx = fromSpan.x;
+        const fy = fromSpan.y;
+        fromSpan.x = toSpan.x;
+        fromSpan.y = toSpan.y;
+        toSpan.x = fx;
+        toSpan.y = fy;
+    }
 
     const layout = window.resolveCustomGridLayout(gridData, order, isMobile);
     order.forEach(id => {
@@ -1720,6 +1783,13 @@ function applyGridReorder(fromId, toId) {
         if ($el.length) $grid.append($el);
     });
     applyLayoutToDom(layout);
+    // Marca los dos slots que cambiaron de sitio para que el movimiento se vea.
+    [fromId, toId].forEach(id => {
+        const $el = $grid.children(`[data-slot-id="${id}"]`);
+        if (!$el.length) return;
+        $el.addClass('slot-just-moved');
+        setTimeout(() => $el.removeClass('slot-just-moved'), 900);
+    });
     persistCustomizationCache();
     if (state.selectedSlotId) syncSlotSpanControls(state.selectedSlotId);
     if (slotPreviewSlotId) renderSlotEditorPreview(slotPreviewSlotId);
